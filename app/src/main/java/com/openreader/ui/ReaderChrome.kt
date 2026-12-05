@@ -288,8 +288,8 @@ fun ReaderAppearanceSettings(
                 androidx.compose.material3.Slider(
                     value = paragraphIndent,
                     onValueChange = onParagraphIndentChange,
-                    valueRange = 8f..48f,
-                    steps = 19
+                    valueRange = 8f..32f,
+                    steps = 11
                 )
             }
             Text("Шрифт текста")
