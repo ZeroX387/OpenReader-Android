@@ -74,11 +74,18 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
             italicRanges = normalized.italicRanges
         )
     } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
         if (e.message?.contains("лимит 35 МБ") == true ||
             e.message?.contains("DOC-файл пуст") == true ||
             e.message?.contains("Не удалось открыть DOC-файл") == true) throw e
+        val rootCause = generateSequence(e as Throwable?) { it.cause }.lastOrNull()
+        val detail = if (rootCause != null) {
+            " (" + rootCause.javaClass.simpleName +
+                (rootCause.message?.let { ": " + it } ?: "") + ")"
+        } else ""
+        android.util.Log.e("OpenReaderDOC", "Failed to parse legacy DOC", e)
         throw IllegalArgumentException(
-            "Не удалось прочитать старый документ Word. Возможно, файл повреждён, защищён паролем или имеет неподдерживаемую версию.",
+            "Не удалось прочитать старый документ Word.$detail Возможно, файл повреждён, защищён паролем или имеет неподдерживаемую версию.",
             e
         )
     } finally {
