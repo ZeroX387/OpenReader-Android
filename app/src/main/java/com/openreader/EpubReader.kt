@@ -32,7 +32,8 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                     if (count < 0) break
                     output.write(buffer, 0, count)
                 }
-                output.fd.sync()
+                // This is a disposable cache copy; closing the stream flushes it.
+                // A forced fsync here only delays opening large EPUBs.
             }
         } ?: error("Не удалось открыть EPUB.")
 
