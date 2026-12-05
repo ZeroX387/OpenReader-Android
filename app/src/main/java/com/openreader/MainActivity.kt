@@ -470,20 +470,26 @@ private fun styledPage(
         var paragraphStart = 0
         while (paragraphStart < pageText.length) {
             val newline = pageText.indexOf('\n', paragraphStart)
-            val paragraphEnd = if (newline >= 0) newline + 1 else pageText.length
+            val paragraphEnd = if (newline >= 0) newline else pageText.length
+            val firstText = (paragraphStart until paragraphEnd).firstOrNull {
+                !pageText[it].isWhitespace()
+            }
             val isParagraphStart = paragraphStart > 0 || startsAtParagraphBoundary
-            if (isParagraphStart && paragraphEnd > paragraphStart) {
+
+            // Do not style empty lines: their existing vertical spacing must stay untouched.
+            // Exclude the newline separator from the paragraph style range as well.
+            if (isParagraphStart && firstText != null) {
                 addStyle(
                     androidx.compose.ui.text.ParagraphStyle(
                         textIndent = androidx.compose.ui.text.style.TextIndent(
                             firstLine = paragraphIndentSp.sp
                         )
                     ),
-                    paragraphStart,
+                    firstText,
                     paragraphEnd
                 )
             }
-            paragraphStart = paragraphEnd
+            paragraphStart = if (newline >= 0) newline + 1 else pageText.length
         }
     }
 
@@ -622,7 +628,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var textAlignment by remember { mutableStateOf(prefs.getString("text_alignment", "justify") ?: "justify") }
     var hyphenationEnabled by remember { mutableStateOf(prefs.getBoolean("hyphenation_enabled", true)) }
     var paragraphIndentEnabled by remember { mutableStateOf(prefs.getBoolean("paragraph_indent_enabled", false)) }
-    var paragraphIndent by remember { mutableFloatStateOf(prefs.getFloat("paragraph_indent_sp", 24f).coerceIn(8f, 48f)) }
+    var paragraphIndent by remember { mutableFloatStateOf(prefs.getFloat("paragraph_indent_sp", 24f).coerceIn(8f, 32f)) }
     var showSettings by remember { mutableStateOf(false) }
     var showReaderSettings by remember { mutableStateOf(false) }
     var readerTheme by remember { mutableStateOf(prefs.getString("reader_theme", "paper") ?: "paper") }
@@ -758,15 +764,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         libraryWasAtBottom = libraryScrollState.maxValue > 0 &&
             libraryScrollState.value >= libraryScrollState.maxValue - 2
         error = null
-        if (book.format == "pdf") {
-            context.startActivity(
-                android.content.Intent(context, com.openreader.pdf.SimplePdfActivity::class.java).apply {
-                    data = Uri.parse(book.uri)
-                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-            )
-            return
-        }
         openingMessage = openingBookPhrases.random()
         libraryTransitioning = true
         currentBookUri = book.uri
@@ -849,6 +846,23 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 if (e is kotlinx.coroutines.CancellationException &&
                     e !is kotlinx.coroutines.TimeoutCancellationException
                 ) throw e
+
+                if (book.format == "pdf") {
+                    // Prefer selectable/reflowable text for digital PDFs. If extraction fails
+                    // (for example, an image-only scan), keep the existing page-rendering reader.
+                    currentBookUri = null
+                    prefs.edit().remove("active_book_uri").apply()
+                    content = ""
+                    italicRanges = emptyList()
+                    context.startActivity(
+                        android.content.Intent(context, com.openreader.pdf.SimplePdfActivity::class.java).apply {
+                            data = Uri.parse(book.uri)
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                    )
+                    return@LaunchedEffect
+                }
+
                 currentBookUri = null
                 content = ""
                 italicRanges = emptyList()
