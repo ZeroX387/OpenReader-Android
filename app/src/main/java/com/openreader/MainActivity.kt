@@ -470,26 +470,24 @@ private fun styledPage(
         var paragraphStart = 0
         while (paragraphStart < pageText.length) {
             val newline = pageText.indexOf('\n', paragraphStart)
-            val paragraphEnd = if (newline >= 0) newline else pageText.length
-            val firstText = (paragraphStart until paragraphEnd).firstOrNull {
-                !pageText[it].isWhitespace()
-            }
+            val paragraphEnd = if (newline >= 0) newline + 1 else pageText.length
+            val hasText = (paragraphStart until (if (newline >= 0) newline else pageText.length))
+                .any { !pageText[it].isWhitespace() }
             val isParagraphStart = paragraphStart > 0 || startsAtParagraphBoundary
 
-            // Do not style empty lines: their existing vertical spacing must stay untouched.
-            // Exclude the newline separator from the paragraph style range as well.
-            if (isParagraphStart && firstText != null) {
+            // Do not style empty lines: preserve the paragraph spacing already present in the source.
+            if (isParagraphStart && hasText) {
                 addStyle(
                     androidx.compose.ui.text.ParagraphStyle(
                         textIndent = androidx.compose.ui.text.style.TextIndent(
                             firstLine = paragraphIndentSp.sp
                         )
                     ),
-                    firstText,
+                    paragraphStart,
                     paragraphEnd
                 )
             }
-            paragraphStart = if (newline >= 0) newline + 1 else pageText.length
+            paragraphStart = paragraphEnd
         }
     }
 
