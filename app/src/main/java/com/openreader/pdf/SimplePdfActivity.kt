@@ -1,6 +1,6 @@
 package com.openreader.pdf
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -54,7 +54,7 @@ import kotlin.math.min
  * PdfRenderer is accessed only from one worker thread because it permits
  * only one open page at a time.
  */
-class SimplePdfActivity : Activity() {
+class SimplePdfActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val rendererExecutor = Executors.newSingleThreadExecutor()
     private val rendererLock = Any()
@@ -82,10 +82,10 @@ class SimplePdfActivity : Activity() {
     private lateinit var gestureDetector: GestureDetector
 
     private var pageBackground = Color.rgb(250, 247, 240)
-    // Shared page inset: 30 dp on the sides, 32 dp at the top, 8 dp at the bottom.
-    private val horizontalPaddingDp = 30
+    // Keep the agreed reading-area insets: 32 dp on the sides and top, 16 dp at the bottom.
+    private val horizontalPaddingDp = 32
     private val topPaddingDp = 32
-    private val bottomPaddingDp = 8
+    private val bottomPaddingDp = 16
     private val readerThemeState = mutableStateOf("paper")
     private val progressPrefs by lazy { getSharedPreferences("pdf_progress", MODE_PRIVATE) }
     private val progressKey: String
@@ -416,7 +416,7 @@ class SimplePdfActivity : Activity() {
         if (index !in 0 until activeRenderer.pageCount) return@synchronized null
         activeRenderer.openPage(index).use { page ->
             val display = resources.displayMetrics
-            // Render only to the PDF content width, excluding the 14 dp inset on both sides.
+            // Render only to the PDF content width, excluding the agreed 32 dp inset on both sides.
             var width = (display.widthPixels - dp(horizontalPaddingDp * 2)).coerceAtLeast(1)
             var height = (width.toDouble() * page.height / page.width).toInt().coerceAtLeast(1)
             val maxPixels = 1_800_000L
