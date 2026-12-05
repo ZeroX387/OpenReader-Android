@@ -1178,11 +1178,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             charPosition = pages[target]
                             // commit() ensures the last page is persisted before Android
                             // kills the process after the user leaves the app.
-                            prefs.edit().putInt(positionKey, charPosition).commit()
+                            // SharedPreferences.apply updates memory immediately and writes
+                            // asynchronously, avoiding a synchronous disk wait on every page turn.
+                            prefs.edit().putInt(positionKey, charPosition).apply()
                         }
-                        DisposableEffect(book.uri, charPosition) {
+                        val latestCharPosition = rememberUpdatedState(charPosition)
+                        DisposableEffect(book.uri) {
                             onDispose {
-                                prefs.edit().putInt(positionKey, charPosition).commit()
+                                prefs.edit().putInt(positionKey, latestCharPosition.value).apply()
                             }
                         }
                         Column(Modifier.fillMaxSize()) {
