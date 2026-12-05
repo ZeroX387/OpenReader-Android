@@ -203,6 +203,10 @@ fun ReaderBottomBar(
 fun ReaderAppearanceSettings(
     readerTheme: String,
     fontSize: Float,
+    fontChoice: String = "serif",
+    hasCustomFont: Boolean = false,
+    onFontChoiceChange: (String) -> Unit = {},
+    onChooseCustomFont: () -> Unit = {},
     readerSpacing: Float,
     readerMargin: Float,
     defaultMargin: Float = 52f,
@@ -259,6 +263,35 @@ fun ReaderAppearanceSettings(
                     onCheckedChange = onHyphenationChange
                 )
             }
+            Text("Шрифт текста")
+            val fontMenuExpanded = remember { androidx.compose.runtime.mutableStateOf(false) }
+            Box {
+                androidx.compose.material3.OutlinedButton(onClick = { fontMenuExpanded.value = true }) {
+                    Text(when (fontChoice) {
+                        "sans" -> "Без засечек"
+                        "mono" -> "Моноширинный"
+                        "cursive" -> "Рукописный"
+                        "custom" -> if (hasCustomFont) "Мой шрифт" else "Системный с засечками"
+                        else -> "С засечками"
+                    })
+                }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = fontMenuExpanded.value,
+                    onDismissRequest = { fontMenuExpanded.value = false }
+                ) {
+                    listOf("serif" to "С засечками", "sans" to "Без засечек", "mono" to "Моноширинный", "cursive" to "Рукописный").forEach { (value, label) ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = { onFontChoiceChange(value); fontMenuExpanded.value = false }
+                        )
+                    }
+                    if (hasCustomFont) androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Мой шрифт") },
+                        onClick = { onFontChoiceChange("custom"); fontMenuExpanded.value = false }
+                    )
+                }
+            }
+            androidx.compose.material3.TextButton(onClick = onChooseCustomFont) { Text("Добавить свой шрифт (TTF / OTF)") }
             Text("Размер шрифта: ${fontSize.toInt()} sp")
             androidx.compose.material3.Slider(value = fontSize, onValueChange = onFontSizeChange, valueRange = 12f..32f, steps = 19)
             Text("Межстрочный интервал: ${String.format(java.util.Locale.US, "%.2f", readerSpacing)}")
