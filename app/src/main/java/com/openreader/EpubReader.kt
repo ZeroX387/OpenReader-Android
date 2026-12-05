@@ -56,7 +56,7 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 val entry = zip.getEntry(path) ?: error("В EPUB отсутствует файл: $path")
                 require(!entry.isDirectory) { "Некорректная структура EPUB." }
                 val output = ByteArrayOutputStream(
-                    if (entry.size in 1..1_048_576) entry.size.toInt() else 8192
+                    if (entry.size in 1L..1_048_576L) entry.size.toInt() else 8192
                 )
                 zip.getInputStream(entry).use { input ->
                     val buffer = ByteArray(8192)
