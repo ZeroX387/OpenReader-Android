@@ -210,6 +210,8 @@ fun ReaderAppearanceSettings(
     onFontSizeChange: (Float) -> Unit,
     onSpacingChange: (Float) -> Unit,
     onMarginChange: (Float) -> Unit,
+    hyphenationEnabled: Boolean = true,
+    onHyphenationChange: (Boolean) -> Unit = {},
     showTypography: Boolean = true
 ) {
     val pageBackground = when (readerTheme) {
@@ -239,6 +241,24 @@ fun ReaderAppearanceSettings(
             }
         }
         if (showTypography) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                    Text("Перенос слов")
+                    Text(
+                        "Автоматически по правилам языка",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = hyphenationEnabled,
+                    onCheckedChange = onHyphenationChange
+                )
+            }
             Text("Размер шрифта: ${fontSize.toInt()} sp")
             androidx.compose.material3.Slider(value = fontSize, onValueChange = onFontSizeChange, valueRange = 12f..32f, steps = 19)
             Text("Межстрочный интервал: ${String.format(java.util.Locale.US, "%.2f", readerSpacing)}")
