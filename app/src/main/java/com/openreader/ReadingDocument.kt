@@ -31,7 +31,9 @@ internal fun normalizeBookText(source: String, ranges: List<TextRange>): Normali
             var end = index
             while (end < source.length && source[end] in charArrayOf(' ', '\t', '\r')) end++
             if (end < source.length && source[end] == '\n') {
-                while (index <= end) {
+                // Skip spaces/CR before a line feed, but keep the line feed itself.
+                // CRLF is the normal Windows TXT line ending and must remain a paragraph boundary.
+                while (index < end) {
                     offsetMap[index] = output.length
                     index++
                 }
