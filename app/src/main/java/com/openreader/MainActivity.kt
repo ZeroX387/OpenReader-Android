@@ -780,7 +780,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     } else if (book.format == "docx") {
                         readDocxText(context, Uri.parse(book.uri))
                     } else if (book.format == "doc") {
-                        ReadingDocument(readLegacyDocText(context, Uri.parse(book.uri)), sourceFormat = "doc")
+                        readLegacyDocText(context, Uri.parse(book.uri))
                     } else if (book.format == "mobi" || book.format == "azw3") {
                         val doc = readMobiText(context, Uri.parse(book.uri))
                         ReadingDocument(doc.text, doc.title, doc.author, book.format, doc.italicRanges)
