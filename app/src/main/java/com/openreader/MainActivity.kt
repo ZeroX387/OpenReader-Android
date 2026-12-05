@@ -534,6 +534,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var bookToRemove by remember { mutableStateOf<LocalBook?>(null) }
     var fontSize by remember { mutableFloatStateOf(prefs.getFloat("font_size", 19f)) }
     var textAlignment by remember { mutableStateOf(prefs.getString("text_alignment", "justify") ?: "justify") }
+    var hyphenationEnabled by remember { mutableStateOf(prefs.getBoolean("hyphenation_enabled", true)) }
     var showSettings by remember { mutableStateOf(false) }
     var showReaderSettings by remember { mutableStateOf(false) }
     var readerTheme by remember { mutableStateOf(prefs.getString("reader_theme", "paper") ?: "paper") }
@@ -968,6 +969,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 "end" -> TextAlign.End
                                 else -> TextAlign.Justify
                             },
+                            lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
+                            hyphens = if (hyphenationEnabled) androidx.compose.ui.text.style.Hyphens.Auto
+                                else androidx.compose.ui.text.style.Hyphens.None,
                             platformStyle = PlatformTextStyle(includeFontPadding = true)
                         )
                         // Wait until the window dimensions settle (system bars, keyboard,
@@ -1782,6 +1786,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             readerSpacing = readerSpacing,
                             readerMargin = readerMargin,
                             defaultMargin = defaultReaderMargin,
+                            hyphenationEnabled = hyphenationEnabled,
+                            onHyphenationChange = {
+                                hyphenationEnabled = it
+                                prefs.edit().putBoolean("hyphenation_enabled", it).apply()
+                            },
                             onThemeChange = {
                                 readerTheme = it
                                 prefs.edit().putString("reader_theme", it).apply()
