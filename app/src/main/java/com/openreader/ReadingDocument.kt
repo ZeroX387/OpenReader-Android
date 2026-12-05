@@ -27,6 +27,18 @@ internal fun normalizeBookText(source: String, ranges: List<TextRange>): Normali
             continue
         }
 
+        if (char == ' ' || char == '\t' || char == '\r') {
+            var end = index
+            while (end < source.length && source[end] in charArrayOf(' ', '\t', '\r')) end++
+            if (end < source.length && source[end] == '\n') {
+                while (index <= end) {
+                    offsetMap[index] = output.length
+                    index++
+                }
+                continue
+            }
+        }
+
         if (char == '\n') {
             val start = index
             while (index < source.length && source[index] == '\n') index++
