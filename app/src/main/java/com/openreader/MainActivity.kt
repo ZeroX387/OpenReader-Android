@@ -817,6 +817,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     }
                 }
             } catch (e: Exception) {
+                // LaunchedEffect is cancelled when its key changes or it leaves composition.
+                // Do not turn normal cancellation into a visible file-opening error.
+                if (e is kotlinx.coroutines.CancellationException &&
+                    e !is kotlinx.coroutines.TimeoutCancellationException
+                ) throw e
                 currentBookUri = null
                 content = ""
                 italicRanges = emptyList()
@@ -928,6 +933,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 saveBooks(context, books)
                 openBook(imported)
             } catch (e: Exception) {
+                // Preserve coroutine cancellation; it is not an import failure.
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 error = e.message ?: "Не удалось импортировать книгу."
             }
         }
