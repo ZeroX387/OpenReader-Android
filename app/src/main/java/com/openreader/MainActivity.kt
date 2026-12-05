@@ -1174,10 +1174,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             val pages = displayStarts ?: return
                             val target = index.coerceIn(0, pages.lastIndex)
                             charPosition = pages[target]
-                            // commit() ensures the last page is persisted before Android
-                            // kills the process after the user leaves the app.
-                            // SharedPreferences.apply updates memory immediately and writes
-                            // asynchronously, avoiding a synchronous disk wait on every page turn.
+                            // Persist the current position without blocking the UI thread.
                             prefs.edit().putInt(positionKey, charPosition).apply()
                         }
                         val latestCharPosition = rememberUpdatedState(charPosition)
