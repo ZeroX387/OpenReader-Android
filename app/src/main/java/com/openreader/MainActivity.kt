@@ -29,7 +29,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import android.text.Html
@@ -58,7 +57,6 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -352,30 +350,29 @@ internal fun cleanBookText(raw: String): String {
 private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): List<Int> {
     val textLength = layout.layoutInput.text.length
     if (textLength == 0 || heightPx <= 0 || layout.lineCount == 0) return listOf(0)
-
-    // Start and end every page on rendered line boundaries. A line is never
-    // divided between pages, even when it is close to the bottom inset.
-    var firstLine = layout.getLineForOffset(anchor.coerceIn(0, textLength - 1))
-    firstLine = 0
-    val starts = mutableListOf(layout.getLineStart(firstLine))
-
-    while (firstLine < layout.lineCount - 1) {
-        val pageTop = layout.getLineTop(firstLine)
-        var nextLine = firstLine + 1
-        while (
-            nextLine < layout.lineCount &&
-            layout.getLineBottom(nextLine) - pageTop <= heightPx
-        ) {
-            nextLine++
+    val anchorLine = layout.getLineForOffset(anchor.coerceIn(0, textLength - 1))
+    val lineStarts = mutableListOf(anchorLine)
+    var firstLine = anchorLine
+    while (firstLine > 0) {
+        var previous = firstLine - 1
+        while (previous > 0 && layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx) {
+            previous--
         }
-        if (nextLine >= layout.lineCount) break
-
-        val nextStart = layout.getLineStart(nextLine)
-        if (nextStart <= starts.last()) break
-        starts.add(nextStart)
-        firstLine = nextLine
+        firstLine = previous
+        lineStarts.add(0, firstLine)
     }
-    return starts.distinct()
+    var current = anchorLine
+    while (current < layout.lineCount - 1) {
+        var next = current + 1
+        while (next < layout.lineCount && layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx) {
+            next++
+        }
+        if (next >= layout.lineCount) break
+        lineStarts.add(next)
+        current = next
+    }
+    // Use Compose's own line layout for both pagination and display.
+    return lineStarts.map { layout.getLineStart(it) }.distinct().sorted()
 }
 
 private val closingBookPhrases = listOf(
@@ -1052,15 +1049,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     var pageTextLayout by remember(book.uri) { mutableStateOf<TextLayoutResult?>(null) }
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer(cacheSize = 0)
-                    var pageAreaSize by remember(book.uri) { mutableStateOf(IntSize.Zero) }
-                    val horizontalInset = 32.dp
-                    val topInset = 32.dp
-                    val bottomInset = 16.dp
                     BoxWithConstraints(Modifier.fillMaxSize()) {
-                        // Use the actual reading area after the bottom controls have
-                        // taken their space. These insets are also applied to the Text.
-                        val widthPx = (pageAreaSize.width - with(density) { (horizontalInset * 2).roundToPx() }).coerceAtLeast(0)
-                        val heightPx = (pageAreaSize.height - with(density) { (topInset + bottomInset).roundToPx() }).coerceAtLeast(0)
+                        // These are the exact same content bounds used by the visible Text.
+                        val widthPx = with(density) { (maxWidth - 64.dp).roundToPx() }
+                        val heightPx = with(density) { (maxHeight - 48.dp).roundToPx() }
                         val readerFontFamily = remember(selectedFont, customFontPath) {
                             when (selectedFont) {
                                 "sans" -> FontFamily.SansSerif
@@ -1137,9 +1129,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         Column(Modifier.fillMaxSize()) {
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().background(readerBackground)
-                                    .onSizeChanged { measuredSize ->
-                                        if (pageAreaSize != measuredSize) pageAreaSize = measuredSize
-                                    }
                                     .pointerInput(readyStarts, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(
@@ -1175,7 +1164,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         style = readerTextStyle,
                                         onTextLayout = { pageTextLayout = it },
                                         modifier = Modifier.fillMaxSize()
-                                            .padding(start = horizontalInset, top = topInset, end = horizontalInset, bottom = bottomInset)
+                                            .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
                                             .pointerInput(wordCorrectionEditMode, pageText) {
                                                 if (wordCorrectionEditMode) {
                                                     detectTapGestures { tap ->
