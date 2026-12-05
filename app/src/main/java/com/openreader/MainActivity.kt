@@ -450,7 +450,9 @@ private val chapterTitlePattern = Regex("(?im)^\\s*(?:глава\\b[^\\n]{0,65}|
 private fun styledPage(
     pageText: String,
     pageStart: Int = 0,
-    italicRanges: List<TextRange> = emptyList()
+    italicRanges: List<TextRange> = emptyList(),
+    paragraphIndentSp: Float = 0f,
+    startsAtParagraphBoundary: Boolean = true
 ) = buildAnnotatedString {
     var cursor = 0
     chapterTitlePattern.findAll(pageText).forEach { match ->
@@ -461,6 +463,29 @@ private fun styledPage(
         cursor = match.range.last + 1
     }
     append(pageText.substring(cursor))
+
+    // Indent only real paragraph starts. A page that begins in the middle of
+    // a paragraph must not indent its first visible line.
+    if (paragraphIndentSp > 0f) {
+        var paragraphStart = 0
+        while (paragraphStart < pageText.length) {
+            val newline = pageText.indexOf('\\n', paragraphStart)
+            val paragraphEnd = if (newline >= 0) newline + 1 else pageText.length
+            val isParagraphStart = paragraphStart > 0 || startsAtParagraphBoundary
+            if (isParagraphStart && paragraphEnd > paragraphStart) {
+                addStyle(
+                    androidx.compose.ui.text.ParagraphStyle(
+                        textIndent = androidx.compose.ui.text.style.TextIndent(
+                            firstLine = paragraphIndentSp.sp
+                        )
+                    ),
+                    paragraphStart,
+                    paragraphEnd
+                )
+            }
+            paragraphStart = paragraphEnd
+        }
+    }
 
     // Preserve italics imported from EPUB <i>/<em> and FB2 <emphasis>.
     italicRanges.forEach { range ->
@@ -1096,9 +1121,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
                             hyphens = if (hyphenationEnabled) androidx.compose.ui.text.style.Hyphens.Auto
                                 else androidx.compose.ui.text.style.Hyphens.None,
-                            textIndent = androidx.compose.ui.text.style.TextIndent(
-                                firstLine = if (paragraphIndentEnabled) paragraphIndent.sp else 0.sp
-                            ),
                             platformStyle = PlatformTextStyle(includeFontPadding = true)
                         )
                         // Wait until the window dimensions settle (system bars, keyboard,
@@ -1113,12 +1135,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
 
                         // Pagination depends only on stable layout inputs, never on the current page.
                         // This keeps page boundaries stable while moving forward or backward.
-                        val starts by key(content, italicRanges, widthPx, heightPx, readerTextStyle, boundsStable, paginationRevision) {
-                            produceState<List<Int>?>(initialValue = null, content, italicRanges, widthPx, heightPx, readerTextStyle, boundsStable, paginationRevision) {
+                        val indentSizeForLayout = if (paragraphIndentEnabled) paragraphIndent else 0f
+                        val starts by key(content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
+                            produceState<List<Int>?>(initialValue = null, content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
                                         val measured = textMeasurer.measure(
-                                            text = styledPage(content, 0, italicRanges),
+                                            text = styledPage(content, 0, italicRanges, indentSizeForLayout),
                                             style = readerTextStyle,
                                             constraints = Constraints(maxWidth = widthPx)
                                         )
@@ -1181,7 +1204,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     val pageEnd = (displayStarts?.getOrNull(page + 1) ?: content.length).coerceIn(pageStart, content.length)
                                     val pageText = content.substring(pageStart, pageEnd)
                                     Text(
-                                        styledPage(pageText, pageStart, italicRanges),
+                                        styledPage(
+                                            pageText,
+                                            pageStart,
+                                            italicRanges,
+                                            indentSizeForLayout,
+                                            startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\\n'
+                                        ),
                                         color = readerInk,
                                         style = readerTextStyle,
                                         onTextLayout = { pageTextLayout = it },
