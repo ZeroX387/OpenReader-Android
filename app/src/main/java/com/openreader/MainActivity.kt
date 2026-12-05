@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
@@ -590,7 +591,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var coverTargetUri by remember { mutableStateOf<String?>(null) }
     var bookToRemove by remember { mutableStateOf<LocalBook?>(null) }
     var fontSize by remember { mutableFloatStateOf(prefs.getFloat("font_size", 18f)) }
-    var selectedFont by remember { mutableStateOf(prefs.getString("reader_font", "serif") ?: "serif") }
+    var selectedFont by remember { mutableStateOf(prefs.getString("reader_font", "merriweather") ?: "merriweather") }
     var customFontPath by remember { mutableStateOf(prefs.getString("custom_reader_font_path", "") ?: "") }
     var paginationRevision by remember { mutableIntStateOf(0) }
     var textAlignment by remember { mutableStateOf(prefs.getString("text_alignment", "justify") ?: "justify") }
@@ -1053,9 +1054,20 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val heightPx = with(density) { (maxHeight - 48.dp).roundToPx() }
                         val readerFontFamily = remember(selectedFont, customFontPath) {
                             when (selectedFont) {
-                                "sans" -> FontFamily.SansSerif
-                                "mono" -> FontFamily.Monospace
-                                "cursive" -> FontFamily.Cursive
+                                "merriweather" -> FontFamily(
+                                    Font(R.font.merriweather_regular, FontWeight.Normal),
+                                    Font(R.font.merriweather_italic, FontWeight.Normal, FontStyle.Italic),
+                                    Font(R.font.merriweather_bold, FontWeight.Bold),
+                                    Font(R.font.merriweather_bold_italic, FontWeight.Bold, FontStyle.Italic)
+                                )
+                                "sans" -> FontFamily(Typeface.create("sans-serif", Typeface.NORMAL))
+                                "sans-condensed" -> FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
+                                "sans-light" -> FontFamily(Typeface.create("sans-serif-light", Typeface.NORMAL))
+                                "sans-medium" -> FontFamily(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+                                "sans-black" -> FontFamily(Typeface.create("sans-serif-black", Typeface.NORMAL))
+                                "mono" -> FontFamily(Typeface.create("monospace", Typeface.NORMAL))
+                                "casual" -> FontFamily(Typeface.create("casual", Typeface.NORMAL))
+                                "cursive" -> FontFamily(Typeface.create("cursive", Typeface.NORMAL))
                                 "custom" -> try {
                                     if (customFontPath.isNotBlank()) FontFamily(Typeface.createFromFile(customFontPath)) else FontFamily.Serif
                                 } catch (_: Exception) { FontFamily.Serif }
