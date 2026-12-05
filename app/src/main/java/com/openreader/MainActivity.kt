@@ -1673,8 +1673,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     it.original.equals(original, ignoreCase = true)
                                 } + WordCorrection(original, replacement, position)
                                 saveWordCorrections(context, bookUri, updated)
-                                content = replaceWholeWord(content, selectedWord, replacement)
-                                ReaderSessionCache.put(bookUri, content)
+                                val corrected = replaceWholeWordWithRanges(content, selectedWord, replacement, italicRanges)
+                                content = corrected.first
+                                italicRanges = corrected.second
+                                ReaderSessionCache.put(bookUri, content, italicRanges)
                                 wordToCorrect = null
                                 correctionDraft = ""
                                 android.widget.Toast.makeText(context, "Изменения сохранены", android.widget.Toast.LENGTH_SHORT).show()
@@ -1695,8 +1697,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     }
                                     saveWordCorrections(context, bookUri, remaining)
                                     val originalText = readCachedBookText(context, bookUri) ?: content
-                                    content = applyWordCorrections(context, bookUri, originalText)
-                                    ReaderSessionCache.put(bookUri, content)
+                                    val originalRanges = readCachedItalicRanges(context, bookUri) ?: emptyList()
+                                    val corrected = applyWordCorrectionsWithRanges(context, bookUri, originalText, originalRanges)
+                                    content = corrected.first
+                                    italicRanges = corrected.second
+                                    ReaderSessionCache.put(bookUri, content, italicRanges)
                                     wordToCorrect = null
                                     correctionDraft = ""
                                     android.widget.Toast.makeText(context, "Исправление удалено", android.widget.Toast.LENGTH_SHORT).show()
