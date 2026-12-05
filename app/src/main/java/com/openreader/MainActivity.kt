@@ -1,6 +1,7 @@
 package com.openreader
 
 import android.content.Context
+import android.graphics.Typeface
 import android.net.Uri
 import org.xmlpull.v1.XmlPullParser
 import android.os.Bundle
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
@@ -533,6 +535,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var coverTargetUri by remember { mutableStateOf<String?>(null) }
     var bookToRemove by remember { mutableStateOf<LocalBook?>(null) }
     var fontSize by remember { mutableFloatStateOf(prefs.getFloat("font_size", 18f)) }
+    var selectedFont by remember { mutableStateOf(prefs.getString("reader_font", "serif") ?: "serif") }
+    var customFontPath by remember { mutableStateOf(prefs.getString("custom_reader_font_path", "") ?: "") }
     var paginationRevision by remember { mutableIntStateOf(0) }
     var textAlignment by remember { mutableStateOf(prefs.getString("text_alignment", "justify") ?: "justify") }
     var hyphenationEnabled by remember { mutableStateOf(prefs.getBoolean("hyphenation_enabled", true)) }
@@ -863,6 +867,27 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         }
     }
 
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val name = nameHintDisplayName(context, uri)
+                val extension = name.substringAfterLast('.', "").lowercase()
+                require(extension == "ttf" || extension == "otf") { "Выберите файл шрифта TTF или OTF." }
+                val directory = java.io.File(context.filesDir, "reader_fonts").apply { mkdirs() }
+                val target = java.io.File(directory, "custom_reader_font.$extension")
+                context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                    ?: error("Не удалось прочитать файл шрифта.")
+                Typeface.createFromFile(target)
+                customFontPath = target.absolutePath
+                selectedFont = "custom"
+                prefs.edit().putString("custom_reader_font_path", target.absolutePath).putString("reader_font", "custom").apply()
+                paginationRevision++
+            } catch (e: Exception) {
+                error = e.message ?: "Не удалось загрузить шрифт."
+            }
+        }
+    }
+
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = coverTargetUri
         if (uri != null && target != null) {
@@ -961,7 +986,19 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         // These are the exact same content bounds used by the visible Text.
                         val widthPx = with(density) { (maxWidth - 64.dp).roundToPx() }
                         val heightPx = with(density) { (maxHeight - 48.dp).roundToPx() }
+                        val readerFontFamily = remember(selectedFont, customFontPath) {
+                            when (selectedFont) {
+                                "sans" -> FontFamily.SansSerif
+                                "mono" -> FontFamily.Monospace
+                                "cursive" -> FontFamily.Cursive
+                                "custom" -> try {
+                                    if (customFontPath.isNotBlank()) FontFamily(Typeface.createFromFile(customFontPath)) else FontFamily.Serif
+                                } catch (_: Exception) { FontFamily.Serif }
+                                else -> FontFamily.Serif
+                            }
+                        }
                         val readerTextStyle = TextStyle(
+                            fontFamily = readerFontFamily,
                             fontSize = fontSize.sp,
                             lineHeight = (fontSize * readerSpacing).sp,
                             textAlign = when (textAlignment) {
@@ -1787,6 +1824,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         com.openreader.ui.ReaderAppearanceSettings(
                             readerTheme = readerTheme,
                             fontSize = fontSize,
+                            fontChoice = selectedFont,
+                            hasCustomFont = customFontPath.isNotBlank() && java.io.File(customFontPath).isFile,
+                            onFontChoiceChange = {
+                                selectedFont = it
+                                paginationRevision++
+                                prefs.edit().putString("reader_font", it).apply()
+                            },
+                            onChooseCustomFont = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream")) },
                             readerSpacing = readerSpacing,
                             readerMargin = readerMargin,
                             defaultMargin = defaultReaderMargin,
