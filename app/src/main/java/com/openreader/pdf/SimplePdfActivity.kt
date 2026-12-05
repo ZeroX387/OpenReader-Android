@@ -125,7 +125,7 @@ class SimplePdfActivity : ComponentActivity() {
                 var fontSize by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("font_size", 19f)) }
                 var readerSpacing by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_spacing", 1.5f)) }
                 var readerMargin by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_margin", 24f)) }
-                MaterialTheme(colorScheme = if (readerThemeState.value == "dark") darkColorScheme() else lightColorScheme()) {
+                MaterialTheme(colorScheme = if (appUsesDarkTheme()) darkColorScheme() else lightColorScheme()) {
                     com.openreader.ui.ReaderTopBar(
                         title = intent.getStringExtra("book_title") ?: "PDF",
                         fontSize = fontSize,
@@ -180,7 +180,7 @@ class SimplePdfActivity : ComponentActivity() {
 
         bottomBar = ComposeView(this).apply {
             setContent {
-                MaterialTheme(colorScheme = if (readerThemeState.value == "dark") darkColorScheme() else lightColorScheme()) {
+                MaterialTheme(colorScheme = if (appUsesDarkTheme()) darkColorScheme() else lightColorScheme()) {
                     com.openreader.ui.ReaderBottomBar(
                         pageIndex = pageIndexState.intValue,
                         pageCount = pageCountState.intValue,
@@ -267,6 +267,15 @@ class SimplePdfActivity : ComponentActivity() {
         openPdf(uri)
     }
 
+
+    private fun appUsesDarkTheme(): Boolean {
+        return when (getSharedPreferences("openreader", MODE_PRIVATE).getString("theme", "system")) {
+            "dark" -> true
+            "light" -> false
+            else -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+    }
 
     private fun pdfBackgroundFor(theme: String): Int = when (theme) {
         "dark" -> Color.rgb(24, 24, 24)
