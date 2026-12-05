@@ -50,7 +50,7 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
                 try {
                     val rawText = extractor.text
                     val range = document.range
-                    val italicRanges = (0 until range.numCharacterRuns).mapNotNull { index ->
+                    val italicRanges = (0 until range.numCharacterRuns()).mapNotNull { index ->
                         val run = range.getCharacterRun(index)
                         if (run.isItalic && run.endOffset > run.startOffset) {
                             TextRange(run.startOffset, run.endOffset)
