@@ -51,7 +51,12 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                         }
                         "rPr" -> inRunProperties = true
                         "i" -> if (inRunProperties) {
-                            val value = parser.getAttributeValue(null, "val")
+                            val value = (0 until parser.attributeCount)
+                                .firstNotNullOfOrNull { index ->
+                                    if (parser.getAttributeName(index).substringAfter(':') == "val") {
+                                        parser.getAttributeValue(index)
+                                    } else null
+                                }
                             runItalic = value == null || value !in setOf("0", "false", "off")
                         }
                         "t", "delText" -> inText = true
