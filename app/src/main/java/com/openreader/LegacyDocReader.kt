@@ -58,10 +58,10 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
                     }
                     rawText to italicRanges
                 } finally {
-                    try { document.close() } catch (_: Exception) {}
+                    try { extractor.close() } catch (_: Exception) {}
                 }
             } finally {
-                // WordExtractor is closed by the document lifecycle above.
+                try { document.close() } catch (_: Exception) {}
             }
         }
 
