@@ -216,7 +216,7 @@ private fun saveCachedBookText(context: Context, bookUri: String, text: String) 
     }
 }
 
-private data class Fb2Document(val title: String, val authors: String, val annotation: String, val body: String)
+private data class Fb2Document(val title: String, val authors: String, val annotation: String, val body: String, val italicRanges: List<TextRange> = emptyList())
 
 private fun readFb2(context: Context, uri: Uri): Fb2Document {
     val xml = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
@@ -228,6 +228,8 @@ private fun readFb2(context: Context, uri: Uri): Fb2Document {
     val authors = mutableListOf<String>()
     var annotation = ""
     val body = StringBuilder()
+    val italicRanges = mutableListOf<TextRange>()
+    val italicStarts = ArrayDeque<Int>()
     val stack = ArrayDeque<String>()
     var capture: String? = null
     var captured = StringBuilder()
@@ -245,6 +247,7 @@ private fun readFb2(context: Context, uri: Uri): Fb2Document {
                 val tag = parser.name.lowercase()
                 stack.addLast(tag)
                 if (tag == "body" && !mainBodySeen) { inMainBody = true; mainBodySeen = true }
+                if (inMainBody && tag == "emphasis") italicStarts.addLast(body.length)
                 if (tag == "title-info") titleInfoDepth = stack.size
                 if (titleInfoDepth > 0 && tag == "author") {
                     inAuthor = true
@@ -274,6 +277,10 @@ private fun readFb2(context: Context, uri: Uri): Fb2Document {
             }
             XmlPullParser.END_TAG -> {
                 val tag = parser.name.lowercase()
+                if (tag == "emphasis" && inMainBody && italicStarts.isNotEmpty()) {
+                    val italicStart = italicStarts.removeLast()
+                    if (body.length > italicStart) italicRanges.add(TextRange(italicStart, body.length))
+                }
                 if (tag == authorPart) authorPart = null
                 if (tag == "author" && inAuthor) {
                     if (authorNames.isNotEmpty()) authors.add(authorNames.joinToString(" "))
@@ -289,17 +296,15 @@ private fun readFb2(context: Context, uri: Uri): Fb2Document {
         }
         if (parser.next() == XmlPullParser.END_DOCUMENT) break
     }
-    val text = body.toString().replace(Regex("[ \\t]+\\n"), "\n").replace(Regex("\\n{3,}"), "\n\n").trim()
-    val normalizedText = if (Regex("</?(?:p|div|br|strong|em|html|body)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
-        Html.fromHtml(text, Html.FROM_HTML_MODE_LEGACY).toString()
-    } else text
-    val cleanedText = normalizedText
-        .replace(Regex("\\\\n"), "\n")
-        .replace(Regex("[ \\t]+\\n"), "\n")
-        .replace(Regex("\\n{3,}"), "\n\n")
-        .trim()
-    require(cleanedText.isNotBlank()) { "В FB2 не найден основной текст книги." }
-    return Fb2Document(title, authors.distinct().joinToString(", "), annotation, cleanedText)
+    val normalized = normalizeBookText(body.toString(), italicRanges)
+    require(normalized.text.isNotBlank()) { "В FB2 не найден основной текст книги." }
+    return Fb2Document(
+        title,
+        authors.distinct().joinToString(", "),
+        annotation,
+        normalized.text,
+        normalized.italicRanges
+    )
 }
 
 internal fun cleanBookText(raw: String): String {
