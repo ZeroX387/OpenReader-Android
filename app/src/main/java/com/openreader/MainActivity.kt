@@ -596,6 +596,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var paginationRevision by remember { mutableIntStateOf(0) }
     var textAlignment by remember { mutableStateOf(prefs.getString("text_alignment", "justify") ?: "justify") }
     var hyphenationEnabled by remember { mutableStateOf(prefs.getBoolean("hyphenation_enabled", true)) }
+    var paragraphIndentEnabled by remember { mutableStateOf(prefs.getBoolean("paragraph_indent_enabled", false)) }
+    var paragraphIndent by remember { mutableFloatStateOf(prefs.getFloat("paragraph_indent_sp", 24f).coerceIn(8f, 48f)) }
     var showSettings by remember { mutableStateOf(false) }
     var showReaderSettings by remember { mutableStateOf(false) }
     var readerTheme by remember { mutableStateOf(prefs.getString("reader_theme", "paper") ?: "paper") }
@@ -1094,6 +1096,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
                             hyphens = if (hyphenationEnabled) androidx.compose.ui.text.style.Hyphens.Auto
                                 else androidx.compose.ui.text.style.Hyphens.None,
+                            textIndent = androidx.compose.ui.text.style.TextIndent(
+                                firstLine = if (paragraphIndentEnabled) paragraphIndent.sp else 0.sp
+                            ),
                             platformStyle = PlatformTextStyle(includeFontPadding = true)
                         )
                         // Wait until the window dimensions settle (system bars, keyboard,
@@ -1930,6 +1935,18 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 hyphenationEnabled = it
                                 paginationRevision++
                                 prefs.edit().putBoolean("hyphenation_enabled", it).apply()
+                            },
+                            paragraphIndentEnabled = paragraphIndentEnabled,
+                            paragraphIndent = paragraphIndent,
+                            onParagraphIndentEnabledChange = {
+                                paragraphIndentEnabled = it
+                                paginationRevision++
+                                prefs.edit().putBoolean("paragraph_indent_enabled", it).apply()
+                            },
+                            onParagraphIndentChange = {
+                                paragraphIndent = it
+                                paginationRevision++
+                                prefs.edit().putFloat("paragraph_indent_sp", it).apply()
                             },
                             onThemeChange = {
                                 readerTheme = it
