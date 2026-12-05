@@ -3,13 +3,15 @@ package com.openreader
 import android.content.Context
 import android.net.Uri
 import android.text.Html
+import android.graphics.Typeface
+import android.text.style.StyleSpan
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 
-internal data class EpubDocument(val title: String, val author: String, val text: String)
+internal data class EpubDocument(val title: String, val author: String, val text: String, val italicRanges: List<TextRange> = emptyList())
 
 internal fun readEpub(context: Context, uri: Uri): EpubDocument {
     val entries = mutableMapOf<String, ByteArray>()
@@ -69,17 +71,34 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
         }
         return parts.joinToString("/")
     }
-    val sections = elements(opf, "itemref").mapNotNull { ref ->
-        val href = manifest[ref.getAttribute("idref")] ?: return@mapNotNull null
-        val data = entries[resolve(href)] ?: return@mapNotNull null
+    val combinedText = StringBuilder()
+    val italicRanges = mutableListOf<TextRange>()
+    elements(opf, "itemref").forEach { ref ->
+        val href = manifest[ref.getAttribute("idref")] ?: return@forEach
+        val data = entries[resolve(href)] ?: return@forEach
         val html = data.toString(Charsets.UTF_8)
         val body = Regex("<body\\b[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1) ?: html
         // Keep list content; removing the entire <ul> silently discarded book text.
-        val lineAwareBody = body.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-        Html.fromHtml(lineAwareBody, Html.FROM_HTML_MODE_COMPACT).toString()
-            .replace(Regex("\\n{3,}"), "\n\n").trim().takeIf { it.isNotBlank() }
+        val lineAwareBody = body.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\\n")
+        val styled = Html.fromHtml(lineAwareBody, Html.FROM_HTML_MODE_COMPACT)
+        val sectionText = styled.toString()
+        if (sectionText.isNotBlank()) {
+            if (combinedText.isNotEmpty()) combinedText.append("\\n\\n")
+            val offset = combinedText.length
+            combinedText.append(sectionText)
+            styled.getSpans(0, styled.length, StyleSpan::class.java)
+                .filter { it.style and Typeface.ITALIC != 0 }
+                .forEach { span ->
+                    val spanStart = styled.getSpanStart(span).coerceIn(0, styled.length)
+                    val spanEnd = styled.getSpanEnd(span).coerceIn(spanStart, styled.length)
+                    if (spanEnd > spanStart) {
+                        italicRanges.add(TextRange(offset + spanStart, offset + spanEnd))
+                    }
+                }
+        }
     }
-    if (sections.isEmpty()) error("Не найдены читаемые главы EPUB.")
-    return EpubDocument(title, author, sections.joinToString("\n\n"))
+    if (combinedText.isBlank()) error("Не найдены читаемые главы EPUB.")
+    val normalized = normalizeBookText(combinedText.toString(), italicRanges)
+    return EpubDocument(title, author, normalized.text, normalized.italicRanges)
 }
