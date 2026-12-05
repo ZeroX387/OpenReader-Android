@@ -337,10 +337,10 @@ fun ReaderAppearanceSettings(
             androidx.compose.material3.TextButton(onClick = { onFontSizeChange(18f); onSpacingChange(1.5f) }) {
                 Text("Вернуть стандарт: 18 sp / 1,5")
             }
-            Text("Отступы страницы: 30 dp по бокам, 32 dp сверху, 8 dp снизу")
+            Text("Отступы страницы: 32 dp слева и справа, 32 dp сверху, 16 dp снизу")
             Text("Одинаковые отступы для всех форматов чтения.", style = MaterialTheme.typography.bodySmall)
             androidx.compose.foundation.layout.Box(
-                Modifier.fillMaxWidth().background(pageBackground).padding(start = 30.dp, top = 32.dp, end = 30.dp, bottom = 8.dp)
+                Modifier.fillMaxWidth().background(pageBackground).padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
             ) {
                 Text(
                     "Это пример страницы книги с едиными компактными отступами.",
