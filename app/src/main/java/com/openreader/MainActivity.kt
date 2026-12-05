@@ -532,7 +532,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var menuBookUri by remember { mutableStateOf<String?>(null) }
     var coverTargetUri by remember { mutableStateOf<String?>(null) }
     var bookToRemove by remember { mutableStateOf<LocalBook?>(null) }
-    var fontSize by remember { mutableFloatStateOf(prefs.getFloat("font_size", 19f)) }
+    var fontSize by remember { mutableFloatStateOf(prefs.getFloat("font_size", 18f)) }
+    var paginationRevision by remember { mutableIntStateOf(0) }
     var textAlignment by remember { mutableStateOf(prefs.getString("text_alignment", "justify") ?: "justify") }
     var hyphenationEnabled by remember { mutableStateOf(prefs.getBoolean("hyphenation_enabled", true)) }
     var showSettings by remember { mutableStateOf(false) }
@@ -986,8 +987,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
 
                         // Pagination depends only on stable layout inputs, never on the current page.
                         // This keeps page boundaries stable while moving forward or backward.
-                        val starts by key(content, widthPx, heightPx, readerTextStyle, boundsStable) {
-                            produceState<List<Int>?>(initialValue = null, content, widthPx, heightPx, readerTextStyle, boundsStable) {
+                        val starts by key(content, widthPx, heightPx, readerTextStyle, boundsStable, paginationRevision) {
+                            produceState<List<Int>?>(initialValue = null, content, widthPx, heightPx, readerTextStyle, boundsStable, paginationRevision) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
                                         val measured = textMeasurer.measure(
@@ -1096,6 +1097,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 textAlignment = textAlignment,
                                 onAlignmentChange = {
                                     textAlignment = it
+                                paginationRevision++
                                     prefs.edit().putString("text_alignment", it).apply()
                                 },
                                 onBack = {
@@ -1125,6 +1127,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 },
                                 onDecreaseText = {
                                     fontSize = (fontSize - 1).coerceAtLeast(12f)
+                                    paginationRevision++
                                     prefs.edit().putFloat("font_size", fontSize).apply()
                                 },
                                 onSettings = { showReaderSettings = true },
@@ -1132,6 +1135,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 wordEditMode = wordCorrectionEditMode,
                                 onIncreaseText = {
                                     fontSize = (fontSize + 1).coerceAtMost(32f)
+                                    paginationRevision++
                                     prefs.edit().putFloat("font_size", fontSize).apply()
                                 },
                                 modifier = Modifier.align(Alignment.TopCenter)
@@ -1789,6 +1793,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             hyphenationEnabled = hyphenationEnabled,
                             onHyphenationChange = {
                                 hyphenationEnabled = it
+                                paginationRevision++
                                 prefs.edit().putBoolean("hyphenation_enabled", it).apply()
                             },
                             onThemeChange = {
@@ -1797,10 +1802,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             },
                             onFontSizeChange = {
                                 fontSize = it
+                                paginationRevision++
                                 prefs.edit().putFloat("font_size", it).apply()
                             },
                             onSpacingChange = {
                                 readerSpacing = it
+                                paginationRevision++
                                 prefs.edit().putFloat("reader_spacing", it).apply()
                             },
                             onMarginChange = {
