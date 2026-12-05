@@ -762,10 +762,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             loadedBookUri = null
         } else if (loadedBookUri != book.uri) {
             try {
-                val loaded = withContext(Dispatchers.IO) {
+                val (loaded, corrected) = withContext(Dispatchers.IO) {
                     val cachedText = readCachedBookText(context, book.uri)
                     val cachedItalicRanges = readCachedItalicRanges(context, book.uri)
-                    if (cachedText != null && cachedItalicRanges != null) {
+                    val loaded = if (cachedText != null && cachedItalicRanges != null) {
                         ReadingDocument(
                             cachedText,
                             sourceFormat = book.format,
@@ -793,10 +793,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     saveCachedBookText(context, book.uri, parsed.text, parsed.italicRanges)
                     parsed
                     }
+                    // Apply corrections off the main thread while preserving source cache data.
+                    val corrected = applyWordCorrectionsWithRanges(context, book.uri, loaded.text, loaded.italicRanges)
+                    loaded to corrected
                 }
-                // Apply corrections while remapping the imported formatting offsets.
-                // The disk text cache remains the untouched source text and spans.
-                val corrected = applyWordCorrectionsWithRanges(context, book.uri, loaded.text, loaded.italicRanges)
                 content = corrected.first
                 italicRanges = corrected.second
                 ReaderSessionCache.put(book.uri, content, italicRanges)
