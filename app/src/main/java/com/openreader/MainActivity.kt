@@ -1099,8 +1099,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
 
                         // Pagination depends only on stable layout inputs, never on the current page.
                         // This keeps page boundaries stable while moving forward or backward.
-                        val starts by key(content, widthPx, heightPx, readerTextStyle, boundsStable, paginationRevision) {
-                            produceState<List<Int>?>(initialValue = null, content, widthPx, heightPx, readerTextStyle, boundsStable, paginationRevision) {
+                        val starts by key(content, italicRanges, widthPx, heightPx, readerTextStyle, boundsStable, paginationRevision) {
+                            produceState<List<Int>?>(initialValue = null, content, italicRanges, widthPx, heightPx, readerTextStyle, boundsStable, paginationRevision) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
                                         val measured = textMeasurer.measure(
