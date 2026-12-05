@@ -80,11 +80,11 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
         val body = Regex("<body\\b[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1) ?: html
         // Keep list content; removing the entire <ul> silently discarded book text.
-        val lineAwareBody = body.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\\n")
+        val lineAwareBody = body.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
         val styled = Html.fromHtml(lineAwareBody, Html.FROM_HTML_MODE_COMPACT)
         val sectionText = styled.toString()
         if (sectionText.isNotBlank()) {
-            if (combinedText.isNotEmpty()) combinedText.append("\\n\\n")
+            if (combinedText.isNotEmpty()) combinedText.append("\n\n")
             val offset = combinedText.length
             combinedText.append(sectionText)
             styled.getSpans(0, styled.length, StyleSpan::class.java)
