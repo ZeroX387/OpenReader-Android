@@ -9,7 +9,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 
-internal fun readLegacyDocText(context: Context, uri: Uri): String {
+internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
     // HWPF/POIFS can read from a seekable file directly. Avoid feeding it a
     // generic ContentResolver stream, which forces POI to buffer the OLE2 file.
     val existingFile = if (uri.scheme == "file") {
@@ -43,30 +43,36 @@ internal fun readLegacyDocText(context: Context, uri: Uri): String {
         }
         require(inputFile.length() > 0L) { "DOC-файл пуст." }
 
-        val rawText = POIFSFileSystem(inputFile).use { filesystem ->
+        val extracted = POIFSFileSystem(inputFile).use { filesystem ->
             val document = HWPFDocument(filesystem)
             try {
                 val extractor = WordExtractor(document)
                 try {
-                    extractor.text
+                    val rawText = extractor.text
+                    val range = document.range
+                    val italicRanges = (0 until range.numCharacterRuns).mapNotNull { index ->
+                        val run = range.getCharacterRun(index)
+                        if (run.isItalic && run.endOffset > run.startOffset) {
+                            TextRange(run.startOffset, run.endOffset)
+                        } else null
+                    }
+                    rawText to italicRanges
                 } finally {
-                    extractor.close()
+                    try { document.close() } catch (_: Exception) {}
                 }
             } finally {
-                try { document.close() } catch (_: Exception) {}
+                // WordExtractor is closed by the document lifecycle above.
             }
         }
 
-        val text = rawText
-            .replace("\r\n", "\n")
-            .replace('\r', '\n')
-            .replace(Regex("[ \\t]+\\n"), "\n")
-            .replace(Regex("\\n{3,}"), "\n\n")
-            .trim()
-
-        require(text.isNotBlank()) { "В документе DOC не найден текст." }
-        require(text.length <= 5_000_000) { "В документе DOC слишком много текста для этой версии." }
-        return text
+        val normalized = normalizeBookText(extracted.first, extracted.second)
+        require(normalized.text.isNotBlank()) { "В документе DOC не найден текст." }
+        require(normalized.text.length <= 5_000_000) { "В документе DOC слишком много текста для этой версии." }
+        return ReadingDocument(
+            text = normalized.text,
+            sourceFormat = "doc",
+            italicRanges = normalized.italicRanges
+        )
     } catch (e: Exception) {
         if (e.message?.contains("лимит 35 МБ") == true ||
             e.message?.contains("DOC-файл пуст") == true ||
