@@ -764,9 +764,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 val loaded = withContext(Dispatchers.IO) {
                     val cachedText = readCachedBookText(context, book.uri)
                     val cachedItalicRanges = readCachedItalicRanges(context, book.uri)
-                    if (cachedText != null &&
-                        (book.format !in setOf("epub", "fb2") || cachedItalicRanges != null)
-                    ) {
+                    if (cachedText != null && cachedItalicRanges != null) {
                         ReadingDocument(
                             cachedText,
                             sourceFormat = book.format,
@@ -779,12 +777,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     } else if (book.format == "pdf") {
                         ReadingDocument(withTimeout(30_000L) { readPdfText(context, Uri.parse(book.uri)) }, sourceFormat = "pdf")
                     } else if (book.format == "docx") {
-                        ReadingDocument(readDocxText(context, Uri.parse(book.uri)), sourceFormat = "docx")
+                        readDocxText(context, Uri.parse(book.uri))
                     } else if (book.format == "doc") {
                         ReadingDocument(readLegacyDocText(context, Uri.parse(book.uri)), sourceFormat = "doc")
                     } else if (book.format == "mobi" || book.format == "azw3") {
                         val doc = readMobiText(context, Uri.parse(book.uri))
-                        ReadingDocument(doc.text, doc.title, doc.author, book.format)
+                        ReadingDocument(doc.text, doc.title, doc.author, book.format, doc.italicRanges)
                     } else if (book.format == "fb2") {
                         val doc = readFb2(context, Uri.parse(book.uri))
                         val prefix = if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else ""
