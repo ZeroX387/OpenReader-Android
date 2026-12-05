@@ -36,7 +36,7 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
         val combined = StringBuilder()
         val italicRanges = mutableListOf<TextRange>()
         chunks.forEach { raw ->
-            val hasMarkup = Regex("</?(?:p|br|div|html|body|a|i|em|b|strong)\\b", RegexOption.IGNORE_CASE)
+            val hasMarkup = Regex("</?[A-Za-z][^>]*>", RegexOption.IGNORE_CASE)
                 .containsMatchIn(raw)
             val styled: CharSequence = if (hasMarkup) {
                 Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT)
