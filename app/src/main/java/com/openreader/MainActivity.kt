@@ -1908,6 +1908,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             fontSize = fontSize,
                             fontChoice = selectedFont,
                             hasCustomFont = customFontPath.isNotBlank() && java.io.File(customFontPath).isFile,
+                            customFontPath = customFontPath,
                             onFontChoiceChange = {
                                 selectedFont = it
                                 paginationRevision++
