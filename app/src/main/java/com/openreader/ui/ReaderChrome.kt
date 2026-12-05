@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.Typeface
+import androidx.compose.ui.text.font.FontFamily
 
 /** Shared visual chrome for every OpenReader format. */
 @Composable
@@ -205,6 +207,7 @@ fun ReaderAppearanceSettings(
     fontSize: Float,
     fontChoice: String = "serif",
     hasCustomFont: Boolean = false,
+    customFontPath: String = "",
     onFontChoiceChange: (String) -> Unit = {},
     onChooseCustomFont: () -> Unit = {},
     readerSpacing: Float,
@@ -265,21 +268,30 @@ fun ReaderAppearanceSettings(
             }
             Text("Шрифт текста")
             val fontMenuExpanded = remember { androidx.compose.runtime.mutableStateOf(false) }
+            val fontOptions = listOf(
+                "merriweather" to "Merriweather",
+                "serif" to "Noto Serif",
+                "sans" to "Roboto",
+                "sans-condensed" to "Roboto Condensed",
+                "sans-light" to "Roboto Light",
+                "sans-medium" to "Roboto Medium",
+                "sans-black" to "Roboto Black",
+                "mono" to "Roboto Mono",
+                "casual" to "Casual",
+                "cursive" to "Cursive"
+            )
             Box {
                 androidx.compose.material3.OutlinedButton(onClick = { fontMenuExpanded.value = true }) {
-                    Text(when (fontChoice) {
-                        "sans" -> "Без засечек"
-                        "mono" -> "Моноширинный"
-                        "cursive" -> "Рукописный"
-                        "custom" -> if (hasCustomFont) "Мой шрифт" else "Системный с засечками"
-                        else -> "С засечками"
-                    })
+                    Text(
+                        fontOptions.firstOrNull { it.first == fontChoice }?.second
+                            ?: if (fontChoice == "custom" && hasCustomFont) "Мой шрифт" else "Merriweather"
+                    )
                 }
                 androidx.compose.material3.DropdownMenu(
                     expanded = fontMenuExpanded.value,
                     onDismissRequest = { fontMenuExpanded.value = false }
                 ) {
-                    listOf("serif" to "С засечками", "sans" to "Без засечек", "mono" to "Моноширинный", "cursive" to "Рукописный").forEach { (value, label) ->
+                    fontOptions.forEach { (value, label) ->
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(label) },
                             onClick = { onFontChoiceChange(value); fontMenuExpanded.value = false }
@@ -297,8 +309,28 @@ fun ReaderAppearanceSettings(
             Text("Межстрочный интервал: ${String.format(java.util.Locale.US, "%.2f", readerSpacing)}")
             androidx.compose.material3.Slider(value = readerSpacing, onValueChange = onSpacingChange, valueRange = 1.1f..2.0f)
             Text("Предпросмотр", style = MaterialTheme.typography.titleSmall)
+            val previewTypeface = when (fontChoice) {
+                "merriweather" -> null
+                "serif" -> Typeface.create("serif", Typeface.NORMAL)
+                "sans" -> Typeface.create("sans-serif", Typeface.NORMAL)
+                "sans-condensed" -> Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+                "sans-light" -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+                "sans-medium" -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                "sans-black" -> Typeface.create("sans-serif-black", Typeface.NORMAL)
+                "mono" -> Typeface.create("monospace", Typeface.NORMAL)
+                "casual" -> Typeface.create("casual", Typeface.NORMAL)
+                "cursive" -> Typeface.create("cursive", Typeface.NORMAL)
+                "custom" -> try { if (customFontPath.isNotBlank()) Typeface.createFromFile(customFontPath) else Typeface.DEFAULT } catch (_: Exception) { Typeface.DEFAULT }
+                else -> Typeface.DEFAULT
+            }
             Text(
                 "Однажды в студёную зимнюю пору\nЯ из лесу вышел; был сильный мороз.\nИдёт себе лесом, глядит — поднимается солнце.",
+                fontFamily = if (fontChoice == "merriweather") androidx.compose.ui.text.font.FontFamily(
+                    androidx.compose.ui.text.font.Font(R.font.merriweather_regular),
+                    androidx.compose.ui.text.font.Font(R.font.merriweather_italic, androidx.compose.ui.text.font.FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
+                    androidx.compose.ui.text.font.Font(R.font.merriweather_bold, androidx.compose.ui.text.font.FontWeight.Bold),
+                    androidx.compose.ui.text.font.Font(R.font.merriweather_bold_italic, androidx.compose.ui.text.font.FontWeight.Bold, androidx.compose.ui.text.font.FontStyle.Italic)
+                ) else FontFamily(previewTypeface ?: Typeface.DEFAULT),
                 fontSize = fontSize.sp, lineHeight = (fontSize * readerSpacing).sp, color = pageInk,
                 modifier = Modifier.fillMaxWidth().background(pageBackground).padding(12.dp)
             )
