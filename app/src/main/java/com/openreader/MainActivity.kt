@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.Image
@@ -109,13 +110,18 @@ private val coverBitmapCache = object : android.util.LruCache<String, android.gr
 private object ReaderSessionCache {
     @Volatile private var cachedUri: String? = null
     @Volatile private var cachedText: String = ""
+    @Volatile private var cachedItalicRanges: List<TextRange> = emptyList()
 
     fun get(uri: String?): String? =
         if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedText else null
 
-    fun put(uri: String?, text: String) {
+    fun getItalicRanges(uri: String?): List<TextRange>? =
+        if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedItalicRanges else null
+
+    fun put(uri: String?, text: String, italicRanges: List<TextRange>? = null) {
         if (uri == null || text.isEmpty()) return
         cachedText = text
+        if (italicRanges != null) cachedItalicRanges = italicRanges
         cachedUri = uri
     }
 }
@@ -195,6 +201,26 @@ private fun bookTextCacheFile(context: Context, bookUri: String): java.io.File {
     return java.io.File(directory, "$digest.txt")
 }
 
+private fun bookItalicRangesCacheFile(context: Context, bookUri: String): java.io.File {
+    val textFile = bookTextCacheFile(context, bookUri)
+    return java.io.File(textFile.parentFile, textFile.nameWithoutExtension + ".styles.json")
+}
+
+private fun readCachedItalicRanges(context: Context, bookUri: String): List<TextRange>? = try {
+    val file = bookItalicRangesCacheFile(context, bookUri)
+    if (!file.isFile) null else {
+        val array = org.json.JSONArray(file.readText(Charsets.UTF_8))
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val start = item.optInt("start", -1)
+            val end = item.optInt("end", -1)
+            if (start >= 0 && end > start) TextRange(start, end) else null
+        }
+    }
+} catch (_: Exception) {
+    null
+}
+
 private fun readCachedBookText(context: Context, bookUri: String): String? = try {
     val file = bookTextCacheFile(context, bookUri)
     if (file.isFile && file.length() > 0L) file.readText(Charsets.UTF_8) else null
@@ -202,7 +228,12 @@ private fun readCachedBookText(context: Context, bookUri: String): String? = try
     null
 }
 
-private fun saveCachedBookText(context: Context, bookUri: String, text: String) {
+private fun saveCachedBookText(
+    context: Context,
+    bookUri: String,
+    text: String,
+    italicRanges: List<TextRange>
+) {
     try {
         val target = bookTextCacheFile(context, bookUri)
         val temporary = java.io.File(target.parentFile, target.name + ".tmp")
@@ -211,6 +242,11 @@ private fun saveCachedBookText(context: Context, bookUri: String, text: String) 
             target.writeText(text, Charsets.UTF_8)
             temporary.delete()
         }
+        val styles = org.json.JSONArray()
+        italicRanges.forEach { range ->
+            styles.put(org.json.JSONObject().put("start", range.start).put("end", range.end))
+        }
+        bookItalicRangesCacheFile(context, bookUri).writeText(styles.toString(), Charsets.UTF_8)
     } catch (_: Exception) {
         // The reader must remain usable even if the optional text cache cannot be written.
     }
@@ -532,6 +568,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var content by remember(currentBookUri) {
         mutableStateOf(ReaderSessionCache.get(currentBookUri) ?: "")
     }
+    var italicRanges by remember(currentBookUri) {
+        mutableStateOf(ReaderSessionCache.getItalicRanges(currentBookUri) ?: emptyList())
+    }
     var loadedBookUri by remember(currentBookUri) {
         mutableStateOf(if (ReaderSessionCache.get(currentBookUri) != null) currentBookUri else null)
     }
@@ -710,17 +749,25 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         val book = books.firstOrNull { it.uri == currentBookUri }
         if (book == null) {
             content = ""
+            italicRanges = emptyList()
             loadedBookUri = null
         } else if (loadedBookUri != book.uri) {
             try {
                 val loaded = withContext(Dispatchers.IO) {
                     val cachedText = readCachedBookText(context, book.uri)
-                    if (cachedText != null) {
-                        ReadingDocument(cachedText, sourceFormat = book.format)
+                    val cachedItalicRanges = readCachedItalicRanges(context, book.uri)
+                    if (cachedText != null &&
+                        (book.format !in setOf("epub", "fb2") || cachedItalicRanges != null)
+                    ) {
+                        ReadingDocument(
+                            cachedText,
+                            sourceFormat = book.format,
+                            italicRanges = cachedItalicRanges ?: emptyList()
+                        )
                     } else {
                     val parsed = if (book.format == "epub") {
                         val doc = readEpub(context, Uri.parse(book.uri))
-                        ReadingDocument(doc.text, doc.title, doc.author, "epub")
+                        ReadingDocument(doc.text, doc.title, doc.author, "epub", doc.italicRanges)
                     } else if (book.format == "pdf") {
                         ReadingDocument(withTimeout(30_000L) { readPdfText(context, Uri.parse(book.uri)) }, sourceFormat = "pdf")
                     } else if (book.format == "docx") {
@@ -732,17 +779,20 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         ReadingDocument(doc.text, doc.title, doc.author, book.format)
                     } else if (book.format == "fb2") {
                         val doc = readFb2(context, Uri.parse(book.uri))
-                        val text = (if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else "") + doc.body
-                        ReadingDocument(text, doc.title, doc.authors, "fb2")
+                        val prefix = if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else ""
+                        val shiftedRanges = doc.italicRanges.map { TextRange(it.start + prefix.length, it.end + prefix.length) }
+                        ReadingDocument(prefix + doc.body, doc.title, doc.authors, "fb2", shiftedRanges)
                     } else ReadingDocument(cleanBookText(readTxt(context, Uri.parse(book.uri))), sourceFormat = book.format)
-                    saveCachedBookText(context, book.uri, parsed.text)
+                    saveCachedBookText(context, book.uri, parsed.text, parsed.italicRanges)
                     parsed
                     }
                 }
-                // Apply the private correction overlay before the first rendered frame.
-                // The disk text cache remains the untouched imported text.
-                content = applyWordCorrections(context, book.uri, loaded.text)
-                ReaderSessionCache.put(book.uri, content)
+                // Apply corrections while remapping the imported formatting offsets.
+                // The disk text cache remains the untouched source text and spans.
+                val corrected = applyWordCorrectionsWithRanges(context, book.uri, loaded.text, loaded.italicRanges)
+                content = corrected.first
+                italicRanges = corrected.second
+                ReaderSessionCache.put(book.uri, content, italicRanges)
                 val loadedIndex = books.indexOfFirst { it.uri == book.uri }
                 if (loadedIndex >= 0 && books[loadedIndex].length != loaded.text.length) {
                     books[loadedIndex] = books[loadedIndex].copy(length = loaded.text.length)
@@ -762,6 +812,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             } catch (e: Exception) {
                 currentBookUri = null
                 content = ""
+                italicRanges = emptyList()
                 error = if (e is kotlinx.coroutines.TimeoutCancellationException) "PDF загружается слишком долго. Возможно, файл большой или повреждён." else e.message ?: "Не удалось открыть книгу."
             }
         }
