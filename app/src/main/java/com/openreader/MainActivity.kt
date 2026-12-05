@@ -469,7 +469,7 @@ private fun styledPage(
     if (paragraphIndentSp > 0f) {
         var paragraphStart = 0
         while (paragraphStart < pageText.length) {
-            val newline = pageText.indexOf('\\n', paragraphStart)
+            val newline = pageText.indexOf('\n', paragraphStart)
             val paragraphEnd = if (newline >= 0) newline + 1 else pageText.length
             val isParagraphStart = paragraphStart > 0 || startsAtParagraphBoundary
             if (isParagraphStart && paragraphEnd > paragraphStart) {
@@ -1209,7 +1209,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             pageStart,
                                             italicRanges,
                                             indentSizeForLayout,
-                                            startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\\n'
+                                            startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\n'
                                         ),
                                         color = readerInk,
                                         style = readerTextStyle,
