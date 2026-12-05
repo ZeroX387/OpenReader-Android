@@ -88,7 +88,7 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
             val offset = combinedText.length
             combinedText.append(sectionText)
             styled.getSpans(0, styled.length, StyleSpan::class.java)
-                .filter { it.style and Typeface.ITALIC != 0 }
+                .filter { (it.style and Typeface.ITALIC) != 0 }
                 .forEach { span ->
                     val spanStart = styled.getSpanStart(span).coerceIn(0, styled.length)
                     val spanEnd = styled.getSpanEnd(span).coerceIn(spanStart, styled.length)
