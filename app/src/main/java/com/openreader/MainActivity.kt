@@ -449,7 +449,11 @@ private fun ClosingBookState(
 // Style chapter titles without modifying the source string or saved character offsets.
 private val chapterTitlePattern = Regex("(?im)^\\s*(?:глава\\b[^\\n]{0,65}|chapter\\b[^\\n]{0,65})\\s*$")
 
-private fun styledPage(pageText: String) = buildAnnotatedString {
+private fun styledPage(
+    pageText: String,
+    pageStart: Int = 0,
+    italicRanges: List<TextRange> = emptyList()
+) = buildAnnotatedString {
     var cursor = 0
     chapterTitlePattern.findAll(pageText).forEach { match ->
         append(pageText.substring(cursor, match.range.first))
@@ -459,6 +463,13 @@ private fun styledPage(pageText: String) = buildAnnotatedString {
         cursor = match.range.last + 1
     }
     append(pageText.substring(cursor))
+
+    // Preserve italics imported from EPUB <i>/<em> and FB2 <emphasis>.
+    italicRanges.forEach { range ->
+        val start = (range.start - pageStart).coerceIn(0, pageText.length)
+        val end = (range.end - pageStart).coerceIn(start, pageText.length)
+        if (end > start) addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1093,7 +1104,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
                                         val measured = textMeasurer.measure(
-                                            text = styledPage(content),
+                                            text = styledPage(content, 0, italicRanges),
                                             style = readerTextStyle,
                                             constraints = Constraints(maxWidth = widthPx)
                                         )
@@ -1159,7 +1170,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     val pageEnd = (displayStarts?.getOrNull(page + 1) ?: content.length).coerceIn(pageStart, content.length)
                                     val pageText = content.substring(pageStart, pageEnd)
                                     Text(
-                                        styledPage(pageText),
+                                        styledPage(pageText, pageStart, italicRanges),
                                         color = readerInk,
                                         style = readerTextStyle,
                                         onTextLayout = { pageTextLayout = it },
