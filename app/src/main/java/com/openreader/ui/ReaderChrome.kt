@@ -221,6 +221,10 @@ fun ReaderAppearanceSettings(
     onMarginChange: (Float) -> Unit,
     hyphenationEnabled: Boolean = true,
     onHyphenationChange: (Boolean) -> Unit = {},
+    paragraphIndentEnabled: Boolean = false,
+    paragraphIndent: Float = 24f,
+    onParagraphIndentEnabledChange: (Boolean) -> Unit = {},
+    onParagraphIndentChange: (Float) -> Unit = {},
     showTypography: Boolean = true
 ) {
     val pageBackground = when (readerTheme) {
@@ -266,6 +270,26 @@ fun ReaderAppearanceSettings(
                 androidx.compose.material3.Switch(
                     checked = hyphenationEnabled,
                     onCheckedChange = onHyphenationChange
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Красная строка")
+                androidx.compose.material3.Switch(
+                    checked = paragraphIndentEnabled,
+                    onCheckedChange = onParagraphIndentEnabledChange
+                )
+            }
+            if (paragraphIndentEnabled) {
+                Text("Отступ первой строки: ${paragraphIndent.toInt()} sp")
+                androidx.compose.material3.Slider(
+                    value = paragraphIndent,
+                    onValueChange = onParagraphIndentChange,
+                    valueRange = 8f..48f,
+                    steps = 19
                 )
             }
             Text("Шрифт текста")
