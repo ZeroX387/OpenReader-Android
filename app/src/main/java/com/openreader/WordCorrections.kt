@@ -91,6 +91,65 @@ internal fun replaceWholeWord(text: String, oldWord: String, newWord: String): S
     }
 }
 
+/** Replace whole words while remapping preserved formatting offsets. */
+internal fun replaceWholeWordWithRanges(
+    text: String,
+    oldWord: String,
+    newWord: String,
+    ranges: List<TextRange>
+): Pair<String, List<TextRange>> {
+    if (oldWord.isBlank() || newWord.isBlank()) return text to ranges
+    val matches = wholeWordRegex(oldWord).findAll(text).toList()
+    if (matches.isEmpty()) return text to ranges
+
+    val output = StringBuilder(text.length)
+    val offsetMap = IntArray(text.length + 1)
+    var cursor = 0
+    for (match in matches) {
+        val start = match.range.first
+        val endExclusive = match.range.last + 1
+        while (cursor < start) {
+            offsetMap[cursor] = output.length
+            output.append(text[cursor])
+            cursor++
+            offsetMap[cursor] = output.length
+        }
+        val replacement = matchCase(match.value, newWord)
+        val outputStart = output.length
+        val oldLength = endExclusive - start
+        for (index in start..endExclusive) {
+            offsetMap[index] = outputStart +
+                ((index - start) * replacement.length / oldLength)
+        }
+        output.append(replacement)
+        cursor = endExclusive
+        offsetMap[cursor] = output.length
+    }
+    while (cursor < text.length) {
+        offsetMap[cursor] = output.length
+        output.append(text[cursor])
+        cursor++
+        offsetMap[cursor] = output.length
+    }
+
+    val adjusted = ranges.mapNotNull { range ->
+        val start = offsetMap[range.start.coerceIn(0, text.length)]
+        val end = offsetMap[range.end.coerceIn(0, text.length)]
+        if (end > start) TextRange(start, end) else null
+    }.distinct().sortedBy { it.start }
+    return output.toString() to adjusted
+}
+
+internal fun applyWordCorrectionsWithRanges(
+    context: Context,
+    bookUri: String,
+    sourceText: String,
+    sourceRanges: List<TextRange>
+): Pair<String, List<TextRange>> =
+    loadWordCorrections(context, bookUri).fold(sourceText to sourceRanges) { (text, ranges), correction ->
+        replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
+    }
+
 internal fun applyWordCorrections(context: Context, bookUri: String, sourceText: String): String =
     loadWordCorrections(context, bookUri).fold(sourceText) { text, correction ->
         replaceWholeWord(text, correction.original, correction.replacement)
