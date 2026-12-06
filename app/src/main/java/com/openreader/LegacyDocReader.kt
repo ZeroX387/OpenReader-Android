@@ -6,7 +6,6 @@ import org.apache.poi.hwpf.HWPFDocument
 import org.apache.poi.hwpf.extractor.WordExtractor
 import org.apache.poi.poifs.filesystem.POIFSFileSystem
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 
 internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
@@ -33,7 +32,8 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
                         }
                         output.write(buffer, 0, count)
                     }
-                    output.fd.sync()
+                    // The temporary cache file is consumed immediately after close.
+                    // A forced fsync only adds latency; closing the stream flushes it.
                 }
             } ?: error("Не удалось открыть DOC-файл.")
         }
