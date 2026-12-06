@@ -1643,7 +1643,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             }) { Text("Изменить") }
                                             TextButton(onClick = {
                                                 val remaining = loadWordCorrections(context, sourceBook.uri)
-                                                    .filterNot { it.original.equals(correction.original, ignoreCase = true) }
+                                                    .filterNot { it.scope == correction.scope && it.original.equals(correction.original, ignoreCase = true) }
                                                 saveWordCorrections(context, sourceBook.uri, remaining)
                                                 historyRefresh++
                                             }) { Text("Удалить") }
