@@ -10,56 +10,60 @@ internal data class NormalizedBookText(
 )
 
 /**
- * Normalize whitespace without losing the source offsets of formatting spans.
- * Leading/trailing whitespace is trimmed and runs of 3+ newlines become 2.
+ * Normalize paragraph separators without losing formatting offsets.
+ * Blank lines (including lines containing only spaces/tabs) collapse to one
+ * paragraph boundary so source markup cannot introduce artificial vertical gaps.
  */
 internal fun normalizeBookText(source: String, ranges: List<TextRange>): NormalizedBookText {
     val offsetMap = IntArray(source.length + 1)
     val output = StringBuilder(source.length)
     var index = 0
 
+    fun isLineBreak(char: Char): Boolean =
+        char == '\n' || char == '\r' || char == '\u2028' || char == '\u2029'
+
     while (index < source.length) {
         val char = source[index]
-        if (output.isEmpty() && char.isWhitespace()) {
+        if (output.isEmpty() && (char.isWhitespace() || isLineBreak(char))) {
             offsetMap[index] = output.length
             index++
             offsetMap[index] = output.length
             continue
         }
 
-        if (char == ' ' || char == '\t' || char == '\r') {
-            var end = index
-            while (end < source.length && source[end] in charArrayOf(' ', '\t', '\r')) end++
-            if (end < source.length && source[end] == '\n') {
-                // Skip spaces/CR before a line feed, but keep the line feed itself.
-                // CRLF is the normal Windows TXT line ending and must remain a paragraph boundary.
-                while (index < end) {
-                    offsetMap[index] = output.length
-                    index++
+        if (isLineBreak(char)) {
+            val start = index
+            var scan = index
+            while (scan < source.length) {
+                if (isLineBreak(source[scan])) {
+                    scan++
+                    continue
                 }
-                continue
+                if (source[scan] == ' ' || source[scan] == '\t') {
+                    var whitespaceEnd = scan
+                    while (whitespaceEnd < source.length &&
+                        (source[whitespaceEnd] == ' ' || source[whitespaceEnd] == '\t')) {
+                        whitespaceEnd++
+                    }
+                    if (whitespaceEnd < source.length && isLineBreak(source[whitespaceEnd])) {
+                        scan = whitespaceEnd
+                        continue
+                    }
+                }
+                break
             }
+            val outputStart = output.length
+            output.append('\n')
+            for (position in start until scan) offsetMap[position] = outputStart
+            index = scan
+            offsetMap[index] = output.length
+            continue
         }
 
-        if (char == '\n') {
-            val start = index
-            while (index < source.length && source[index] == '\n') index++
-            val count = index - start
-            // Paragraphs are separated by a single line break; an extra blank line
-            // must not become vertical paragraph spacing in the reader.
-            val kept = if (count > 0) 1 else 0
-            val outputStart = output.length
-            for (step in 0 until count) {
-                offsetMap[start + step] = outputStart + step.coerceAtMost(kept)
-            }
-            repeat(kept) { output.append('\n') }
-            offsetMap[index] = output.length
-        } else {
-            offsetMap[index] = output.length
-            output.append(char)
-            index++
-            offsetMap[index] = output.length
-        }
+        offsetMap[index] = output.length
+        output.append(char)
+        index++
+        offsetMap[index] = output.length
     }
 
     while (output.isNotEmpty() && output.last().isWhitespace()) output.setLength(output.length - 1)
