@@ -547,8 +547,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var correctionScope by remember { mutableStateOf("global") }
     var showCorrectionModePicker by remember { mutableStateOf(false) }
     var historyRefresh by remember { mutableIntStateOf(0) }
+    var historyScopeTab by remember { mutableStateOf("global") }
     var historyEditingBook by remember { mutableStateOf<LocalBook?>(null) }
     var historyEditingOriginal by remember { mutableStateOf("") }
+    var historyEditingScope by remember { mutableStateOf("global") }
     var historyDraft by remember { mutableStateOf("") }
     var selectedTab by remember { mutableIntStateOf(0) }
     // Keep the library's position stable while the reader changes system-bar insets.
@@ -823,8 +825,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     parsed
                     }
                     // Apply corrections off the main thread while preserving source cache data.
-                    val corrected = applyWordCorrectionsWithRanges(context, book.uri, loaded.text, loaded.italicRanges)
-                    loaded to corrected
+                    val normalized = normalizeBookText(loaded.text, loaded.italicRanges)
+                    if (normalized.text != loaded.text || normalized.italicRanges != loaded.italicRanges) {
+                        saveCachedBookText(context, book.uri, normalized.text, normalized.italicRanges)
+                    }
+                    val corrected = applyWordCorrectionsWithRanges(
+                        context, book.uri, normalized.text, normalized.italicRanges, book.collection
+                    )
+                    loaded.copy(text = normalized.text, italicRanges = normalized.italicRanges) to corrected
                 }
                 content = corrected.first
                 italicRanges = corrected.second
@@ -1606,15 +1614,37 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     sourceBook to correction
                                 }
                             }.also { historyRefresh }
+                            val visibleCorrections = allCorrections.filter { it.second.scope == historyScopeTab }
+                            TabRow(selectedTabIndex = if (historyScopeTab == "local") 0 else 1) {
+                                Tab(
+                                    selected = historyScopeTab == "local",
+                                    onClick = { historyScopeTab = "local" },
+                                    text = { Text("Локальные (\${allCorrections.count { it.second.scope == "local" }})") }
+                                )
+                                Tab(
+                                    selected = historyScopeTab == "global",
+                                    onClick = { historyScopeTab = "global" },
+                                    text = { Text("По всей книге (\${allCorrections.count { it.second.scope != "local" }})") }
+                                )
+                            }
                             Text(
-                                "Исправления, сделанные карандашом. Здесь можно перейти к месту изменения, изменить замену или отменить её.",
+                                if (historyScopeTab == "local")
+                                    "Исправления только в одном выбранном месте книги."
+                                else
+                                    "Глобальные замены всех совпадений в книге. Замены также применяются к книгам этой коллекции.",
+
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (allCorrections.isEmpty()) {
-                                Text("Исправлений пока нет. Включи карандаш в книге и коснись слова, которое нужно заменить.")
+                            if (visibleCorrections.isEmpty()) {
+                                Text(
+                                    if (historyScopeTab == "local")
+                                        "Локальных исправлений пока нет."
+                                    else
+                                        "Глобальных исправлений пока нет. Включи карандаш и выбери «Глобальная замена»."
+                                )
                             }
-                            allCorrections.forEach { (sourceBook, correction) ->
+                            visibleCorrections.forEach { (sourceBook, correction) ->
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(sourceBook.title, style = MaterialTheme.typography.titleMedium)
@@ -1639,6 +1669,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             TextButton(onClick = {
                                                 historyEditingBook = sourceBook
                                                 historyEditingOriginal = correction.original
+                                                historyEditingScope = correction.scope
                                                 historyDraft = correction.replacement
                                             }) { Text("Изменить") }
                                             TextButton(onClick = {
@@ -1697,6 +1728,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     if (i >= 0) {
                         books[i] = books[i].copy(collection = collectionName.trim())
                         saveBooks(context, books)
+                        addBookGlobalCorrectionsToCollection(context, target.uri, collectionName.trim())
                     }
                     collectionTarget = null
                 }) { Text("Сохранить") } },
@@ -1789,6 +1821,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     it.scope == correctionScope && it.original.equals(original, ignoreCase = true)
                                 } + WordCorrection(original, replacement, position, correctionScope)
                                 saveWordCorrections(context, bookUri, updated)
+                                if (correctionScope != "local") {
+                                    saveGlobalCorrectionToCollection(
+                                        context, currentBook!!.collection,
+                                        WordCorrection(original, replacement, -1, "global")
+                                    )
+                                }
                                 val corrected = if (correctionScope == "local")
                                     replaceWordAtPositionWithRanges(content, selectedWord, replacement, correctionPosition, italicRanges)
                                 else replaceWholeWordWithRanges(content, selectedWord, replacement, italicRanges)
@@ -1857,11 +1895,18 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         onClick = {
                             val current = loadWordCorrections(context, targetBook.uri)
                             val updated = current.map { item ->
-                                if (item.original.equals(historyEditingOriginal, ignoreCase = true))
+                                if (item.scope == historyEditingScope &&
+                                    item.original.equals(historyEditingOriginal, ignoreCase = true))
                                     item.copy(replacement = historyDraft.trim())
                                 else item
                             }
                             saveWordCorrections(context, targetBook.uri, updated)
+                            if (historyEditingScope != "local") {
+                                saveGlobalCorrectionToCollection(
+                                    context, targetBook.collection,
+                                    WordCorrection(historyEditingOriginal, historyDraft.trim(), -1, "global")
+                                )
+                            }
                             historyEditingBook = null
                             historyDraft = ""
                             historyRefresh++
