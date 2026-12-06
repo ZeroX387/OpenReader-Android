@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1784,7 +1786,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 val original = previousCorrection?.original ?: selectedWord
                                 val position = previousCorrection?.position?.takeIf { it >= 0 } ?: correctionPosition
                                 val updated = saved.filterNot {
-                                    it.original.equals(original, ignoreCase = true)
+                                    it.scope == correctionScope && it.original.equals(original, ignoreCase = true)
                                 } + WordCorrection(original, replacement, position, correctionScope)
                                 saveWordCorrections(context, bookUri, updated)
                                 val corrected = if (correctionScope == "local")
@@ -1809,7 +1811,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 val bookUri = currentBook!!.uri
                                 try {
                                     val remaining = savedCorrections.filterNot {
-                                        it.original.equals(existingCorrection.original, ignoreCase = true)
+                                        it.scope == existingCorrection.scope && it.original.equals(existingCorrection.original, ignoreCase = true)
                                     }
                                     saveWordCorrections(context, bookUri, remaining)
                                     val originalText = readCachedBookText(context, bookUri) ?: content
