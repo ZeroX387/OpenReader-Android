@@ -17,6 +17,91 @@ private fun correctionFile(context: Context, bookUri: String): File {
     return File(directory, "$digest.json")
 }
 
+/** Collection-level global rules. These are overlays too; source book files stay untouched. */
+private fun collectionCorrectionFile(context: Context, collectionName: String): File {
+    val key = collectionName.trim().lowercase(java.util.Locale.ROOT)
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(key.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    val directory = File(context.filesDir, "collection_word_corrections").apply { mkdirs() }
+    return File(directory, "$digest.json")
+}
+
+internal fun loadCollectionWordCorrections(context: Context, collectionName: String): List<WordCorrection> = try {
+    if (collectionName.isBlank()) emptyList() else {
+        val file = collectionCorrectionFile(context, collectionName)
+        if (!file.isFile) emptyList() else {
+            val array = JSONArray(file.readText(Charsets.UTF_8))
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val original = item.optString("original")
+                val replacement = item.optString("replacement")
+                if (original.isBlank() || replacement.isBlank()) null
+                else WordCorrection(original, replacement, -1, "global")
+            }
+        }
+    }
+} catch (_: Exception) {
+    emptyList()
+}
+
+internal fun saveCollectionWordCorrections(
+    context: Context,
+    collectionName: String,
+    corrections: List<WordCorrection>
+) {
+    if (collectionName.isBlank()) return
+    val array = JSONArray()
+    corrections.filter { it.scope != "local" }.forEach { correction ->
+        array.put(JSONObject()
+            .put("original", correction.original)
+            .put("replacement", correction.replacement)
+            .put("scope", "global"))
+    }
+    val target = collectionCorrectionFile(context, collectionName)
+    val temporary = File(target.parentFile, target.name + ".tmp")
+    try {
+        temporary.writeText(array.toString(), Charsets.UTF_8)
+        if (!temporary.renameTo(target)) {
+            target.writeText(array.toString(), Charsets.UTF_8)
+            temporary.delete()
+        }
+    } catch (_: Exception) {
+        temporary.delete()
+        throw IllegalStateException("Не удалось сохранить исправления коллекции.")
+    }
+}
+
+/** Seed a collection with global rules from a book being assigned to it. */
+internal fun addBookGlobalCorrectionsToCollection(
+    context: Context,
+    bookUri: String,
+    collectionName: String
+) {
+    if (collectionName.isBlank()) return
+    val existing = loadCollectionWordCorrections(context, collectionName).toMutableList()
+    loadWordCorrections(context, bookUri).filter { it.scope != "local" }.forEach { correction ->
+        val index = existing.indexOfFirst { it.original.equals(correction.original, ignoreCase = true) }
+        if (index >= 0) existing[index] = correction.copy(position = -1, scope = "global")
+        else existing.add(correction.copy(position = -1, scope = "global"))
+    }
+    saveCollectionWordCorrections(context, collectionName, existing)
+}
+
+/** A global correction made inside a collection becomes a reusable collection rule. */
+internal fun saveGlobalCorrectionToCollection(
+    context: Context,
+    collectionName: String,
+    correction: WordCorrection
+) {
+    if (collectionName.isBlank() || correction.scope == "local") return
+    val existing = loadCollectionWordCorrections(context, collectionName).toMutableList()
+    val index = existing.indexOfFirst { it.original.equals(correction.original, ignoreCase = true) }
+    if (index >= 0) existing[index] = correction.copy(position = -1, scope = "global")
+    else existing.add(correction.copy(position = -1, scope = "global"))
+    saveCollectionWordCorrections(context, collectionName, existing)
+}
+
 internal fun loadWordCorrections(context: Context, bookUri: String): List<WordCorrection> = try {
     val file = correctionFile(context, bookUri)
     if (!file.isFile) emptyList() else {
@@ -181,20 +266,39 @@ internal fun applyWordCorrectionsWithRanges(
     context: Context,
     bookUri: String,
     sourceText: String,
-    sourceRanges: List<TextRange>
-): Pair<String, List<TextRange>> =
-    loadWordCorrections(context, bookUri).fold(sourceText to sourceRanges) { (text, ranges), correction ->
+    sourceRanges: List<TextRange>,
+    collectionName: String = ""
+): Pair<String, List<TextRange>> {
+    val collectionRules = loadCollectionWordCorrections(context, collectionName)
+    val bookRules = loadWordCorrections(context, bookUri)
+    // An explicit book-level global rule wins over a collection rule for the same source word.
+    val effectiveRules = collectionRules.filterNot { collectionRule ->
+        bookRules.any { it.scope != "local" && it.original.equals(collectionRule.original, ignoreCase = true) }
+    } + bookRules
+    return effectiveRules.fold(sourceText to sourceRanges) { (text, ranges), correction ->
         if (correction.scope == "local" && correction.position >= 0)
             replaceWordAtPositionWithRanges(text, correction.original, correction.replacement, correction.position, ranges)
         else replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
     }
+}
 
-internal fun applyWordCorrections(context: Context, bookUri: String, sourceText: String): String =
-    loadWordCorrections(context, bookUri).fold(sourceText) { text, correction ->
+internal fun applyWordCorrections(
+    context: Context,
+    bookUri: String,
+    sourceText: String,
+    collectionName: String = ""
+): String {
+    val collectionRules = loadCollectionWordCorrections(context, collectionName)
+    val bookRules = loadWordCorrections(context, bookUri)
+    val effectiveRules = collectionRules.filterNot { collectionRule ->
+        bookRules.any { it.scope != "local" && it.original.equals(collectionRule.original, ignoreCase = true) }
+    } + bookRules
+    return effectiveRules.fold(sourceText) { text, correction ->
         if (correction.scope == "local" && correction.position >= 0)
             replaceWordAtPositionWithRanges(text, correction.original, correction.replacement, correction.position, emptyList()).first
         else replaceWholeWord(text, correction.original, correction.replacement)
     }
+}
 
 internal fun wordAt(text: String, offset: Int): String? {
     if (text.isEmpty() || offset !in text.indices) return null
