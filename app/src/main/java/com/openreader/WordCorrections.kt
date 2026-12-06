@@ -102,6 +102,17 @@ internal fun saveGlobalCorrectionToCollection(
     saveCollectionWordCorrections(context, collectionName, existing)
 }
 
+internal fun removeCollectionGlobalCorrection(
+    context: Context,
+    collectionName: String,
+    original: String
+) {
+    if (collectionName.isBlank()) return
+    val remaining = loadCollectionWordCorrections(context, collectionName)
+        .filterNot { it.original.equals(original, ignoreCase = true) }
+    saveCollectionWordCorrections(context, collectionName, remaining)
+}
+
 internal fun loadWordCorrections(context: Context, bookUri: String): List<WordCorrection> = try {
     val file = correctionFile(context, bookUri)
     if (!file.isFile) emptyList() else {
