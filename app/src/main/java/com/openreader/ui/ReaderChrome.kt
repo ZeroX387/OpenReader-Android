@@ -360,8 +360,8 @@ fun ReaderAppearanceSettings(
                 fontSize = fontSize.sp, lineHeight = (fontSize * readerSpacing).sp, color = pageInk,
                 modifier = Modifier.fillMaxWidth().background(pageBackground).padding(12.dp)
             )
-            androidx.compose.material3.TextButton(onClick = { onFontSizeChange(18f); onSpacingChange(1.5f) }) {
-                Text("Вернуть стандарт: 18 sp / 1,5")
+            androidx.compose.material3.TextButton(onClick = { onFontSizeChange(18f); onSpacingChange(1.2f) }) {
+                Text("Вернуть стандарт: 18 sp / 1,2")
             }
             Text("Отступы страницы: 32 dp слева и справа, 32 dp сверху, 16 dp снизу")
             Text("Одинаковые отступы для всех форматов чтения.", style = MaterialTheme.typography.bodySmall)
