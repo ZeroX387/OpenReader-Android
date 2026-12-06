@@ -125,6 +125,12 @@ private object ReaderSessionCache {
         if (italicRanges != null) cachedItalicRanges = italicRanges
         cachedUri = uri
     }
+
+    fun clear() {
+        cachedUri = null
+        cachedText = ""
+        cachedItalicRanges = emptyList()
+    }
 }
 
 private fun loadBooks(context: Context): List<LocalBook> {
@@ -1619,12 +1625,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 Tab(
                                     selected = historyScopeTab == "local",
                                     onClick = { historyScopeTab = "local" },
-                                    text = { Text("Локальные (\${allCorrections.count { it.second.scope == "local" }})") }
+                                    text = { Text("Локальные (${allCorrections.count { it.second.scope == "local" }})") }
                                 )
                                 Tab(
                                     selected = historyScopeTab == "global",
                                     onClick = { historyScopeTab = "global" },
-                                    text = { Text("По всей книге (\${allCorrections.count { it.second.scope != "local" }})") }
+                                    text = { Text("По всей книге (${allCorrections.count { it.second.scope != "local" }})") }
                                 )
                             }
                             Text(
@@ -1678,6 +1684,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 saveWordCorrections(context, sourceBook.uri, remaining)
                                                 if (correction.scope != "local") {
                                                     removeCollectionGlobalCorrection(context, sourceBook.collection, correction.original)
+                                                    ReaderSessionCache.clear()
                                                 }
                                                 historyRefresh++
                                             }) { Text("Удалить") }
@@ -1732,6 +1739,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         books[i] = books[i].copy(collection = collectionName.trim())
                         saveBooks(context, books)
                         addBookGlobalCorrectionsToCollection(context, target.uri, collectionName.trim())
+                        ReaderSessionCache.clear()
                     }
                     collectionTarget = null
                 }) { Text("Сохранить") } },
@@ -1829,6 +1837,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         context, currentBook!!.collection,
                                         WordCorrection(original, replacement, -1, "global")
                                     )
+                                    ReaderSessionCache.clear()
                                 }
                                 val corrected = if (correctionScope == "local")
                                     replaceWordAtPositionWithRanges(content, selectedWord, replacement, correctionPosition, italicRanges)
@@ -1857,10 +1866,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     saveWordCorrections(context, bookUri, remaining)
                                     if (existingCorrection.scope != "local") {
                                         removeCollectionGlobalCorrection(context, currentBook!!.collection, existingCorrection.original)
+                                        ReaderSessionCache.clear()
                                     }
                                     val originalText = readCachedBookText(context, bookUri) ?: content
                                     val originalRanges = readCachedItalicRanges(context, bookUri) ?: emptyList()
-                                    val corrected = applyWordCorrectionsWithRanges(context, bookUri, originalText, originalRanges)
+                                    val corrected = applyWordCorrectionsWithRanges(context, bookUri, originalText, originalRanges, currentBook!!.collection)
                                     content = corrected.first
                                     italicRanges = corrected.second
                                     ReaderSessionCache.put(bookUri, content, italicRanges)
@@ -1912,6 +1922,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     context, targetBook.collection,
                                     WordCorrection(historyEditingOriginal, historyDraft.trim(), -1, "global")
                                 )
+                                ReaderSessionCache.clear()
                             }
                             historyEditingBook = null
                             historyDraft = ""
