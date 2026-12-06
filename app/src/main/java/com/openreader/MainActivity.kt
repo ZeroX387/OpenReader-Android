@@ -470,13 +470,15 @@ private fun styledPage(
         var paragraphStart = 0
         while (paragraphStart < pageText.length) {
             val newline = pageText.indexOf('\n', paragraphStart)
-            val paragraphEnd = if (newline >= 0) newline + 1 else pageText.length
-            val hasText = (paragraphStart until (if (newline >= 0) newline else pageText.length))
+            // Exclude the line-break character from the paragraph style range.
+            // Styling the separator itself can make Compose treat the following
+            // paragraph as part of the same styled range.
+            val paragraphEnd = if (newline >= 0) newline else pageText.length
+            val hasText = (paragraphStart until paragraphEnd)
                 .any { !pageText[it].isWhitespace() }
             val isParagraphStart = paragraphStart > 0 || startsAtParagraphBoundary
 
-            // Do not style empty lines: preserve the paragraph spacing already present in the source.
-            if (isParagraphStart && hasText) {
+            if (isParagraphStart && hasText && paragraphEnd > paragraphStart) {
                 addStyle(
                     androidx.compose.ui.text.ParagraphStyle(
                         textIndent = androidx.compose.ui.text.style.TextIndent(
@@ -487,7 +489,7 @@ private fun styledPage(
                     paragraphEnd
                 )
             }
-            paragraphStart = paragraphEnd
+            paragraphStart = if (newline >= 0) newline + 1 else pageText.length
         }
     }
 
