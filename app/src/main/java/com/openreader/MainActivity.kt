@@ -564,6 +564,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var collectionTarget by remember { mutableStateOf<LocalBook?>(null) }
     var collectionName by remember { mutableStateOf("") }
     var currentBookUri by rememberSaveable { mutableStateOf(prefs.getString("active_book_uri", null)) }
+    var wordCorrectionEditMode by rememberSaveable(currentBookUri) { mutableStateOf(false) }
     LaunchedEffect(libraryScrollState, currentBookUri, libraryTransitioning) {
         if (!libraryTransitioning && currentBookUri == null) {
             snapshotFlow { libraryScrollState.value }.collect { offset ->
@@ -1096,7 +1097,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                     }
 
-                    var wordCorrectionEditMode by rememberSaveable(book.uri) { mutableStateOf(false) }
                     var pageTextLayout by remember(book.uri) { mutableStateOf<TextLayoutResult?>(null) }
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer(cacheSize = 0)
