@@ -571,6 +571,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var collectionDialog by remember { mutableStateOf(false) }
     var collectionTarget by remember { mutableStateOf<LocalBook?>(null) }
     var collectionName by remember { mutableStateOf("") }
+    var selectedCollectionName by rememberSaveable { mutableStateOf<String?>(null) }
     var currentBookUri by rememberSaveable { mutableStateOf(prefs.getString("active_book_uri", null)) }
     var wordCorrectionEditMode by rememberSaveable(currentBookUri) { mutableStateOf(false) }
     LaunchedEffect(libraryScrollState, currentBookUri, libraryTransitioning) {
@@ -645,7 +646,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var showSettings by remember { mutableStateOf(false) }
     var showReaderSettings by remember { mutableStateOf(false) }
     var readerTheme by remember { mutableStateOf(prefs.getString("reader_theme", "paper") ?: "paper") }
-    var readerSpacing by remember { mutableFloatStateOf(prefs.getFloat("reader_spacing", 1.5f)) }
+    var readerSpacing by remember { mutableFloatStateOf(prefs.getFloat("reader_spacing", 1.2f)) }
     var readerMargin by remember {
         mutableFloatStateOf(run {
             // Use the same compact page inset for every reading format.
@@ -1153,7 +1154,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
                             hyphens = if (hyphenationEnabled) androidx.compose.ui.text.style.Hyphens.Auto
                                 else androidx.compose.ui.text.style.Hyphens.None,
-                            platformStyle = PlatformTextStyle(includeFontPadding = true)
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
                         )
                         // Wait until the window dimensions settle (system bars, keyboard,
                         // split-screen and returning from Recents can all resize the reader).
@@ -1426,8 +1427,51 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         if (selectedTab == 2) {
-                            Text("Коллекции: " + ((prefs.getStringSet("collections", emptySet()) ?: emptySet()) + books.map { it.collection }.filter { it.isNotBlank() }).distinct().joinToString(", ").ifBlank { "пока нет" })
-                            OutlinedButton(onClick = { collectionDialog = true }) { Text("+ Создать коллекцию") }
+                            val collectionNames = (
+                                (prefs.getStringSet("collections", emptySet()) ?: emptySet()) +
+                                    books.map { it.collection }.filter { it.isNotBlank() }
+                                ).filter { it.isNotBlank() }.distinct().sorted()
+                            if (selectedCollectionName == null) {
+                                Text("Коллекции")
+                                OutlinedButton(onClick = { collectionDialog = true }) {
+                                    Text("+ Создать коллекцию")
+                                }
+                                if (collectionNames.isEmpty()) {
+                                    Text("Коллекций пока нет. Создайте коллекцию и добавьте в неё книги.")
+                                }
+                                collectionNames.forEach { name ->
+                                    val count = books.count { it.collection == name }
+                                    Card(
+                                        onClick = { selectedCollectionName = name },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column {
+                                                Text(name, style = MaterialTheme.typography.titleMedium)
+                                                Text("$count книг", style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Text("›", style = MaterialTheme.typography.headlineMedium)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(onClick = { selectedCollectionName = null }) {
+                                        Text("‹ Все коллекции")
+                                    }
+                                    Text(selectedCollectionName!!, style = MaterialTheme.typography.titleMedium)
+                                }
+                                OutlinedButton(onClick = { collectionDialog = true }) {
+                                    Text("+ Создать коллекцию")
+                                }
+                            }
                         }
                         if (selectedTab != 0 || books.isNotEmpty()) {
                             val sortedBooks = when (sortMode) {
@@ -1450,7 +1494,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     }
                                 }
                             }
-                            sortedBooks.filter { (selectedTab == 0 && !it.finished) || (selectedTab == 1 && it.favorite) || (selectedTab == 3 && it.finished) || (selectedTab == 2 && it.collection.isNotBlank()) }.forEach { book ->
+                            sortedBooks.filter { (selectedTab == 0 && !it.finished) || (selectedTab == 1 && it.favorite) || (selectedTab == 3 && it.finished) || (selectedTab == 2 && selectedCollectionName != null && it.collection == selectedCollectionName) }.forEach { book ->
                                 Card(onClick = { openBook(book) }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp)) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1490,7 +1534,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             Column {
                                                 Text(book.title, style = MaterialTheme.typography.titleMedium)
                                                 if (book.author.isNotBlank()) Text(book.author, style = MaterialTheme.typography.bodySmall)
-                                                Text(book.format.uppercase() + (if (book.collection.isNotBlank()) " · " + book.collection else ""), style = MaterialTheme.typography.labelSmall)
+                                                Text(book.format.uppercase(), style = MaterialTheme.typography.labelSmall)
+                                                 if (book.collection.isNotBlank()) {
+                                                     Text("Коллекция: ${book.collection}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                                 }
                                                 val percent = if (book.finished) 100 else if (book.length > 0) (prefs.getInt("page_char_" + book.uri.hashCode(), 0).toLong() * 100 / book.length).toInt().coerceIn(0, 99) else 0
                                                 LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                                                 Text("Прочитано: $percent%", style = MaterialTheme.typography.bodySmall)
@@ -1714,6 +1761,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 confirmButton = { TextButton(onClick = {
                     if (newCollection.isNotBlank()) {
                         prefs.edit().putStringSet("collections", (prefs.getStringSet("collections", emptySet()) ?: emptySet()) + newCollection.trim()).apply()
+                        selectedCollectionName = newCollection.trim()
                     }
                     collectionDialog = false; newCollection = ""
                 }) { Text("Создать") } },
@@ -1737,6 +1785,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val i = books.indexOfFirst { it.uri == target.uri }
                     if (i >= 0) {
                         books[i] = books[i].copy(collection = collectionName.trim())
+                        if (collectionName.isNotBlank()) {
+                            prefs.edit().putStringSet("collections", (prefs.getStringSet("collections", emptySet()) ?: emptySet()) + collectionName.trim()).apply()
+                        }
                         saveBooks(context, books)
                         addBookGlobalCorrectionsToCollection(context, target.uri, collectionName.trim())
                         ReaderSessionCache.clear()
