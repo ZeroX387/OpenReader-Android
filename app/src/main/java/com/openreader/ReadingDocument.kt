@@ -45,7 +45,9 @@ internal fun normalizeBookText(source: String, ranges: List<TextRange>): Normali
             val start = index
             while (index < source.length && source[index] == '\n') index++
             val count = index - start
-            val kept = if (count >= 3) 2 else count
+            // Paragraphs are separated by a single line break; an extra blank line
+            // must not become vertical paragraph spacing in the reader.
+            val kept = if (count > 0) 1 else 0
             val outputStart = output.length
             for (step in 0 until count) {
                 offsetMap[start + step] = outputStart + step.coerceAtMost(kept)
