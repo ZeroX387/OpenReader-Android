@@ -7,7 +7,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** A per-book overlay. The imported/cached source text is never modified. */
-internal data class WordCorrection(val original: String, val replacement: String, val position: Int = -1)
+internal data class WordCorrection(val original: String, val replacement: String, val position: Int = -1, val scope: String = "global")
 
 private fun correctionFile(context: Context, bookUri: String): File {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -26,8 +26,9 @@ internal fun loadWordCorrections(context: Context, bookUri: String): List<WordCo
             val original = item.optString("original")
             val replacement = item.optString("replacement")
             val position = item.optInt("position", -1)
+            val scope = item.optString("scope", "global")
             if (original.isBlank() || replacement.isBlank()) null
-            else WordCorrection(original, replacement, position)
+            else WordCorrection(original, replacement, position, scope)
         }
     }
 } catch (_: Exception) {
@@ -44,7 +45,8 @@ internal fun saveWordCorrections(
         array.put(JSONObject()
             .put("original", correction.original)
             .put("replacement", correction.replacement)
-            .put("position", correction.position))
+            .put("position", correction.position)
+            .put("scope", correction.scope))
     }
     val target = correctionFile(context, bookUri)
     val temporary = File(target.parentFile, target.name + ".tmp")
@@ -140,6 +142,41 @@ internal fun replaceWholeWordWithRanges(
     return output.toString() to adjusted
 }
 
+
+/** Replace exactly one occurrence selected by its character position. */
+internal fun replaceWordAtPositionWithRanges(
+    text: String,
+    oldWord: String,
+    newWord: String,
+    position: Int,
+    ranges: List<TextRange>
+): Pair<String, List<TextRange>> {
+    if (oldWord.isBlank() || newWord.isBlank() || text.isEmpty()) return text to ranges
+    val match = wholeWordRegex(oldWord).findAll(text).minByOrNull {
+        kotlin.math.abs(it.range.first - position)
+    }?.takeIf { kotlin.math.abs(it.range.first - position) <= oldWord.length + 2 }
+        ?: return text to ranges
+    val start = match.range.first
+    val end = match.range.last + 1
+    val replacement = matchCase(match.value, newWord)
+    val delta = replacement.length - (end - start)
+    val updated = text.substring(0, start) + replacement + text.substring(end)
+    val adjusted = ranges.mapNotNull { range ->
+        val s = when {
+            range.end <= start -> range.start
+            range.start >= end -> range.start + delta
+            else -> start
+        }
+        val e = when {
+            range.end <= start -> range.end
+            range.start >= end -> range.end + delta
+            else -> start + replacement.length
+        }
+        if (e > s) TextRange(s, e) else null
+    }.distinct().sortedBy { it.start }
+    return updated to adjusted
+}
+
 internal fun applyWordCorrectionsWithRanges(
     context: Context,
     bookUri: String,
@@ -147,12 +184,16 @@ internal fun applyWordCorrectionsWithRanges(
     sourceRanges: List<TextRange>
 ): Pair<String, List<TextRange>> =
     loadWordCorrections(context, bookUri).fold(sourceText to sourceRanges) { (text, ranges), correction ->
-        replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
+        if (correction.scope == "local" && correction.position >= 0)
+            replaceWordAtPositionWithRanges(text, correction.original, correction.replacement, correction.position, ranges)
+        else replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
     }
 
 internal fun applyWordCorrections(context: Context, bookUri: String, sourceText: String): String =
     loadWordCorrections(context, bookUri).fold(sourceText) { text, correction ->
-        replaceWholeWord(text, correction.original, correction.replacement)
+        if (correction.scope == "local" && correction.position >= 0)
+            replaceWordAtPositionWithRanges(text, correction.original, correction.replacement, correction.position, emptyList()).first
+        else replaceWholeWord(text, correction.original, correction.replacement)
     }
 
 internal fun wordAt(text: String, offset: Int): String? {
