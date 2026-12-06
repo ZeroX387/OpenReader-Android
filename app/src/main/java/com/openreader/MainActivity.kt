@@ -1676,6 +1676,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 val remaining = loadWordCorrections(context, sourceBook.uri)
                                                     .filterNot { it.scope == correction.scope && it.original.equals(correction.original, ignoreCase = true) }
                                                 saveWordCorrections(context, sourceBook.uri, remaining)
+                                                if (correction.scope != "local") {
+                                                    removeCollectionGlobalCorrection(context, sourceBook.collection, correction.original)
+                                                }
                                                 historyRefresh++
                                             }) { Text("Удалить") }
                                         }
@@ -1852,6 +1855,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         it.scope == existingCorrection.scope && it.original.equals(existingCorrection.original, ignoreCase = true)
                                     }
                                     saveWordCorrections(context, bookUri, remaining)
+                                    if (existingCorrection.scope != "local") {
+                                        removeCollectionGlobalCorrection(context, currentBook!!.collection, existingCorrection.original)
+                                    }
                                     val originalText = readCachedBookText(context, bookUri) ?: content
                                     val originalRanges = readCachedItalicRanges(context, bookUri) ?: emptyList()
                                     val corrected = applyWordCorrectionsWithRanges(context, bookUri, originalText, originalRanges)
