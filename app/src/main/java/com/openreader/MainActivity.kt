@@ -1164,11 +1164,23 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                         val safePosition = charPosition.coerceIn(0, content.length)
                         val readyStarts = starts
+                        // Reuse the previous page map only while text styling is unchanged.
+                        // A redline/font/spacing change must never display old page boundaries
+                        // against newly laid out text, otherwise every page can show a false
+                        // empty area at the bottom while the new pagination is being calculated.
+                        val paginationStyleKey = remember(
+                            content, italicRanges, readerTextStyle, indentSizeForLayout, paginationRevision
+                        ) { Any() }
                         var lastReadyStarts by remember(book.uri) { mutableStateOf<List<Int>?>(null) }
-                        LaunchedEffect(readyStarts) {
-                            if (readyStarts != null) lastReadyStarts = readyStarts
+                        var lastReadyStyleKey by remember(book.uri) { mutableStateOf<Any?>(null) }
+                        LaunchedEffect(readyStarts, paginationStyleKey) {
+                            if (readyStarts != null) {
+                                lastReadyStarts = readyStarts
+                                lastReadyStyleKey = paginationStyleKey
+                            }
                         }
-                        val displayStarts = readyStarts ?: lastReadyStarts
+                        val displayStarts = readyStarts
+                            ?: lastReadyStarts.takeIf { lastReadyStyleKey === paginationStyleKey }
                         val page = (displayStarts?.indexOfLast { it <= safePosition } ?: 0).coerceAtLeast(0)
                         fun moveTo(index: Int) {
                             val pages = displayStarts ?: return
