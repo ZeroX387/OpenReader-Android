@@ -1049,7 +1049,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         listOf(
                             Triple("📚", "Библиотека", 0),
                             Triple("★", "Избранное", 1),
-                            Triple("▤", "Папки и коллекции", 2),
+                            Triple("▤", "Коллекции", 2),
                             Triple("✓", "Прочитанные", 3),
                             Triple("", "Закладки и цитаты", 4),
                             Triple("✎", "История исправлений", 5)
@@ -1352,7 +1352,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            listOf("Моя библиотека", "Избранное", "Папки и коллекции", "Прочитанные книги", "Закладки и цитаты", "История исправлений")[selectedTab],
+                            listOf("Моя библиотека", "Избранное", "Коллекции", "Прочитанные книги", "Закладки и цитаты", "История исправлений")[selectedTab],
                             style = MaterialTheme.typography.headlineMedium
                         )
                         if (selectedTab == 0) {
