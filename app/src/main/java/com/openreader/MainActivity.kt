@@ -378,8 +378,9 @@ private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): Li
     if (textLength == 0 || heightPx <= 0 || layout.lineCount == 0) return listOf(0)
 
     val anchorLine = layout.getLineForOffset(anchor.coerceIn(0, textLength - 1))
-    val lineStarts = mutableListOf(anchorLine)
+    val pageOffsets = mutableListOf<Int>()
     var firstLine = anchorLine
+    pageOffsets.add(layout.getLineStart(firstLine))
     while (firstLine > 0) {
         var previous = firstLine - 1
         while (previous > 0 &&
@@ -388,7 +389,7 @@ private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): Li
             previous--
         }
         firstLine = previous
-        lineStarts.add(0, firstLine)
+        pageOffsets.add(0, layout.getLineStart(firstLine))
     }
 
     var current = anchorLine
@@ -410,13 +411,18 @@ private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): Li
         // A preferred boundary may fall back onto the current visual line (for
         // example a very long word). In that case keep the measured line break
         // so pagination always advances and never loops on the same line.
-        val nextPageLine = if (resolvedLine > current) resolvedLine else next
-        lineStarts.add(nextPageLine)
-        current = nextPageLine
+        if (resolvedLine > current) {
+            pageOffsets.add(pageStart)
+            current = resolvedLine
+        } else {
+            pageOffsets.add(candidate)
+            current = next
+        }
     }
 
-    // Use Compose's own line layout for both pagination and display.
-    return lineStarts.map { layout.getLineStart(it) }.distinct().sorted()
+    // Preserve exact sentence boundaries when one was selected; using only the
+    // visual line start here would silently discard the preferred break offset.
+    return pageOffsets.distinct().sorted()
 }
 
 private val closingBookPhrases = listOf(
