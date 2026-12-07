@@ -1154,20 +1154,24 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 else -> FontFamily.Serif
                             }
                         }
-                        val readerTextStyle = TextStyle(
-                            fontFamily = readerFontFamily,
-                            fontSize = fontSize.sp,
-                            lineHeight = (fontSize * readerSpacing).sp,
-                            textAlign = when (textAlignment) {
-                                "start" -> TextAlign.Start
-                                "center" -> TextAlign.Center
-                                "end" -> TextAlign.End
-                                else -> TextAlign.Justify
-                            },
-                            lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
-                            hyphens = if (hyphenationEnabled) androidx.compose.ui.text.style.Hyphens.Auto
-                                else androidx.compose.ui.text.style.Hyphens.None,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        // Material3 Text merges its style with LocalTextStyle.current.
+                        // Pagination must measure the exact same effective style that Text renders.
+                        val readerTextStyle = LocalTextStyle.current.merge(
+                            TextStyle(
+                                fontFamily = readerFontFamily,
+                                fontSize = fontSize.sp,
+                                lineHeight = (fontSize * readerSpacing).sp,
+                                textAlign = when (textAlignment) {
+                                    "start" -> TextAlign.Start
+                                    "center" -> TextAlign.Center
+                                    "end" -> TextAlign.End
+                                    else -> TextAlign.Justify
+                                },
+                                lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
+                                hyphens = if (hyphenationEnabled) androidx.compose.ui.text.style.Hyphens.Auto
+                                    else androidx.compose.ui.text.style.Hyphens.None,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                            )
                         )
                         // Wait until the window dimensions settle (system bars, keyboard,
                         // split-screen and returning from Recents can all resize the reader).
