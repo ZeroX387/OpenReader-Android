@@ -63,9 +63,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
-import java.nio.ByteBuffer
-import java.nio.charset.CodingErrorAction
-import java.nio.charset.StandardCharsets
 
 class MainActivity : ComponentActivity() {
     private var externalBook by mutableStateOf<Uri?>(null)
@@ -174,30 +171,6 @@ private fun nameHintFb2(context: Context, uri: Uri): Boolean {
         uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
     )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
     return (displayName ?: uri.lastPathSegment.orEmpty()).endsWith(".fb2", ignoreCase = true)
-}
-
-private fun readTxt(context: Context, uri: Uri): String {
-    val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val n = stream.read(buffer)
-            if (n < 0) break
-            if (output.size() + n > 5_000_000) error("Файл слишком большой для этой тестовой версии (максимум 5 МБ).")
-            output.write(buffer, 0, n)
-        }
-        output.toByteArray()
-    } ?: error("Не удалось открыть файл.")
-    val offset = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
-        bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) 3 else 0
-    return try {
-        StandardCharsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes, offset, bytes.size - offset)).toString()
-    } catch (_: Exception) {
-        String(bytes, charset("windows-1251"))
-    }
 }
 
 private fun bookTextCacheFile(context: Context, bookUri: String): java.io.File {
@@ -834,7 +807,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val prefix = if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else ""
                         val shiftedRanges = doc.italicRanges.map { TextRange(it.start + prefix.length, it.end + prefix.length) }
                         ReadingDocument(prefix + doc.body, doc.title, doc.authors, "fb2", shiftedRanges)
-                    } else ReadingDocument(cleanBookText(readTxt(context, Uri.parse(book.uri))), sourceFormat = book.format)
+                    } else {
+                        val txtDocument = readTxtDocument(context, Uri.parse(book.uri))
+                        txtDocument.copy(text = cleanBookText(txtDocument.text), sourceFormat = book.format)
+                    }
                     saveCachedBookText(context, book.uri, parsed.text, parsed.italicRanges)
                     parsed
                     }
