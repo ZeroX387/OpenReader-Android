@@ -444,22 +444,38 @@ private val chapterTitlePattern = Regex("(?im)^\\s*(?:глава\\b[^\\n]{0,65}|
 // to the original newline, so saved character offsets remain unchanged.
 private const val PARAGRAPH_TERMINATOR = '\u200B'
 
+/**
+ * Adds a short, invisible continuation of a TXT page when the page ends inside
+ * a paragraph. Compose then lays out the visible final line with the same
+ * following text context instead of treating the page boundary as paragraph end.
+ */
+private fun pageLookahead(content: String, pageEnd: Int, maxChars: Int = 240): String {
+    if (pageEnd <= 0 || pageEnd >= content.length || content[pageEnd - 1] == '\n') return ""
+    val limit = minOf(content.length, pageEnd + maxChars)
+    val newline = content.indexOf('\n', pageEnd)
+    val end = if (newline in pageEnd until limit) newline else limit
+    return content.substring(pageEnd, end)
+}
+
 private fun styledPage(
     pageText: String,
     pageStart: Int = 0,
     italicRanges: List<TextRange> = emptyList(),
     paragraphIndentSp: Float = 0f,
-    startsAtParagraphBoundary: Boolean = true
+    startsAtParagraphBoundary: Boolean = true,
+    lookahead: String = ""
 ) = buildAnnotatedString {
+    // The continuation participates in layout but is not visible to the reader.
+    val layoutText = pageText + lookahead
     val splitParagraphs = paragraphIndentSp > 0f
     val shown = if (splitParagraphs) {
-        pageText.replace('\n', PARAGRAPH_TERMINATOR)
+        layoutText.replace('\n', PARAGRAPH_TERMINATOR)
     } else {
-        pageText
+        layoutText
     }
 
     var cursor = 0
-    chapterTitlePattern.findAll(pageText).forEach { match ->
+    chapterTitlePattern.findAll(layoutText).forEach { match ->
         append(shown.substring(cursor, match.range.first))
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
             append(shown.substring(match.range.first, match.range.last + 1))
@@ -473,12 +489,12 @@ private fun styledPage(
     // additional empty Compose paragraph at the end of every styled range.
     if (splitParagraphs) {
         var paragraphStart = 0
-        while (paragraphStart < pageText.length) {
-            val newline = pageText.indexOf('\n', paragraphStart)
-            val textEnd = if (newline >= 0) newline else pageText.length
-            val paragraphEnd = if (newline >= 0) newline + 1 else pageText.length
+        while (paragraphStart < layoutText.length) {
+            val newline = layoutText.indexOf('\n', paragraphStart)
+            val textEnd = if (newline >= 0) newline else layoutText.length
+            val paragraphEnd = if (newline >= 0) newline + 1 else layoutText.length
             val hasText = (paragraphStart until textEnd)
-                .any { !pageText[it].isWhitespace() }
+                .any { !layoutText[it].isWhitespace() }
             val isParagraphStart = paragraphStart > 0 || startsAtParagraphBoundary
             val indent = if (isParagraphStart && hasText) paragraphIndentSp.sp else 0.sp
 
@@ -496,9 +512,17 @@ private fun styledPage(
     // Preserve italics imported from EPUB <i>/<em> and FB2 <emphasis>.
     // The replacement separator has the same length, so these offsets still match.
     italicRanges.forEach { range ->
-        val start = (range.start - pageStart).coerceIn(0, pageText.length)
-        val end = (range.end - pageStart).coerceIn(start, pageText.length)
+        val start = (range.start - pageStart).coerceIn(0, layoutText.length)
+        val end = (range.end - pageStart).coerceIn(start, layoutText.length)
         if (end > start) addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
+    }
+
+    if (lookahead.isNotEmpty()) {
+        addStyle(
+            SpanStyle(color = androidx.compose.ui.graphics.Color.Transparent),
+            pageText.length,
+            layoutText.length
+        )
     }
 }
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1249,7 +1273,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             pageStart,
                                             italicRanges,
                                             indentSizeForLayout,
-                                            startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\n'
+                                            startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\n',
+                                            lookahead = if (book.format.equals("txt", ignoreCase = true)) pageLookahead(content, pageEnd) else ""
                                         ),
                                         color = readerInk,
                                         style = readerTextStyle,
