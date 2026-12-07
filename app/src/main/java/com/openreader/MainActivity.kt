@@ -407,8 +407,12 @@ private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): Li
         val scanStart = layout.getLineStart(scanLine)
         val pageStart = preferredPageStart(text, currentPageStart, candidate, scanStart)
         val resolvedLine = layout.getLineForOffset(pageStart.coerceIn(0, textLength - 1))
-        lineStarts.add(resolvedLine)
-        current = resolvedLine
+        // A preferred boundary may fall back onto the current visual line (for
+        // example a very long word). In that case keep the measured line break
+        // so pagination always advances and never loops on the same line.
+        val nextPageLine = if (resolvedLine > current) resolvedLine else next
+        lineStarts.add(nextPageLine)
+        current = nextPageLine
     }
 
     // Use Compose's own line layout for both pagination and display.
