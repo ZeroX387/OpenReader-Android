@@ -1254,8 +1254,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     }
                             ) {
                                 if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
-                                    // TXT is a single continuous layout; only its clipped viewport moves.
-                                    if (book.format.equals("txt", ignoreCase = true)) {
+                                    // TXT and FB2 use one continuous layout; only the clipped viewport moves.
+                                    if (book.format.equals("txt", ignoreCase = true) ||
+                                        book.format.equals("fb2", ignoreCase = true)
+                                    ) {
                                         Box(
                                             Modifier.fillMaxSize()
                                                 .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
