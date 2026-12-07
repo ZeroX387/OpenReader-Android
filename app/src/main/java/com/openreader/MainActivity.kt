@@ -329,58 +329,15 @@ internal fun cleanBookText(raw: String): String {
         .replace(Regex("\\n{3,}"), "\n\n").trim()
 }
 
-private fun preferredPageStart(
-    text: String,
-    currentPageStart: Int,
-    candidate: Int,
-    scanStart: Int
-): Int {
-    val safeCandidate = candidate.coerceIn(0, text.length)
-    if (safeCandidate <= currentPageStart) return safeCandidate
-
-    // Prefer a nearby sentence boundary so a page does not routinely begin
-    // halfway through a sentence. Search only the last few visual lines to
-    // avoid leaving a large unused area at the bottom of the page.
-    var sentenceBreak = -1
-    var index = scanStart.coerceIn(currentPageStart, safeCandidate)
-    val closingQuotes = setOf('»', '”', '’', '"', '\'', ')', ']')
-    while (index < safeCandidate) {
-        if (text[index] in setOf('.', '!', '?', '…')) {
-            var after = index + 1
-            while (after < text.length && text[after] in closingQuotes) after++
-            if (after < text.length && text[after].isWhitespace()) {
-                while (after < text.length && text[after].isWhitespace()) after++
-                if (after > currentPageStart && after < safeCandidate) sentenceBreak = after
-            }
-        }
-        index++
-    }
-    if (sentenceBreak > currentPageStart) return sentenceBreak
-
-    // Compose can break a long word at a visual line boundary when hyphenation
-    // is enabled. Move the page start back to the beginning of that word rather
-    // than showing its remainder as the first fragment on the next page.
-    var wordStart = safeCandidate
-    if (wordStart in 1 until text.length &&
-        text[wordStart - 1].isLetterOrDigit() &&
-        text[wordStart].isLetterOrDigit()
-    ) {
-        while (wordStart > currentPageStart && text[wordStart - 1].isLetterOrDigit()) {
-            wordStart--
-        }
-    }
-    return wordStart
-}
-
 private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): List<Int> {
-    val text = layout.layoutInput.text.text
-    val textLength = text.length
+    val textLength = layout.layoutInput.text.length
     if (textLength == 0 || heightPx <= 0 || layout.lineCount == 0) return listOf(0)
 
     val anchorLine = layout.getLineForOffset(anchor.coerceIn(0, textLength - 1))
     val pageOffsets = mutableListOf<Int>()
     var firstLine = anchorLine
     pageOffsets.add(layout.getLineStart(firstLine))
+
     while (firstLine > 0) {
         var previous = firstLine - 1
         while (previous > 0 &&
@@ -402,26 +359,13 @@ private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): Li
         }
         if (next >= layout.lineCount) break
 
-        val currentPageStart = layout.getLineStart(current)
-        val candidate = layout.getLineStart(next)
-        val scanLine = (next - 3).coerceAtLeast(current)
-        val scanStart = layout.getLineStart(scanLine)
-        val pageStart = preferredPageStart(text, currentPageStart, candidate, scanStart)
-        val resolvedLine = layout.getLineForOffset(pageStart.coerceIn(0, textLength - 1))
-        // A preferred boundary may fall back onto the current visual line (for
-        // example a very long word). In that case keep the measured line break
-        // so pagination always advances and never loops on the same line.
-        if (resolvedLine > current) {
-            pageOffsets.add(pageStart)
-            current = resolvedLine
-        } else {
-            pageOffsets.add(candidate)
-            current = next
-        }
+        // The displayed page must start exactly at a line boundary from the
+        // same full-document layout used for measuring. Starting mid-line
+        // causes Compose to reflow the sliced page and shifts text vertically.
+        pageOffsets.add(layout.getLineStart(next))
+        current = next
     }
 
-    // Preserve exact sentence boundaries when one was selected; using only the
-    // visual line start here would silently discard the preferred break offset.
     return pageOffsets.distinct().sorted()
 }
 
