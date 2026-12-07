@@ -1229,6 +1229,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         Column(Modifier.fillMaxSize()) {
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().background(readerBackground)
+                                    .graphicsLayer { clip = true }
                                     .pointerInput(pageMap, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(
@@ -1267,8 +1268,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             .pointerInput(wordCorrectionEditMode, page, pageTopPx) {
                                                 if (wordCorrectionEditMode) {
                                                     detectTapGestures { tap ->
-                                                        val textPosition = androidx.compose.ui.geometry.Offset(tap.x, tap.y + pageTopPx)
-                                                        val offset = pageTextLayout?.getOffsetForPosition(textPosition)
+                                                        val offset = pageTextLayout?.getOffsetForPosition(tap)
                                                         val selected = offset?.let { wordAt(content, it) }
                                                         if (selected != null) {
                                                             wordToCorrect = selected
