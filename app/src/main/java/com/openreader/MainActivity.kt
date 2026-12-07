@@ -455,6 +455,10 @@ private fun ClosingBookState(
 // Style chapter titles without modifying the source string or saved character offsets.
 private val chapterTitlePattern = Regex("(?im)^\\s*(?:глава\\b[^\\n]{0,65}|chapter\\b[^\\n]{0,65})\\s*$")
 
+// A zero-width replacement for paragraph separators. Its length is identical
+// to the original newline, so saved character offsets remain unchanged.
+private const val PARAGRAPH_TERMINATOR = '\u200B'
+
 private fun styledPage(
     pageText: String,
     pageStart: Int = 0,
@@ -462,53 +466,56 @@ private fun styledPage(
     paragraphIndentSp: Float = 0f,
     startsAtParagraphBoundary: Boolean = true
 ) = buildAnnotatedString {
+    val splitParagraphs = paragraphIndentSp > 0f
+    val shown = if (splitParagraphs) {
+        pageText.replace('\n', PARAGRAPH_TERMINATOR)
+    } else {
+        pageText
+    }
+
     var cursor = 0
     chapterTitlePattern.findAll(pageText).forEach { match ->
-        append(pageText.substring(cursor, match.range.first))
+        append(shown.substring(cursor, match.range.first))
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-            append(match.value)
+            append(shown.substring(match.range.first, match.range.last + 1))
         }
         cursor = match.range.last + 1
     }
-    append(pageText.substring(cursor))
+    append(shown.substring(cursor))
 
-    // Indent only real paragraph starts. A page that begins in the middle of
-    // a paragraph must not indent its first visible line.
-    if (paragraphIndentSp > 0f) {
+    // Each original paragraph gets its own ParagraphStyle range. The newline
+    // is represented by a zero-width character inside that range, avoiding an
+    // additional empty Compose paragraph at the end of every styled range.
+    if (splitParagraphs) {
         var paragraphStart = 0
         while (paragraphStart < pageText.length) {
             val newline = pageText.indexOf('\n', paragraphStart)
-            // Exclude the line-break character from the paragraph style range.
-            // Styling the separator itself can make Compose treat the following
-            // paragraph as part of the same styled range.
-            val paragraphEnd = if (newline >= 0) newline else pageText.length
-            val hasText = (paragraphStart until paragraphEnd)
+            val textEnd = if (newline >= 0) newline else pageText.length
+            val paragraphEnd = if (newline >= 0) newline + 1 else pageText.length
+            val hasText = (paragraphStart until textEnd)
                 .any { !pageText[it].isWhitespace() }
             val isParagraphStart = paragraphStart > 0 || startsAtParagraphBoundary
+            val indent = if (isParagraphStart && hasText) paragraphIndentSp.sp else 0.sp
 
-            if (isParagraphStart && hasText && paragraphEnd > paragraphStart) {
-                addStyle(
-                    androidx.compose.ui.text.ParagraphStyle(
-                        textIndent = androidx.compose.ui.text.style.TextIndent(
-                            firstLine = paragraphIndentSp.sp
-                        )
-                    ),
-                    paragraphStart,
-                    paragraphEnd
-                )
-            }
-            paragraphStart = if (newline >= 0) newline + 1 else pageText.length
+            addStyle(
+                androidx.compose.ui.text.ParagraphStyle(
+                    textIndent = androidx.compose.ui.text.style.TextIndent(firstLine = indent)
+                ),
+                paragraphStart,
+                paragraphEnd
+            )
+            paragraphStart = paragraphEnd
         }
     }
 
     // Preserve italics imported from EPUB <i>/<em> and FB2 <emphasis>.
+    // The replacement separator has the same length, so these offsets still match.
     italicRanges.forEach { range ->
         val start = (range.start - pageStart).coerceIn(0, pageText.length)
         val end = (range.end - pageStart).coerceIn(start, pageText.length)
         if (end > start) addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
     }
 }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OpenReaderApp(externalBook: Uri? = null) {
