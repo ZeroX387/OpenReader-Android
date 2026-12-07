@@ -63,6 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 
 class MainActivity : ComponentActivity() {
     private var externalBook by mutableStateOf<Uri?>(null)
@@ -171,6 +174,30 @@ private fun nameHintFb2(context: Context, uri: Uri): Boolean {
         uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
     )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
     return (displayName ?: uri.lastPathSegment.orEmpty()).endsWith(".fb2", ignoreCase = true)
+}
+
+private fun readTxt(context: Context, uri: Uri): String {
+    val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val n = stream.read(buffer)
+            if (n < 0) break
+            if (output.size() + n > 5_000_000) error("Файл слишком большой для этой тестовой версии (максимум 5 МБ).")
+            output.write(buffer, 0, n)
+        }
+        output.toByteArray()
+    } ?: error("Не удалось открыть файл.")
+    val offset = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
+        bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) 3 else 0
+    return try {
+        StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes, offset, bytes.size - offset)).toString()
+    } catch (_: Exception) {
+        String(bytes, charset("windows-1251"))
+    }
 }
 
 private fun bookTextCacheFile(context: Context, bookUri: String): java.io.File {
@@ -329,55 +356,32 @@ internal fun cleanBookText(raw: String): String {
         .replace(Regex("\\n{3,}"), "\n\n").trim()
 }
 
-private data class ReaderPageMap(val starts: List<Int>, val topOffsets: List<Float>)
-
 private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): List<Int> {
     val textLength = layout.layoutInput.text.length
     if (textLength == 0 || heightPx <= 0 || layout.lineCount == 0) return listOf(0)
-
     val anchorLine = layout.getLineForOffset(anchor.coerceIn(0, textLength - 1))
-    val pageOffsets = mutableListOf<Int>()
+    val lineStarts = mutableListOf(anchorLine)
     var firstLine = anchorLine
-    pageOffsets.add(layout.getLineStart(firstLine))
-
     while (firstLine > 0) {
         var previous = firstLine - 1
-        while (previous > 0 &&
-            layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx
-        ) {
+        while (previous > 0 && layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx) {
             previous--
         }
         firstLine = previous
-        pageOffsets.add(0, layout.getLineStart(firstLine))
+        lineStarts.add(0, firstLine)
     }
-
     var current = anchorLine
     while (current < layout.lineCount - 1) {
         var next = current + 1
-        while (next < layout.lineCount &&
-            layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx
-        ) {
+        while (next < layout.lineCount && layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx) {
             next++
         }
         if (next >= layout.lineCount) break
-
-        // The displayed page must start exactly at a line boundary from the
-        // same full-document layout used for measuring. Starting mid-line
-        // causes Compose to reflow the sliced page and shifts text vertically.
-        pageOffsets.add(layout.getLineStart(next))
+        lineStarts.add(next)
         current = next
     }
-
-    return pageOffsets.distinct().sorted()
-}
-
-private fun createReaderPageMap(layout: TextLayoutResult, heightPx: Int): ReaderPageMap {
-    val starts = pageStarts(layout, heightPx, 0)
-    val tops = starts.map { start ->
-        val safeOffset = start.coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
-        layout.getLineTop(layout.getLineForOffset(safeOffset))
-    }
-    return ReaderPageMap(starts, tops)
+    // Use Compose's own line layout for both pagination and display.
+    return lineStarts.map { layout.getLineStart(it) }.distinct().sorted()
 }
 
 private val closingBookPhrases = listOf(
@@ -462,16 +466,15 @@ private fun styledPage(
     paragraphIndentSp: Float = 0f,
     startsAtParagraphBoundary: Boolean = true
 ) = buildAnnotatedString {
-    val layoutText = pageText
     val splitParagraphs = paragraphIndentSp > 0f
     val shown = if (splitParagraphs) {
-        layoutText.replace('\n', PARAGRAPH_TERMINATOR)
+        pageText.replace('\n', PARAGRAPH_TERMINATOR)
     } else {
-        layoutText
+        pageText
     }
 
     var cursor = 0
-    chapterTitlePattern.findAll(layoutText).forEach { match ->
+    chapterTitlePattern.findAll(pageText).forEach { match ->
         append(shown.substring(cursor, match.range.first))
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
             append(shown.substring(match.range.first, match.range.last + 1))
@@ -485,12 +488,12 @@ private fun styledPage(
     // additional empty Compose paragraph at the end of every styled range.
     if (splitParagraphs) {
         var paragraphStart = 0
-        while (paragraphStart < layoutText.length) {
-            val newline = layoutText.indexOf('\n', paragraphStart)
-            val textEnd = if (newline >= 0) newline else layoutText.length
-            val paragraphEnd = if (newline >= 0) newline + 1 else layoutText.length
+        while (paragraphStart < pageText.length) {
+            val newline = pageText.indexOf('\n', paragraphStart)
+            val textEnd = if (newline >= 0) newline else pageText.length
+            val paragraphEnd = if (newline >= 0) newline + 1 else pageText.length
             val hasText = (paragraphStart until textEnd)
-                .any { !layoutText[it].isWhitespace() }
+                .any { !pageText[it].isWhitespace() }
             val isParagraphStart = paragraphStart > 0 || startsAtParagraphBoundary
             val indent = if (isParagraphStart && hasText) paragraphIndentSp.sp else 0.sp
 
@@ -508,11 +511,10 @@ private fun styledPage(
     // Preserve italics imported from EPUB <i>/<em> and FB2 <emphasis>.
     // The replacement separator has the same length, so these offsets still match.
     italicRanges.forEach { range ->
-        val start = (range.start - pageStart).coerceIn(0, layoutText.length)
-        val end = (range.end - pageStart).coerceIn(start, layoutText.length)
+        val start = (range.start - pageStart).coerceIn(0, pageText.length)
+        val end = (range.end - pageStart).coerceIn(start, pageText.length)
         if (end > start) addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
     }
-
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -832,10 +834,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val prefix = if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else ""
                         val shiftedRanges = doc.italicRanges.map { TextRange(it.start + prefix.length, it.end + prefix.length) }
                         ReadingDocument(prefix + doc.body, doc.title, doc.authors, "fb2", shiftedRanges)
-                    } else {
-                        val txtDocument = readTxtDocument(context, Uri.parse(book.uri))
-                        txtDocument.copy(text = cleanBookText(txtDocument.text), sourceFormat = book.format)
-                    }
+                    } else ReadingDocument(cleanBookText(readTxt(context, Uri.parse(book.uri))), sourceFormat = book.format)
                     saveCachedBookText(context, book.uri, parsed.text, parsed.italicRanges)
                     parsed
                     }
@@ -1177,8 +1176,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         // Pagination depends only on stable layout inputs, never on the current page.
                         // This keeps page boundaries stable while moving forward or backward.
                         val indentSizeForLayout = if (paragraphIndentEnabled) paragraphIndent else 0f
-                        val pageMap by key(content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
-                            produceState<ReaderPageMap?>(initialValue = null, content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
+                        val starts by key(content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
+                            produceState<List<Int>?>(initialValue = null, content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
                                         val measured = textMeasurer.measure(
@@ -1186,12 +1185,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             style = readerTextStyle,
                                             constraints = Constraints(maxWidth = widthPx)
                                         )
-                                        createReaderPageMap(measured, heightPx)
+                                        pageStarts(measured, heightPx, 0)
                                     }
                                 }
                             }
                         }
                         val safePosition = charPosition.coerceIn(0, content.length)
+                        val readyStarts = starts
                         // Reuse the previous page map only while text styling is unchanged.
                         // A redline/font/spacing change must never display old page boundaries
                         // against newly laid out text, otherwise every page can show a false
@@ -1199,19 +1199,17 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val paginationStyleKey = remember(
                             content, italicRanges, readerTextStyle, indentSizeForLayout, paginationRevision
                         ) { Any() }
-                        var lastReadyPageMap by remember(book.uri) { mutableStateOf<ReaderPageMap?>(null) }
+                        var lastReadyStarts by remember(book.uri) { mutableStateOf<List<Int>?>(null) }
                         var lastReadyStyleKey by remember(book.uri) { mutableStateOf<Any?>(null) }
-                        LaunchedEffect(pageMap, paginationStyleKey) {
-                            if (pageMap != null) {
-                                lastReadyPageMap = pageMap
+                        LaunchedEffect(readyStarts, paginationStyleKey) {
+                            if (readyStarts != null) {
+                                lastReadyStarts = readyStarts
                                 lastReadyStyleKey = paginationStyleKey
                             }
                         }
-                        val displayPageMap = pageMap
-                            ?: lastReadyPageMap.takeIf { lastReadyStyleKey === paginationStyleKey }
-                        val displayStarts = displayPageMap?.starts
+                        val displayStarts = readyStarts
+                            ?: lastReadyStarts.takeIf { lastReadyStyleKey === paginationStyleKey }
                         val page = (displayStarts?.indexOfLast { it <= safePosition } ?: 0).coerceAtLeast(0)
-                        val pageTopPx = displayPageMap?.topOffsets?.getOrNull(page) ?: 0f
                         fun moveTo(index: Int) {
                             val pages = displayStarts ?: return
                             val target = index.coerceIn(0, pages.lastIndex)
@@ -1228,8 +1226,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         Column(Modifier.fillMaxSize()) {
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().background(readerBackground)
-                                    .graphicsLayer { clip = true }
-                                    .pointerInput(pageMap, page) {
+                                    .pointerInput(readyStarts, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(
                                             onHorizontalDrag = { _, delta -> dragDistance += delta },
@@ -1240,7 +1237,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             }
                                         )
                                     }
-                                    .pointerInput(pageMap, page, showControls, wordCorrectionEditMode) {
+                                    .pointerInput(readyStarts, page, showControls, wordCorrectionEditMode) {
                                         if (!wordCorrectionEditMode) {
                                             detectTapGestures { tap ->
                                                 when {
@@ -1255,23 +1252,30 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
                                     // Keep the existing book visible while pagination is recalculated
                                     // after a dialog/keyboard changes the available viewport.
+                                    val pageStart = (displayStarts?.getOrNull(page) ?: 0).coerceIn(0, content.length)
+                                    val pageEnd = (displayStarts?.getOrNull(page + 1) ?: content.length).coerceIn(pageStart, content.length)
+                                    val pageText = content.substring(pageStart, pageEnd)
                                     Text(
-                                        styledPage(content, 0, italicRanges, indentSizeForLayout),
+                                        styledPage(
+                                            pageText,
+                                            pageStart,
+                                            italicRanges,
+                                            indentSizeForLayout,
+                                            startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\n'
+                                        ),
                                         color = readerInk,
                                         style = readerTextStyle,
                                         onTextLayout = { pageTextLayout = it },
-                                        modifier = Modifier.fillMaxWidth()
-                                            .wrapContentHeight(unbounded = true)
+                                        modifier = Modifier.fillMaxSize()
                                             .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
-                                            .graphicsLayer { translationY = -pageTopPx }
-                                            .pointerInput(wordCorrectionEditMode, page, pageTopPx) {
+                                            .pointerInput(wordCorrectionEditMode, pageText) {
                                                 if (wordCorrectionEditMode) {
                                                     detectTapGestures { tap ->
                                                         val offset = pageTextLayout?.getOffsetForPosition(tap)
-                                                        val selected = offset?.let { wordAt(content, it) }
+                                                        val selected = offset?.let { wordAt(pageText, it) }
                                                         if (selected != null) {
                                                             wordToCorrect = selected
-                                                            correctionPosition = offset ?: 0
+                                                            correctionPosition = pageStart + (offset ?: 0)
                                                             correctionDraft = ""
                                                             wordCorrectionEditMode = false
                                                         }
