@@ -30,6 +30,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import android.text.Html
@@ -1129,9 +1130,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer(cacheSize = 0)
                     BoxWithConstraints(Modifier.fillMaxSize()) {
-                        // These are the exact same content bounds used by the visible Text.
-                        val widthPx = with(density) { (maxWidth - 64.dp).roundToPx() }
-                        val heightPx = with(density) { (maxHeight - 48.dp).roundToPx() }
+                        // Measure the actual page viewport after the reader bars have taken their space.
+                        var readerViewportSize by remember(book.uri) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+                        val widthPx = (readerViewportSize.width - with(density) { 64.dp.roundToPx() }).coerceAtLeast(0)
+                        val heightPx = (readerViewportSize.height - with(density) { 48.dp.roundToPx() }).coerceAtLeast(0)
                         val readerFontFamily = remember(selectedFont, customFontPath) {
                             when (selectedFont) {
                                 "merriweather" -> FontFamily(
@@ -1232,8 +1234,62 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         Column(Modifier.fillMaxSize()) {
+                            if (showControls) {
+                                com.openreader.ui.ReaderTopBar(
+                                    title = book.title,
+                                    fontSize = fontSize,
+                                    textAlignment = textAlignment,
+                                    onAlignmentChange = {
+                                        textAlignment = it
+                                    paginationRevision++
+                                        prefs.edit().putString("text_alignment", it).apply()
+                                    },
+                                    onBack = {
+                                        savedLibraryScrollPosition = libraryScrollState.value
+                                        libraryWasAtBottom = libraryScrollState.maxValue > 0 &&
+                                            libraryScrollState.value >= libraryScrollState.maxValue - 2
+                                        closingMessage = closingBookPhrases.random()
+                                        libraryTransitioning = true
+                                        currentBookUri = null
+                                        content = ""
+                                    },
+                                    onBookmark = {
+                                        val key = "bookmarks_" + book.uri.hashCode()
+                                        val items = org.json.JSONArray(prefs.getString(key, "[]") ?: "[]")
+                                        if ((0 until items.length()).none { items.optInt(it) == charPosition }) {
+                                            items.put(charPosition)
+                                            prefs.edit().putString(key, items.toString()).apply()
+                                        }
+                                        notesBook = book
+                                        notesMode = "Закладки"
+                                    },
+                                    onQuotes = {
+                                        wordCorrectionEditMode = false
+                                        quotePosition = charPosition
+                                        quoteDraft = ""
+                                        quoteEditor = true
+                                    },
+                                    onDecreaseText = {
+                                        fontSize = (fontSize - 1).coerceAtLeast(12f)
+                                        paginationRevision++
+                                        prefs.edit().putFloat("font_size", fontSize).apply()
+                                    },
+                                    onSettings = { showReaderSettings = true },
+                                    onEditWord = { showCorrectionModePicker = true },
+                                    wordEditMode = wordCorrectionEditMode,
+                                    onIncreaseText = {
+                                        fontSize = (fontSize + 1).coerceAtMost(32f)
+                                        paginationRevision++
+                                        prefs.edit().putFloat("font_size", fontSize).apply()
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().background(readerBackground)
+                                    .onSizeChanged { size ->
+                                        if (readerViewportSize != size) readerViewportSize = size
+                                    }
                                     .pointerInput(readyStarts, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(
@@ -1340,57 +1396,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 )
                             }
                         }
-                        if (showControls) {
-                            com.openreader.ui.ReaderTopBar(
-                                title = book.title,
-                                fontSize = fontSize,
-                                textAlignment = textAlignment,
-                                onAlignmentChange = {
-                                    textAlignment = it
-                                paginationRevision++
-                                    prefs.edit().putString("text_alignment", it).apply()
-                                },
-                                onBack = {
-                                    savedLibraryScrollPosition = libraryScrollState.value
-                                    libraryWasAtBottom = libraryScrollState.maxValue > 0 &&
-                                        libraryScrollState.value >= libraryScrollState.maxValue - 2
-                                    closingMessage = closingBookPhrases.random()
-                                    libraryTransitioning = true
-                                    currentBookUri = null
-                                    content = ""
-                                },
-                                onBookmark = {
-                                    val key = "bookmarks_" + book.uri.hashCode()
-                                    val items = org.json.JSONArray(prefs.getString(key, "[]") ?: "[]")
-                                    if ((0 until items.length()).none { items.optInt(it) == charPosition }) {
-                                        items.put(charPosition)
-                                        prefs.edit().putString(key, items.toString()).apply()
-                                    }
-                                    notesBook = book
-                                    notesMode = "Закладки"
-                                },
-                                onQuotes = {
-                                    wordCorrectionEditMode = false
-                                    quotePosition = charPosition
-                                    quoteDraft = ""
-                                    quoteEditor = true
-                                },
-                                onDecreaseText = {
-                                    fontSize = (fontSize - 1).coerceAtLeast(12f)
-                                    paginationRevision++
-                                    prefs.edit().putFloat("font_size", fontSize).apply()
-                                },
-                                onSettings = { showReaderSettings = true },
-                                onEditWord = { showCorrectionModePicker = true },
-                                wordEditMode = wordCorrectionEditMode,
-                                onIncreaseText = {
-                                    fontSize = (fontSize + 1).coerceAtMost(32f)
-                                    paginationRevision++
-                                    prefs.edit().putFloat("font_size", fontSize).apply()
-                                },
-                                modifier = Modifier.align(Alignment.TopCenter)
-                            )
-                        }
+
                     }
                 } else {
                     Column(
