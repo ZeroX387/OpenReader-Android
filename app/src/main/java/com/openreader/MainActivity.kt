@@ -356,6 +356,8 @@ internal fun cleanBookText(raw: String): String {
         .replace(Regex("\\n{3,}"), "\n\n").trim()
 }
 
+private data class ReaderPageMap(val starts: List<Int>, val topOffsets: List<Float>)
+
 private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): List<Int> {
     val textLength = layout.layoutInput.text.length
     if (textLength == 0 || heightPx <= 0 || layout.lineCount == 0) return listOf(0)
@@ -364,24 +366,28 @@ private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): Li
     var firstLine = anchorLine
     while (firstLine > 0) {
         var previous = firstLine - 1
-        while (previous > 0 && layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx) {
-            previous--
-        }
+        while (previous > 0 && layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx) previous--
         firstLine = previous
         lineStarts.add(0, firstLine)
     }
     var current = anchorLine
     while (current < layout.lineCount - 1) {
         var next = current + 1
-        while (next < layout.lineCount && layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx) {
-            next++
-        }
+        while (next < layout.lineCount && layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx) next++
         if (next >= layout.lineCount) break
         lineStarts.add(next)
         current = next
     }
-    // Use Compose's own line layout for both pagination and display.
     return lineStarts.map { layout.getLineStart(it) }.distinct().sorted()
+}
+
+private fun createReaderPageMap(layout: TextLayoutResult, heightPx: Int): ReaderPageMap {
+    val starts = pageStarts(layout, heightPx, 0)
+    val tops = starts.map { start ->
+        val safeOffset = start.coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
+        layout.getLineTop(layout.getLineForOffset(safeOffset))
+    }
+    return ReaderPageMap(starts, tops)
 }
 
 private val closingBookPhrases = listOf(
@@ -1176,8 +1182,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         // Pagination depends only on stable layout inputs, never on the current page.
                         // This keeps page boundaries stable while moving forward or backward.
                         val indentSizeForLayout = if (paragraphIndentEnabled) paragraphIndent else 0f
-                        val starts by key(content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
-                            produceState<List<Int>?>(initialValue = null, content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
+                        val pageMap by key(content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
+                            produceState<ReaderPageMap?>(initialValue = null, content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
                                         val measured = textMeasurer.measure(
@@ -1185,31 +1191,29 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             style = readerTextStyle,
                                             constraints = Constraints(maxWidth = widthPx)
                                         )
-                                        pageStarts(measured, heightPx, 0)
+                                        createReaderPageMap(measured, heightPx)
                                     }
                                 }
                             }
                         }
                         val safePosition = charPosition.coerceIn(0, content.length)
-                        val readyStarts = starts
-                        // Reuse the previous page map only while text styling is unchanged.
-                        // A redline/font/spacing change must never display old page boundaries
-                        // against newly laid out text, otherwise every page can show a false
-                        // empty area at the bottom while the new pagination is being calculated.
+                        val readyStarts = pageMap?.starts
                         val paginationStyleKey = remember(
                             content, italicRanges, readerTextStyle, indentSizeForLayout, paginationRevision
                         ) { Any() }
-                        var lastReadyStarts by remember(book.uri) { mutableStateOf<List<Int>?>(null) }
+                        var lastReadyPageMap by remember(book.uri) { mutableStateOf<ReaderPageMap?>(null) }
                         var lastReadyStyleKey by remember(book.uri) { mutableStateOf<Any?>(null) }
-                        LaunchedEffect(readyStarts, paginationStyleKey) {
-                            if (readyStarts != null) {
-                                lastReadyStarts = readyStarts
+                        LaunchedEffect(pageMap, paginationStyleKey) {
+                            if (pageMap != null) {
+                                lastReadyPageMap = pageMap
                                 lastReadyStyleKey = paginationStyleKey
                             }
                         }
-                        val displayStarts = readyStarts
-                            ?: lastReadyStarts.takeIf { lastReadyStyleKey === paginationStyleKey }
+                        val displayPageMap = pageMap
+                            ?: lastReadyPageMap.takeIf { lastReadyStyleKey === paginationStyleKey }
+                        val displayStarts = displayPageMap?.starts
                         val page = (displayStarts?.indexOfLast { it <= safePosition } ?: 0).coerceAtLeast(0)
+                        val pageTopPx = displayPageMap?.topOffsets?.getOrNull(page) ?: 0f
                         fun moveTo(index: Int) {
                             val pages = displayStarts ?: return
                             val target = index.coerceIn(0, pages.lastIndex)
@@ -1250,39 +1254,71 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     }
                             ) {
                                 if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
-                                    // Keep the existing book visible while pagination is recalculated
-                                    // after a dialog/keyboard changes the available viewport.
-                                    val pageStart = (displayStarts?.getOrNull(page) ?: 0).coerceIn(0, content.length)
-                                    val pageEnd = (displayStarts?.getOrNull(page + 1) ?: content.length).coerceIn(pageStart, content.length)
-                                    val pageText = content.substring(pageStart, pageEnd)
-                                    Text(
-                                        styledPage(
-                                            pageText,
-                                            pageStart,
-                                            italicRanges,
-                                            indentSizeForLayout,
-                                            startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\n'
-                                        ),
-                                        color = readerInk,
-                                        style = readerTextStyle,
-                                        onTextLayout = { pageTextLayout = it },
-                                        modifier = Modifier.fillMaxSize()
-                                            .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
-                                            .pointerInput(wordCorrectionEditMode, pageText) {
-                                                if (wordCorrectionEditMode) {
-                                                    detectTapGestures { tap ->
-                                                        val offset = pageTextLayout?.getOffsetForPosition(tap)
-                                                        val selected = offset?.let { wordAt(pageText, it) }
-                                                        if (selected != null) {
-                                                            wordToCorrect = selected
-                                                            correctionPosition = pageStart + (offset ?: 0)
-                                                            correctionDraft = ""
-                                                            wordCorrectionEditMode = false
+                                    // TXT is a single continuous layout; only its clipped viewport moves.
+                                    if (book.format.equals("txt", ignoreCase = true)) {
+                                        Box(
+                                            Modifier.fillMaxSize()
+                                                .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
+                                                .graphicsLayer { clip = true }
+                                        ) {
+                                            Text(
+                                                styledPage(content, 0, italicRanges, indentSizeForLayout),
+                                                color = readerInk,
+                                                style = readerTextStyle,
+                                                onTextLayout = { pageTextLayout = it },
+                                                modifier = Modifier.fillMaxWidth()
+                                                    .wrapContentHeight(unbounded = true)
+                                                    .graphicsLayer { translationY = -pageTopPx }
+                                                    .pointerInput(wordCorrectionEditMode, page, pageTopPx) {
+                                                        if (wordCorrectionEditMode) {
+                                                            detectTapGestures { tap ->
+                                                                val offset = pageTextLayout?.getOffsetForPosition(tap)
+                                                                val selected = offset?.let { wordAt(content, it) }
+                                                                if (selected != null) {
+                                                                    wordToCorrect = selected
+                                                                    correctionPosition = offset ?: 0
+                                                                    correctionDraft = ""
+                                                                    wordCorrectionEditMode = false
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                            )
+                                        }
+                                    } else {
+                                        // FB2, EPUB and other formats retain the existing page renderer.
+                                        val pageStart = (displayStarts.getOrNull(page) ?: 0).coerceIn(0, content.length)
+                                        val pageEnd = (displayStarts.getOrNull(page + 1) ?: content.length).coerceIn(pageStart, content.length)
+                                        val pageText = content.substring(pageStart, pageEnd)
+                                        Text(
+                                            styledPage(
+                                                pageText,
+                                                pageStart,
+                                                italicRanges,
+                                                indentSizeForLayout,
+                                                startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\n'
+                                            ),
+                                            color = readerInk,
+                                            style = readerTextStyle,
+                                            onTextLayout = { pageTextLayout = it },
+                                            modifier = Modifier.fillMaxSize()
+                                                .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
+                                                .pointerInput(wordCorrectionEditMode, pageText) {
+                                                    if (wordCorrectionEditMode) {
+                                                        detectTapGestures { tap ->
+                                                            val offset = pageTextLayout?.getOffsetForPosition(tap)
+                                                            val selected = offset?.let { wordAt(pageText, it) }
+                                                            if (selected != null) {
+                                                                wordToCorrect = selected
+                                                                correctionPosition = pageStart + (offset ?: 0)
+                                                                correctionDraft = ""
+                                                                wordCorrectionEditMode = false
+                                                            }
                                                         }
                                                     }
                                                 }
-                                            }
-                                    )
+                                        )
+                                    }
                                 } else {
                                     ReaderLoadingState(openingMessage, readerBackground, readerInk)
                                 }
