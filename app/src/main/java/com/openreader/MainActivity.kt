@@ -63,9 +63,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
-import java.nio.ByteBuffer
-import java.nio.charset.CodingErrorAction
-import java.nio.charset.StandardCharsets
 
 class MainActivity : ComponentActivity() {
     private var externalBook by mutableStateOf<Uri?>(null)
@@ -174,30 +171,6 @@ private fun nameHintFb2(context: Context, uri: Uri): Boolean {
         uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
     )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
     return (displayName ?: uri.lastPathSegment.orEmpty()).endsWith(".fb2", ignoreCase = true)
-}
-
-private fun readTxt(context: Context, uri: Uri): String {
-    val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val n = stream.read(buffer)
-            if (n < 0) break
-            if (output.size() + n > 5_000_000) error("Файл слишком большой для этой тестовой версии (максимум 5 МБ).")
-            output.write(buffer, 0, n)
-        }
-        output.toByteArray()
-    } ?: error("Не удалось открыть файл.")
-    val offset = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
-        bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()) 3 else 0
-    return try {
-        StandardCharsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(bytes, offset, bytes.size - offset)).toString()
-    } catch (_: Exception) {
-        String(bytes, charset("windows-1251"))
-    }
 }
 
 private fun bookTextCacheFile(context: Context, bookUri: String): java.io.File {
@@ -356,30 +329,92 @@ internal fun cleanBookText(raw: String): String {
         .replace(Regex("\\n{3,}"), "\n\n").trim()
 }
 
+private fun preferredPageStart(
+    text: String,
+    currentPageStart: Int,
+    candidate: Int,
+    scanStart: Int
+): Int {
+    val safeCandidate = candidate.coerceIn(0, text.length)
+    if (safeCandidate <= currentPageStart) return safeCandidate
+
+    // Prefer a nearby sentence boundary so a page does not routinely begin
+    // halfway through a sentence. Search only the last few visual lines to
+    // avoid leaving a large unused area at the bottom of the page.
+    var sentenceBreak = -1
+    var index = scanStart.coerceIn(currentPageStart, safeCandidate)
+    val closingQuotes = setOf('»', '”', '’', '"', '\'', ')', ']')
+    while (index < safeCandidate) {
+        if (text[index] in setOf('.', '!', '?', '…')) {
+            var after = index + 1
+            while (after < text.length && text[after] in closingQuotes) after++
+            if (after < text.length && text[after].isWhitespace()) {
+                while (after < text.length && text[after].isWhitespace()) after++
+                if (after > currentPageStart && after < safeCandidate) sentenceBreak = after
+            }
+        }
+        index++
+    }
+    if (sentenceBreak > currentPageStart) return sentenceBreak
+
+    // Compose can break a long word at a visual line boundary when hyphenation
+    // is enabled. Move the page start back to the beginning of that word rather
+    // than showing its remainder as the first fragment on the next page.
+    var wordStart = safeCandidate
+    if (wordStart in 1 until text.length &&
+        text[wordStart - 1].isLetterOrDigit() &&
+        text[wordStart].isLetterOrDigit()
+    ) {
+        while (wordStart > currentPageStart && text[wordStart - 1].isLetterOrDigit()) {
+            wordStart--
+        }
+    }
+    return wordStart
+}
+
 private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): List<Int> {
-    val textLength = layout.layoutInput.text.length
+    val text = layout.layoutInput.text.text
+    val textLength = text.length
     if (textLength == 0 || heightPx <= 0 || layout.lineCount == 0) return listOf(0)
+
     val anchorLine = layout.getLineForOffset(anchor.coerceIn(0, textLength - 1))
     val lineStarts = mutableListOf(anchorLine)
     var firstLine = anchorLine
     while (firstLine > 0) {
         var previous = firstLine - 1
-        while (previous > 0 && layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx) {
+        while (previous > 0 &&
+            layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx
+        ) {
             previous--
         }
         firstLine = previous
         lineStarts.add(0, firstLine)
     }
+
     var current = anchorLine
     while (current < layout.lineCount - 1) {
         var next = current + 1
-        while (next < layout.lineCount && layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx) {
+        while (next < layout.lineCount &&
+            layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx
+        ) {
             next++
         }
         if (next >= layout.lineCount) break
-        lineStarts.add(next)
-        current = next
+
+        val currentPageStart = layout.getLineStart(current)
+        val candidate = layout.getLineStart(next)
+        val scanLine = (next - 3).coerceAtLeast(current)
+        val scanStart = layout.getLineStart(scanLine)
+        val pageStart = preferredPageStart(text, currentPageStart, candidate, scanStart)
+        val resolvedLine = layout.getLineForOffset(pageStart.coerceIn(0, textLength - 1))
+        // A preferred boundary may fall back onto the current visual line (for
+        // example a very long word). In that case keep the measured line break
+        // so pagination always advances and never loops on the same line.
+        val nextPageLine = if (resolvedLine > current) resolvedLine else next
+        lineStarts.add(nextPageLine)
+        current = nextPageLine
     }
+
     // Use Compose's own line layout for both pagination and display.
     return lineStarts.map { layout.getLineStart(it) }.distinct().sorted()
 }
@@ -834,7 +869,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val prefix = if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else ""
                         val shiftedRanges = doc.italicRanges.map { TextRange(it.start + prefix.length, it.end + prefix.length) }
                         ReadingDocument(prefix + doc.body, doc.title, doc.authors, "fb2", shiftedRanges)
-                    } else ReadingDocument(cleanBookText(readTxt(context, Uri.parse(book.uri))), sourceFormat = book.format)
+                    } else {
+                        val txtDocument = readTxtDocument(context, Uri.parse(book.uri))
+                        txtDocument.copy(text = cleanBookText(txtDocument.text), sourceFormat = book.format)
+                    }
                     saveCachedBookText(context, book.uri, parsed.text, parsed.italicRanges)
                     parsed
                     }
