@@ -329,30 +329,88 @@ internal fun cleanBookText(raw: String): String {
         .replace(Regex("\\n{3,}"), "\n\n").trim()
 }
 
+private fun preferredPageStart(
+    text: String,
+    currentPageStart: Int,
+    candidate: Int,
+    scanStart: Int
+): Int {
+    val safeCandidate = candidate.coerceIn(0, text.length)
+    if (safeCandidate <= currentPageStart) return safeCandidate
+
+    // Prefer a nearby sentence boundary so a page does not routinely begin
+    // halfway through a sentence. Search only the last few visual lines to
+    // avoid leaving a large unused area at the bottom of the page.
+    var sentenceBreak = -1
+    var index = scanStart.coerceIn(currentPageStart, safeCandidate)
+    val closingQuotes = setOf('»', '”', '’', '"', '\'', ')', ']')
+    while (index < safeCandidate) {
+        if (text[index] in setOf('.', '!', '?', '…')) {
+            var after = index + 1
+            while (after < text.length && text[after] in closingQuotes) after++
+            if (after < text.length && text[after].isWhitespace()) {
+                while (after < text.length && text[after].isWhitespace()) after++
+                if (after > currentPageStart && after < safeCandidate) sentenceBreak = after
+            }
+        }
+        index++
+    }
+    if (sentenceBreak > currentPageStart) return sentenceBreak
+
+    // Compose can break a long word at a visual line boundary when hyphenation
+    // is enabled. Move the page start back to the beginning of that word rather
+    // than showing its remainder as the first fragment on the next page.
+    var wordStart = safeCandidate
+    if (wordStart in 1 until text.length &&
+        text[wordStart - 1].isLetterOrDigit() &&
+        text[wordStart].isLetterOrDigit()
+    ) {
+        while (wordStart > currentPageStart && text[wordStart - 1].isLetterOrDigit()) {
+            wordStart--
+        }
+    }
+    return wordStart
+}
+
 private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): List<Int> {
-    val textLength = layout.layoutInput.text.length
+    val text = layout.layoutInput.text.text
+    val textLength = text.length
     if (textLength == 0 || heightPx <= 0 || layout.lineCount == 0) return listOf(0)
+
     val anchorLine = layout.getLineForOffset(anchor.coerceIn(0, textLength - 1))
     val lineStarts = mutableListOf(anchorLine)
     var firstLine = anchorLine
     while (firstLine > 0) {
         var previous = firstLine - 1
-        while (previous > 0 && layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx) {
+        while (previous > 0 &&
+            layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx
+        ) {
             previous--
         }
         firstLine = previous
         lineStarts.add(0, firstLine)
     }
+
     var current = anchorLine
     while (current < layout.lineCount - 1) {
         var next = current + 1
-        while (next < layout.lineCount && layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx) {
+        while (next < layout.lineCount &&
+            layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx
+        ) {
             next++
         }
         if (next >= layout.lineCount) break
-        lineStarts.add(next)
-        current = next
+
+        val currentPageStart = layout.getLineStart(current)
+        val candidate = layout.getLineStart(next)
+        val scanLine = (next - 3).coerceAtLeast(current)
+        val scanStart = layout.getLineStart(scanLine)
+        val pageStart = preferredPageStart(text, currentPageStart, candidate, scanStart)
+        val resolvedLine = layout.getLineForOffset(pageStart.coerceIn(0, textLength - 1))
+        lineStarts.add(resolvedLine)
+        current = resolvedLine
     }
+
     // Use Compose's own line layout for both pagination and display.
     return lineStarts.map { layout.getLineStart(it) }.distinct().sorted()
 }
