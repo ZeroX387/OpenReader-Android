@@ -1254,9 +1254,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     }
                             ) {
                                 if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
-                                    // TXT and FB2 use one continuous layout; only the clipped viewport moves.
+                                    // TXT, FB2 and EPUB use one continuous layout; only the clipped viewport moves.
                                     if (book.format.equals("txt", ignoreCase = true) ||
-                                        book.format.equals("fb2", ignoreCase = true)
+                                        book.format.equals("fb2", ignoreCase = true) ||
+                                        book.format.equals("epub", ignoreCase = true)
                                     ) {
                                         Box(
                                             Modifier.fillMaxSize()
@@ -1288,7 +1289,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             )
                                         }
                                     } else {
-                                        // FB2, EPUB and other formats retain the existing page renderer.
+                                        // Other formats retain the existing page renderer.
                                         val pageStart = (displayStarts.getOrNull(page) ?: 0).coerceIn(0, content.length)
                                         val pageEnd = (displayStarts.getOrNull(page + 1) ?: content.length).coerceIn(pageStart, content.length)
                                         val pageText = content.substring(pageStart, pageEnd)
