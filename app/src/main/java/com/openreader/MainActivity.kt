@@ -1192,7 +1192,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         val safePosition = charPosition.coerceIn(0, content.length)
-                        val readyStarts = starts
                         // Reuse the previous page map only while text styling is unchanged.
                         // A redline/font/spacing change must never display old page boundaries
                         // against newly laid out text, otherwise every page can show a false
