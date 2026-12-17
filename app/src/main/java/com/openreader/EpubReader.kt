@@ -64,6 +64,18 @@ internal fun parseEpubXhtml(
         return parts.joinToString("/")
     }
 
+    fun listItemMarker(element: Element): String {
+        val parent = element.parentNode as? Element
+        if (parent == null || localName(parent) != "ol") return "•"
+        var number = 1
+        var sibling = element.previousSibling
+        while (sibling != null) {
+            if (sibling is Element && localName(sibling) == "li") number++
+            sibling = sibling.previousSibling
+        }
+        return "$number."
+    }
+
     fun appendNode(node: Node) {
         if (node.nodeType == Node.TEXT_NODE || node.nodeType == Node.CDATA_SECTION_NODE) {
             val value = node.nodeValue.orEmpty()
@@ -86,6 +98,9 @@ internal fun parseEpubXhtml(
             else -> null
         }
         if (blockType != null && text.isNotEmpty() && text.last() != '\n') text.append('\n')
+        if (tag in setOf("td", "th") && text.isNotEmpty() && text.last() != '\n' && text.last() != '\t') {
+            text.append('\t')
+        }
         val start = text.length
 
         if (tag == "br") {
@@ -133,7 +148,7 @@ internal fun parseEpubXhtml(
                     blockType,
                     range,
                     level = level,
-                    marker = if (blockType == DocumentBlockType.LIST_ITEM) "•" else null
+                    marker = if (blockType == DocumentBlockType.LIST_ITEM) listItemMarker(node) else null
                 )
                 if (blockType == DocumentBlockType.HEADING) styles += InlineStyleRange(range, bold = true)
             }
@@ -153,7 +168,12 @@ internal fun parseEpubXhtml(
             }
         }
 
-        if (blockType != null && text.isNotEmpty() && text.last() != '\n') text.append('\n')
+        if (tag == "tr") {
+            if (text.isNotEmpty() && text.last() == '\t') text.setLength(text.length - 1)
+            if (text.isNotEmpty() && text.last() != '\n') text.append('\n')
+        } else if (blockType != null && text.isNotEmpty() && text.last() != '\n') {
+            text.append('\n')
+        }
     }
 
     appendNode(root)
