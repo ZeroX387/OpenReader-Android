@@ -50,13 +50,23 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
                 try {
                     val rawText = extractor.text
                     val range = document.range
-                    val italicRanges = (0 until range.numCharacterRuns()).mapNotNull { index ->
+                    val styles = (0 until range.numCharacterRuns()).mapNotNull { index ->
                         val run = range.getCharacterRun(index)
-                        if (run.isItalic && run.endOffset > run.startOffset) {
-                            TextRange(run.startOffset, run.endOffset)
-                        } else null
+                        if (run.endOffset <= run.startOffset) return@mapNotNull null
+                        val bold = run.isBold
+                        val italic = run.isItalic
+                        val underline = run.underlineCode != 0
+                        val strike = run.isStrikeThrough
+                        if (!bold && !italic && !underline && !strike) null
+                        else InlineStyleRange(
+                            TextRange(run.startOffset, run.endOffset),
+                            bold = bold,
+                            italic = italic,
+                            underline = underline,
+                            strikeThrough = strike
+                        )
                     }
-                    rawText to italicRanges
+                    rawText to styles
                 } finally {
                     try { extractor.close() } catch (_: Exception) {}
                 }
@@ -65,14 +75,19 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
             }
         }
 
-        val normalized = normalizeBookText(extracted.first, extracted.second)
+        val rawText = extracted.first
+        val styles = extracted.second
+        val normalized = normalizeReadingDocument(
+            ReadingDocument(
+                text = rawText,
+                sourceFormat = "doc",
+                italicRanges = styles.filter { it.italic }.map { it.range },
+                styles = styles
+            )
+        )
         require(normalized.text.isNotBlank()) { "В документе DOC не найден текст." }
         require(normalized.text.length <= 5_000_000) { "В документе DOC слишком много текста для этой версии." }
-        return ReadingDocument(
-            text = normalized.text,
-            sourceFormat = "doc",
-            italicRanges = normalized.italicRanges
-        )
+        return normalized
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         if (e.message?.contains("лимит 35 МБ") == true ||
