@@ -49,6 +49,10 @@ internal fun readFb2(context: Context, uri: Uri): Fb2Document {
         output.toByteArray()
     }
     val xml = decodeFb2Bytes(bytes)
+    return parseFb2Xml(xml)
+}
+
+internal fun parseFb2Xml(xml: String): Fb2Document {
     val parser = android.util.Xml.newPullParser()
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     parser.setInput(xml.reader())
@@ -244,4 +248,3 @@ internal fun readFb2(context: Context, uri: Uri): Fb2Document {
         parsed.resources
     )
 }
-
