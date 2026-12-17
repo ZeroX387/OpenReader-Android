@@ -7,7 +7,7 @@ import org.junit.Test
 class PdfViewportTransformTest {
     private val portrait = PdfViewportGeometry(
         viewWidth = 400f,
-        viewHeight = 700f,
+        viewHeight = 600f,
         bitmapWidth = 600f,
         bitmapHeight = 1000f
     )
