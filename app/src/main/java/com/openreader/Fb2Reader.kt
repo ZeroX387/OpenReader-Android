@@ -279,7 +279,7 @@ internal fun parseFb2Xml(
             val encoded = match.groupValues[2].filterNot { it.isWhitespace() }
             if (encoded.length !in 1..7_000_000) return@forEach
             try {
-                val payload = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                val payload = java.util.Base64.getMimeDecoder().decode(encoded)
                 if (payload.size <= MAX_EMBEDDED_IMAGE_BYTES) {
                     val cacheKey = resourceWriter(id, mediaType, payload)
                     if (!cacheKey.isNullOrBlank()) {
