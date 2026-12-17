@@ -1291,7 +1291,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         // Pagination depends only on stable layout inputs, never on the current page.
                         // This keeps page boundaries stable while moving forward or backward.
                         val indentSizeForLayout = if (paragraphIndentEnabled) paragraphIndent else 0f
-                        val pageMap by key(content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
+                        val pageMap by key(content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
                             produceState<ReaderPageMap?>(initialValue = null, content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
@@ -1460,7 +1460,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 italicRanges,
                                                 indentSizeForLayout,
                                                 startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\n',
-                                                inlineStyles = inlineStyles
+                                                inlineStyles = inlineStyles,
+                                                semanticBlocks = semanticBlocks
                                             ),
                                             color = readerInk,
                                             style = readerTextStyle,
