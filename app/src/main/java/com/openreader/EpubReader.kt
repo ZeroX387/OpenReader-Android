@@ -205,7 +205,7 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
             }
 
             var readExpandedBytes = 0L
-            fun readEntry(path: String): ByteArray {
+            fun readEntry(path: String, maxEntryBytes: Int = 35_000_000): ByteArray {
                 val entry = zip.getEntry(path) ?: error("В EPUB отсутствует файл: $path")
                 require(!entry.isDirectory) { "Некорректная структура EPUB." }
                 val output = ByteArrayOutputStream(
@@ -219,6 +219,9 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                         readExpandedBytes += count
                         if (readExpandedBytes > 35_000_000L) {
                             error("EPUB слишком большой (лимит 35 МБ распакованных данных).")
+                        }
+                        if (output.size() + count > maxEntryBytes) {
+                            error("Ресурс EPUB превышает допустимый размер.")
                         }
                         output.write(buffer, 0, count)
                     }
@@ -337,6 +340,25 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
             }
 
             require(combined.isNotBlank()) { "Не найдены читаемые главы EPUB." }
+            // Extract only referenced raster images, with per-file and archive-wide limits.
+            val extractedResources = resources.distinctBy { it.id }.mapNotNull { resource ->
+                val entry = zip.getEntry(resource.cacheKey) ?: return@mapNotNull null
+                if (entry.isDirectory || entry.size == 0L ||
+                    entry.size > MAX_EMBEDDED_IMAGE_BYTES.toLong()
+                ) return@mapNotNull null
+                val bytes = try {
+                    readEntry(resource.cacheKey, MAX_EMBEDDED_IMAGE_BYTES)
+                } catch (_: Exception) {
+                    null
+                } ?: return@mapNotNull null
+                storeEmbeddedBookResource(
+                    context,
+                    uri.toString(),
+                    resource.id,
+                    resource.mediaType,
+                    bytes
+                )
+            }
             val raw = ReadingDocument(
                 text = combined.toString(),
                 title = title,
@@ -345,7 +367,7 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 italicRanges = styles.filter { it.italic }.map { it.range },
                 blocks = blocks.ifEmpty { paragraphBlocks(combined.toString()) },
                 styles = styles,
-                resources = resources.distinctBy { it.id }
+                resources = extractedResources
             )
             val normalized = normalizeReadingDocument(raw)
             return EpubDocument(
