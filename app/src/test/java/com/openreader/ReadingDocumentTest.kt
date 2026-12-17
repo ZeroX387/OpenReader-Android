@@ -70,4 +70,51 @@ class ReadingDocumentTest {
     fun emptyDocumentHasNoParagraphBlocks() {
         assertTrue(paragraphBlocks("").isEmpty())
     }
+    @Test
+    fun documentNormalizationRemapsStylesAndSemanticBlocks() {
+        val text = "\\nЗаголовок\\n\\nТекст"
+        val headingStart = 1
+        val paragraphStart = text.indexOf("Текст")
+        val document = ReadingDocument(
+            text = text,
+            blocks = listOf(
+                DocumentBlock(DocumentBlockType.HEADING, TextRange(headingStart, headingStart + "Заголовок".length), level = 1),
+                DocumentBlock(DocumentBlockType.LIST_ITEM, TextRange(paragraphStart, text.length), level = 0, marker = "•")
+            ),
+            styles = listOf(
+                InlineStyleRange(TextRange(paragraphStart, text.length), bold = true, underline = true)
+            )
+        )
+
+        val normalized = normalizeReadingDocument(document)
+
+        assertEquals("Заголовок\\nТекст", normalized.text)
+        assertEquals(2, normalized.blocks.size)
+        assertEquals(DocumentBlockType.HEADING, normalized.blocks[0].type)
+        assertEquals("Заголовок", normalized.text.substring(normalized.blocks[0].range.start, normalized.blocks[0].range.end))
+        assertEquals(DocumentBlockType.LIST_ITEM, normalized.blocks[1].type)
+        assertEquals("Текст", normalized.text.substring(normalized.blocks[1].range.start, normalized.blocks[1].range.end))
+        assertTrue(normalized.styles.single().bold)
+        assertTrue(normalized.styles.single().underline)
+        assertEquals("Текст", normalized.text.substring(normalized.styles.single().range.start, normalized.styles.single().range.end))
+    }
+
+    @Test
+    fun documentNormalizationKeepsResourceOnlyImageBlocks() {
+        val document = ReadingDocument(
+            text = "\\nCaption",
+            blocks = listOf(
+                DocumentBlock(DocumentBlockType.IMAGE, TextRange(0, 0), resourceId = "image-1"),
+                DocumentBlock(DocumentBlockType.PARAGRAPH, TextRange(1, 8))
+            ),
+            resources = listOf(DocumentResource("image-1", "image/png", "cache/image-1"))
+        )
+
+        val normalized = normalizeReadingDocument(document)
+
+        assertEquals(2, normalized.blocks.size)
+        assertEquals("image-1", normalized.blocks.first().resourceId)
+        assertEquals("Caption", normalized.text.substring(normalized.blocks.last().range.start, normalized.blocks.last().range.end))
+    }
+
 }
