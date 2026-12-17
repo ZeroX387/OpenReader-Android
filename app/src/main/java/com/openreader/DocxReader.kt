@@ -9,36 +9,127 @@ import java.util.zip.ZipInputStream
 internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
     val input = context.contentResolver.openInputStream(uri)
         ?: error("Не удалось открыть DOCX-файл.")
-    val xml = input.use { source ->
+    var documentXml: String? = null
+    var relationshipsXml: String? = null
+    val mediaEntries = linkedMapOf<String, ByteArray>()
+    var totalExpanded = 0L
+    var totalMediaBytes = 0L
+
+    input.use { source ->
         ZipInputStream(source).use { zip ->
-            var documentXml: String? = null
             while (true) {
                 val entry = zip.nextEntry ?: break
-                if (entry.name == "word/document.xml") {
-                    val output = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val count = zip.read(buffer)
-                        if (count < 0) break
-                        if (output.size() + count > 10_000_000) {
-                            error("Документ DOCX слишком большой.")
-                        }
-                        output.write(buffer, 0, count)
+                if (entry.isDirectory) {
+                    zip.closeEntry()
+                    continue
+                }
+                val isDocument = entry.name == "word/document.xml"
+                val isRelationships = entry.name == "word/_rels/document.xml.rels"
+                val isMedia = entry.name.startsWith("word/media/") &&
+                    entry.name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp")
+                if (!isDocument && !isRelationships && !isMedia) {
+                    zip.closeEntry()
+                    continue
+                }
+
+                val perEntryLimit = when {
+                    isDocument -> 10_000_000
+                    isRelationships -> 1_000_000
+                    else -> MAX_EMBEDDED_IMAGE_BYTES
+                }
+                if (entry.size > perEntryLimit) {
+                    zip.closeEntry()
+                    continue
+                }
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count < 0) break
+                    totalExpanded += count
+                    if (totalExpanded > 35_000_000L || output.size() + count > perEntryLimit) {
+                        error("Распакованное содержимое DOCX превышает допустимый размер.")
                     }
-                    documentXml = output.toString("UTF-8")
-                    break
+                    output.write(buffer, 0, count)
+                }
+                val bytes = output.toByteArray()
+                when {
+                    isDocument -> documentXml = bytes.toString(Charsets.UTF_8)
+                    isRelationships -> relationshipsXml = bytes.toString(Charsets.UTF_8)
+                    isMedia -> {
+                        totalMediaBytes += bytes.size
+                        if (totalMediaBytes <= 20_000_000L) mediaEntries[entry.name] = bytes
+                    }
                 }
                 zip.closeEntry()
             }
-            documentXml ?: error("В DOCX не найден основной текст документа.")
         }
     }
-    return parseDocxXml(xml)
+
+    val xml = documentXml ?: error("В DOCX не найден основной текст документа.")
+    val imageTargets = parseDocxImageRelationships(relationshipsXml.orEmpty())
+    val resources = imageTargets.mapNotNull { (relationshipId, targetPath) ->
+        val bytes = mediaEntries[targetPath] ?: return@mapNotNull null
+        val mediaType = when (targetPath.substringAfterLast('.', "").lowercase()) {
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            else -> return@mapNotNull null
+        }
+        storeEmbeddedBookResource(
+            context, uri.toString(), "docx:$relationshipId", mediaType, bytes
+        )?.let { relationshipId to it }
+    }.toMap()
+    return parseDocxXml(xml, resourcesByRelationship = resources)
+}
+
+private fun parseDocxImageRelationships(xml: String): Map<String, String> {
+    if (xml.isBlank()) return emptyMap()
+    val parser = android.util.Xml.newPullParser()
+    parser.setInput(xml.reader())
+    val result = linkedMapOf<String, String>()
+    while (true) {
+        if (parser.eventType == XmlPullParser.START_TAG &&
+            parser.name.substringAfter(':').equals("Relationship", ignoreCase = true)
+        ) {
+            var id: String? = null
+            var target: String? = null
+            var type: String? = null
+            var targetMode: String? = null
+            for (index in 0 until parser.attributeCount) {
+                when (parser.getAttributeName(index).substringAfter(':').lowercase()) {
+                    "id" -> id = parser.getAttributeValue(index)
+                    "target" -> target = parser.getAttributeValue(index)
+                    "type" -> type = parser.getAttributeValue(index)
+                    "targetmode" -> targetMode = parser.getAttributeValue(index)
+                }
+            }
+            if (!id.isNullOrBlank() && !target.isNullOrBlank() &&
+                targetMode != "External" && type?.endsWith("/image") == true
+            ) {
+                val normalized = mutableListOf<String>()
+                val combined = if (target.startsWith("/")) target.trimStart('/') else "word/$target"
+                combined.replace('\\\\', '/').split('/').forEach { part ->
+                    when (part) {
+                        "", "." -> Unit
+                        ".." -> if (normalized.isNotEmpty()) normalized.removeAt(normalized.lastIndex)
+                        else -> normalized.add(part)
+                    }
+                }
+                val path = normalized.joinToString("/")
+                if (path.startsWith("word/media/")) result[id] = path
+            }
+        }
+        if (parser.next() == XmlPullParser.END_DOCUMENT) break
+    }
+    return result
 }
 
 internal fun parseDocxXml(
     xml: String,
-    parser: XmlPullParser = android.util.Xml.newPullParser()
+    parser: XmlPullParser = android.util.Xml.newPullParser(),
+    resourcesByRelationship: Map<String, DocumentResource> = emptyMap()
 ): ReadingDocument {
     parser.setInput(xml.reader())
             val result = StringBuilder()
@@ -231,7 +322,8 @@ internal fun parseDocxXml(
                     sourceFormat = "docx",
                     italicRanges = italicRanges,
                     blocks = blocks.ifEmpty { paragraphBlocks(rawText) },
-                    styles = styles
+                    styles = styles,
+                    resources = resourcesByRelationship.values.distinctBy { it.id }
                 )
             ).also {
                 require(it.text.isNotBlank()) { "В DOCX не найден текст." }
