@@ -16,6 +16,9 @@ import com.openreader.mobi.KF8Book
 import com.openreader.mobi.MobiReader
 
 
+internal fun mobiHtmlWithImageTokens(html: String): String =
+    Regex("<img\\\\b[^>]*>", RegexOption.IGNORE_CASE).replace(html, "&#xfffc;")
+
 internal fun detectMobiImageMimeType(href: String, bytes: ByteArray): String? {
     val declared = Regex("""[?&]mime=([^&]+)""", RegexOption.IGNORE_CASE)
         .find(href)?.groupValues?.get(1)
@@ -71,8 +74,7 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
 
         chunks.forEach { raw ->
             val hasMarkup = Regex("</?[A-Za-z][^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(raw)
-            val htmlWithImageTokens = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
-                .replace(raw, "&#xfffc;")
+            val htmlWithImageTokens = mobiHtmlWithImageTokens(raw)
             val styled: CharSequence = if (hasMarkup) {
                 Html.fromHtml(htmlWithImageTokens, Html.FROM_HTML_MODE_COMPACT)
             } else raw
