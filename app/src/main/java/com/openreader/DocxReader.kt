@@ -41,37 +41,55 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
             var inRunProperties = false
             var runItalic = false
             var runStart = 0
+            // Tracked deletions and moved-from text are excluded from normal reading.
+            var excludedRevisionDepth = 0
 
             while (true) {
                 when (parser.eventType) {
-                    XmlPullParser.START_TAG -> when (parser.name.substringAfter(':')) {
-                        "r" -> {
-                            runStart = result.length
-                            runItalic = false
-                        }
-                        "rPr" -> inRunProperties = true
-                        "i" -> if (inRunProperties) {
-                            val value = (0 until parser.attributeCount)
-                                .firstNotNullOfOrNull { index ->
-                                    if (parser.getAttributeName(index).substringAfter(':') == "val") {
-                                        parser.getAttributeValue(index)
-                                    } else null
+                    XmlPullParser.START_TAG -> {
+                        val name = parser.name.substringAfter(':')
+                        if (name == "del" || name == "moveFrom") {
+                            excludedRevisionDepth++
+                        } else if (excludedRevisionDepth == 0) {
+                            when (name) {
+                                "r" -> {
+                                    runStart = result.length
+                                    runItalic = false
                                 }
-                            runItalic = value == null || value !in setOf("0", "false", "off")
+                                "rPr" -> inRunProperties = true
+                                "i" -> if (inRunProperties) {
+                                    val value = (0 until parser.attributeCount)
+                                        .firstNotNullOfOrNull { index ->
+                                            if (parser.getAttributeName(index).substringAfter(':') == "val") {
+                                                parser.getAttributeValue(index)
+                                            } else null
+                                        }
+                                    runItalic = value == null || value !in setOf("0", "false", "off")
+                                }
+                                "t" -> inText = true
+                                "tab" -> result.append('\t')
+                                "br", "cr" -> result.append('\n')
+                                "p" -> if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
+                            }
                         }
-                        "t", "delText" -> inText = true
-                        "tab" -> result.append('\t')
-                        "br", "cr" -> result.append('\n')
-                        "p" -> if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
                     }
-                    XmlPullParser.TEXT -> if (inText) result.append(parser.text)
-                    XmlPullParser.END_TAG -> when (parser.name.substringAfter(':')) {
-                        "t", "delText" -> inText = false
-                        "rPr" -> inRunProperties = false
-                        "r" -> if (runItalic && result.length > runStart) {
-                            italicRanges.add(TextRange(runStart, result.length))
+                    XmlPullParser.TEXT -> if (inText && excludedRevisionDepth == 0) {
+                        result.append(parser.text)
+                    }
+                    XmlPullParser.END_TAG -> {
+                        val name = parser.name.substringAfter(':')
+                        if (name == "del" || name == "moveFrom") {
+                            excludedRevisionDepth = (excludedRevisionDepth - 1).coerceAtLeast(0)
+                        } else if (excludedRevisionDepth == 0) {
+                            when (name) {
+                                "t" -> inText = false
+                                "rPr" -> inRunProperties = false
+                                "r" -> if (runItalic && result.length > runStart) {
+                                    italicRanges.add(TextRange(runStart, result.length))
+                                }
+                                "p" -> if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
+                            }
                         }
-                        "p" -> if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
                     }
                     XmlPullParser.END_DOCUMENT -> break
                 }
