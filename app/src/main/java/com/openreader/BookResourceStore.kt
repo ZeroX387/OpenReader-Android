@@ -13,7 +13,8 @@ internal fun storeEmbeddedBookResource(
     bytes: ByteArray
 ): DocumentResource? {
     if (bytes.isEmpty() || bytes.size > MAX_EMBEDDED_IMAGE_BYTES) return null
-    val extension = when (mediaType.substringBefore(';').trim().lowercase()) {
+    val resolvedMediaType = detectEmbeddedImageMimeType(mediaType, bytes) ?: return null
+    val extension = when (resolvedMediaType) {
         "image/jpeg", "image/jpg" -> "jpg"
         "image/png" -> "png"
         "image/gif" -> "gif"
@@ -38,7 +39,22 @@ internal fun storeEmbeddedBookResource(
             return null
         }
     }
-    return DocumentResource(resourceId, mediaType, target.absolutePath)
+    return DocumentResource(resourceId, resolvedMediaType, target.absolutePath)
+}
+
+internal fun detectEmbeddedImageMimeType(mediaType: String, bytes: ByteArray): String? {
+    val declared = mediaType.substringBefore(';').trim().lowercase()
+    if (declared in setOf("image/jpeg", "image/png", "image/gif", "image/webp")) return declared
+    return when {
+        bytes.size >= 8 && bytes.copyOfRange(0, 8).contentEquals(
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        ) -> "image/png"
+        bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "image/jpeg"
+        bytes.size >= 6 && String(bytes, 0, 6, Charsets.US_ASCII).startsWith("GIF8") -> "image/gif"
+        bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "image/webp"
+        else -> null
+    }
 }
 
 internal const val MAX_EMBEDDED_IMAGE_BYTES = 8 * 1024 * 1024
