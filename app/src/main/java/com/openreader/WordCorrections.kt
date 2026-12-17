@@ -272,11 +272,17 @@ internal fun replaceWordAtPositionWithRanges(
             range.start >= end -> range.end + delta
             else -> start + replacement.length
         }
-        when {
-            range.start == range.end -> TextRange(s, s)
-            e > s -> TextRange(s, e)
-            else -> null
-        }
+        if (range.start == range.end) {
+            val point = range.start
+            val mappedPoint = when {
+                point <= start -> point
+                point >= end -> point + delta
+                else -> start + ((point - start) * replacement.length / (end - start))
+            }
+            TextRange(mappedPoint, mappedPoint)
+        } else if (e > s) {
+            TextRange(s, e)
+        } else null
     }
     return updated to adjusted
 }
