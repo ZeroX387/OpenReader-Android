@@ -43,7 +43,8 @@ internal data class DocumentResource(
 /** Normalized text and its preserved italic spans. */
 internal data class NormalizedBookText(
     val text: String,
-    val italicRanges: List<TextRange>
+    val italicRanges: List<TextRange>,
+    internal val offsetMap: IntArray = intArrayOf()
 )
 
 /** Split plain text into paragraph blocks without changing its character offsets. */
@@ -179,5 +180,44 @@ internal fun normalizeBookText(source: String, ranges: List<TextRange>): Normali
         if (end > start) TextRange(start, end) else null
     }.distinct().sortedBy { it.start }
 
-    return NormalizedBookText(output.toString(), normalizedRanges)
+    return NormalizedBookText(output.toString(), normalizedRanges, offsetMap)
+}
+
+/**
+ * Normalize the text once and remap every semantic range through the same offset
+ * map. This prevents importer styles and block boundaries from drifting when
+ * repeated paragraph separators are collapsed.
+ */
+internal fun normalizeReadingDocument(document: ReadingDocument): ReadingDocument {
+    val normalized = normalizeBookText(document.text, document.italicRanges)
+    val map = normalized.offsetMap
+
+    fun remap(range: TextRange): TextRange? {
+        if (map.isEmpty()) return null
+        val startIndex = range.start.coerceIn(0, map.lastIndex)
+        val endIndex = range.end.coerceIn(0, map.lastIndex)
+        val start = map[startIndex].coerceIn(0, normalized.text.length)
+        val end = map[endIndex].coerceIn(0, normalized.text.length)
+        return if (end > start) TextRange(start, end) else null
+    }
+
+    val mappedStyles = document.styles.mapNotNull { style ->
+        remap(style.range)?.let { style.copy(range = it) }
+    }
+    val mappedBlocks = document.blocks.mapNotNull { block ->
+        val range = remap(block.range)
+        when {
+            range != null -> block.copy(range = range)
+            block.type == DocumentBlockType.IMAGE && !block.resourceId.isNullOrBlank() ->
+                block.copy(range = TextRange(0, 0))
+            else -> null
+        }
+    }
+
+    return document.copy(
+        text = normalized.text,
+        italicRanges = normalized.italicRanges,
+        styles = mappedStyles,
+        blocks = mappedBlocks
+    ).validated()
 }
