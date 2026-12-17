@@ -22,7 +22,7 @@ internal fun storeEmbeddedBookResource(
         else -> return null
     }
     val digest = MessageDigest.getInstance("SHA-256")
-        .digest("$bookUri\n$resourceId".toByteArray(Charsets.UTF_8))
+        .digest("$bookUri\n$resourceId".toByteArray(Charsets.UTF_8) + bytes)
         .joinToString("") { "%02x".format(it) }
     val directory = File(context.cacheDir, "book_resources").apply { mkdirs() }
     val target = File(directory, "$digest.$extension")
