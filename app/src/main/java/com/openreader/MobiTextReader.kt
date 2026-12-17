@@ -17,7 +17,10 @@ import com.openreader.mobi.MobiReader
 
 
 internal fun mobiHtmlWithImageTokens(html: String): String =
-    Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).replace(html, "&#xfffc;")
+    Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
+        .replace(html, "&#xfffc;")
+        .replace(Regex("</td\\s*>", RegexOption.IGNORE_CASE), "&#9;")
+        .replace(Regex("</tr\\s*>", RegexOption.IGNORE_CASE), "<br/>")
 
 internal fun detectMobiImageMimeType(href: String, bytes: ByteArray): String? {
     val declared = Regex("""[?&]mime=([^&]+)""", RegexOption.IGNORE_CASE)
@@ -90,6 +93,26 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
                     )
                 }
 
+                Regex("<table\\b[^>]*>[\\s\\S]*?</table\\s*>", RegexOption.IGNORE_CASE)
+                    .findAll(raw).forEach { tableMatch ->
+                        val prefix = Html.fromHtml(
+                            mobiHtmlWithImageTokens(raw.substring(0, tableMatch.range.first)),
+                            Html.FROM_HTML_MODE_COMPACT
+                        ).length.coerceIn(0, sectionText.length)
+                        val tableLength = Html.fromHtml(
+                            mobiHtmlWithImageTokens(tableMatch.value),
+                            Html.FROM_HTML_MODE_COMPACT
+                        ).length
+                        val tableStart = (offset + prefix).coerceIn(0, combined.length)
+                        val tableEnd = (tableStart + tableLength).coerceIn(tableStart, combined.length)
+                        if (tableEnd > tableStart) {
+                            blocks += DocumentBlock(
+                                DocumentBlockType.TABLE,
+                                TextRange(tableStart, tableEnd)
+                            )
+                        }
+                    }
+
                 Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(raw).forEach { imageTag ->
                     val href = Regex("""(?:src|recindex)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
                         .find(imageTag.value)?.groupValues?.get(1) ?: return@forEach
@@ -110,7 +133,7 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
                     ) ?: return@forEach
                     resources += stored
                     val prefix = Html.fromHtml(
-                        raw.substring(0, imageTag.range.first),
+                        mobiHtmlWithImageTokens(raw.substring(0, imageTag.range.first)),
                         Html.FROM_HTML_MODE_COMPACT
                     ).length.coerceIn(0, sectionText.length)
                     val imageAnchor = (offset + prefix).coerceIn(0, combined.length)
