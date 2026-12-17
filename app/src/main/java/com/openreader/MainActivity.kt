@@ -119,6 +119,7 @@ private object ReaderSessionCache {
     @Volatile private var cachedText: String = ""
     @Volatile private var cachedItalicRanges: List<TextRange> = emptyList()
     @Volatile private var cachedInlineStyles: List<InlineStyleRange> = emptyList()
+    @Volatile private var cachedBlocks: List<DocumentBlock> = emptyList()
 
     fun get(uri: String?): String? =
         if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedText else null
@@ -129,16 +130,21 @@ private object ReaderSessionCache {
     fun getInlineStyles(uri: String?): List<InlineStyleRange>? =
         if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedInlineStyles else null
 
+    fun getBlocks(uri: String?): List<DocumentBlock>? =
+        if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedBlocks else null
+
     fun put(
         uri: String?,
         text: String,
         italicRanges: List<TextRange>? = null,
-        inlineStyles: List<InlineStyleRange>? = null
+        inlineStyles: List<InlineStyleRange>? = null,
+        blocks: List<DocumentBlock>? = null
     ) {
         if (uri == null || text.isEmpty()) return
         cachedText = text
         if (italicRanges != null) cachedItalicRanges = italicRanges
         if (inlineStyles != null) cachedInlineStyles = inlineStyles
+        if (blocks != null) cachedBlocks = blocks
         cachedUri = uri
     }
 
@@ -147,6 +153,7 @@ private object ReaderSessionCache {
         cachedText = ""
         cachedItalicRanges = emptyList()
         cachedInlineStyles = emptyList()
+        cachedBlocks = emptyList()
     }
 }
 
@@ -416,7 +423,8 @@ private fun styledPage(
     italicRanges: List<TextRange> = emptyList(),
     paragraphIndentSp: Float = 0f,
     startsAtParagraphBoundary: Boolean = true,
-    inlineStyles: List<InlineStyleRange> = emptyList()
+    inlineStyles: List<InlineStyleRange> = emptyList(),
+    semanticBlocks: List<DocumentBlock> = emptyList()
 ) = buildAnnotatedString {
     val splitParagraphs = paragraphIndentSp > 0f
     val shown = if (splitParagraphs) {
@@ -467,6 +475,77 @@ private fun styledPage(
         val end = (range.end - pageStart).coerceIn(start, pageText.length)
         if (end > start) addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
     }
+    // Semantic block styling is applied as presentation only: the source text and
+    // character offsets remain unchanged for pagination, quotes and corrections.
+    semanticBlocks.forEach { block ->
+        val start = (block.range.start - pageStart).coerceIn(0, pageText.length)
+        val end = (block.range.end - pageStart).coerceIn(start, pageText.length)
+        if (end > start) {
+            when (block.type) {
+                DocumentBlockType.HEADING -> {
+                    val headingScale = when (block.level.coerceIn(1, 6)) {
+                        1 -> 1.28f
+                        2 -> 1.18f
+                        3 -> 1.10f
+                        else -> 1.04f
+                    }
+                    addStyle(
+                        SpanStyle(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = headingScale.em
+                        ),
+                        start,
+                        end
+                    )
+                }
+                DocumentBlockType.BLOCK_QUOTE -> {
+                    addStyle(
+                        SpanStyle(
+                            fontStyle = FontStyle.Italic,
+                            background = androidx.compose.ui.graphics.Color(0x14000000)
+                        ),
+                        start,
+                        end
+                    )
+                    addStyle(
+                        androidx.compose.ui.text.ParagraphStyle(
+                            textIndent = androidx.compose.ui.text.style.TextIndent(
+                                firstLine = 14.sp,
+                                restLine = 14.sp
+                            )
+                        ),
+                        start,
+                        end
+                    )
+                }
+                DocumentBlockType.LIST_ITEM -> {
+                    addStyle(
+                        androidx.compose.ui.text.ParagraphStyle(
+                            textIndent = androidx.compose.ui.text.style.TextIndent(
+                                firstLine = 18.sp,
+                                restLine = 18.sp
+                            )
+                        ),
+                        start,
+                        end
+                    )
+                }
+                DocumentBlockType.TABLE -> {
+                    addStyle(
+                        SpanStyle(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 0.9f.em,
+                            background = androidx.compose.ui.graphics.Color(0x10000000)
+                        ),
+                        start,
+                        end
+                    )
+                }
+                else -> Unit
+            }
+        }
+    }
+
     inlineStyles.forEach { semantic ->
         val start = (semantic.range.start - pageStart).coerceIn(0, pageText.length)
         val end = (semantic.range.end - pageStart).coerceIn(start, pageText.length)
@@ -607,6 +686,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     }
     var inlineStyles by remember(currentBookUri) {
         mutableStateOf(ReaderSessionCache.getInlineStyles(currentBookUri) ?: emptyList())
+    }
+    var semanticBlocks by remember(currentBookUri) {
+        mutableStateOf(ReaderSessionCache.getBlocks(currentBookUri) ?: emptyList())
     }
     var loadedBookUri by remember(currentBookUri) {
         mutableStateOf(if (ReaderSessionCache.get(currentBookUri) != null) currentBookUri else null)
@@ -796,7 +878,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             return@LaunchedEffect
         } else if (loadedBookUri != book.uri) {
             try {
-                val (loaded, corrected) = withContext(Dispatchers.IO) {
+                val (loaded, correctedDocument) = withContext(Dispatchers.IO) {
                     val cachedText = readCachedBookText(context, book.uri)
                     val cachedItalicRanges = readCachedItalicRanges(context, book.uri)
                     val loaded = if (cachedText != null && cachedItalicRanges != null && book.format !in setOf("doc", "docx", "epub", "fb2", "mobi", "azw3")) {
@@ -864,16 +946,16 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             context, book.uri, normalizedDocument.text, normalizedDocument.italicRanges
                         )
                     }
-                    val corrected = applyWordCorrectionsWithStyles(
-                        context, book.uri, normalizedDocument.text,
-                        normalizedDocument.styles, book.collection
+                    val corrected = applyWordCorrectionsToDocument(
+                        context, book.uri, normalizedDocument, book.collection
                     )
                     normalizedDocument to corrected
                 }
-                content = corrected.first
-                inlineStyles = corrected.second
-                italicRanges = corrected.second.filter { it.italic }.map { it.range }
-                ReaderSessionCache.put(book.uri, content, italicRanges, inlineStyles)
+                content = correctedDocument.text
+                inlineStyles = correctedDocument.styles
+                semanticBlocks = correctedDocument.blocks
+                italicRanges = correctedDocument.styles.filter { it.italic }.map { it.range }
+                ReaderSessionCache.put(book.uri, content, italicRanges, inlineStyles, semanticBlocks)
                 val loadedIndex = books.indexOfFirst { it.uri == book.uri }
                 if (loadedIndex >= 0 && books[loadedIndex].length != loaded.text.length) {
                     books[loadedIndex] = books[loadedIndex].copy(length = loaded.text.length)
@@ -904,6 +986,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     prefs.edit().remove("active_book_uri").apply()
                     content = ""
                     italicRanges = emptyList()
+                    inlineStyles = emptyList()
+                    semanticBlocks = emptyList()
                     context.startActivity(
                         android.content.Intent(context, com.openreader.pdf.SimplePdfActivity::class.java).apply {
                             data = Uri.parse(book.uri)
@@ -916,6 +1000,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 currentBookUri = null
                 content = ""
                 italicRanges = emptyList()
+                inlineStyles = emptyList()
+                semanticBlocks = emptyList()
                 error = if (e is kotlinx.coroutines.TimeoutCancellationException) "PDF загружается слишком долго. Возможно, файл большой или повреждён." else e.message ?: "Не удалось открыть книгу."
             }
         }
@@ -1205,11 +1291,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         // This keeps page boundaries stable while moving forward or backward.
                         val indentSizeForLayout = if (paragraphIndentEnabled) paragraphIndent else 0f
                         val pageMap by key(content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
-                            produceState<ReaderPageMap?>(initialValue = null, content, italicRanges, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
+                            produceState<ReaderPageMap?>(initialValue = null, content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
                                         val measured = textMeasurer.measure(
-                                            text = styledPage(content, 0, italicRanges, indentSizeForLayout, inlineStyles = inlineStyles),
+                                            text = styledPage(content, 0, italicRanges, indentSizeForLayout, inlineStyles = inlineStyles, semanticBlocks = semanticBlocks),
                                             style = readerTextStyle,
                                             constraints = Constraints(maxWidth = widthPx)
                                         )
@@ -1221,7 +1307,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val safePosition = charPosition.coerceIn(0, content.length)
                         val readyStarts = pageMap?.starts
                         val paginationStyleKey = remember(
-                            content, italicRanges, inlineStyles, readerTextStyle, indentSizeForLayout, paginationRevision
+                            content, italicRanges, inlineStyles, semanticBlocks, readerTextStyle, indentSizeForLayout, paginationRevision
                         ) { Any() }
                         var lastReadyPageMap by remember(book.uri) { mutableStateOf<ReaderPageMap?>(null) }
                         var lastReadyStyleKey by remember(book.uri) { mutableStateOf<Any?>(null) }
@@ -1338,7 +1424,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 .graphicsLayer { clip = true }
                                         ) {
                                             Text(
-                                                styledPage(content, 0, italicRanges, indentSizeForLayout, inlineStyles = inlineStyles),
+                                                styledPage(content, 0, italicRanges, indentSizeForLayout, inlineStyles = inlineStyles, semanticBlocks = semanticBlocks),
                                                 color = readerInk,
                                                 style = readerTextStyle,
                                                 onTextLayout = { pageTextLayout = it },
