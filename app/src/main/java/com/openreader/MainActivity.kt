@@ -864,8 +864,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val parsed = if (book.format == "epub") {
                         val doc = readEpub(context, Uri.parse(book.uri))
                         ReadingDocument(doc.text, doc.title, doc.author, "epub", doc.italicRanges)
-                    } else if (book.format == "pdf") {
-                        withTimeout(30_000L) { readPdfText(context, Uri.parse(book.uri)) }
                     } else if (book.format == "docx") {
                         readDocxText(context, Uri.parse(book.uri))
                     } else if (book.format == "doc") {
