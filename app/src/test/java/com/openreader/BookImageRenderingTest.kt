@@ -18,10 +18,6 @@ class BookImageRenderingTest {
                 resourceId = "epub:missing.png"
             )
         )
-        val resources = listOf(
-            DocumentResource("epub:cover.png", "image/png", "/cache/cover.png")
-        )
-
         val placeholders = bookImagePlaceholders(2, 10, blocks)
 
         assertEquals(2, placeholders.size)
@@ -38,10 +34,6 @@ class BookImageRenderingTest {
                 resourceId = "fb2:illustration"
             )
         )
-        val resources = listOf(
-            DocumentResource("fb2:illustration", "image/png", "/cache/illustration.png")
-        )
-
         assertEquals(0, bookImagePlaceholders(0, 10, blocks).size)
     }
 }
