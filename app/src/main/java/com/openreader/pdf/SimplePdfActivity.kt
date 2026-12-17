@@ -267,7 +267,7 @@ class SimplePdfActivity : ComponentActivity() {
             override fun onScroll(
                 e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float
             ): Boolean {
-                if (zoom > 1.02f) {
+                if (canPanPage()) {
                     pageView.imageMatrix = Matrix(pageView.imageMatrix).apply {
                         postTranslate(-distanceX, -distanceY)
                     }
@@ -491,6 +491,16 @@ class SimplePdfActivity : ComponentActivity() {
             setScale(scale, scale)
             postTranslate(dx, dy)
         }
+    }
+
+    private fun canPanPage(): Boolean {
+        if (zoom > 1.02f) return true
+        val drawable = pageView.drawable ?: return false
+        val width = pageView.width.toFloat()
+        val height = pageView.height.toFloat()
+        if (width <= 0f || height <= 0f || drawable.intrinsicWidth <= 0) return false
+        val fitScale = width / drawable.intrinsicWidth
+        return drawable.intrinsicHeight * fitScale > height + 1f
     }
 
     private fun toggleReaderBars() {
