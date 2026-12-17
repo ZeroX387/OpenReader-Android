@@ -114,29 +114,32 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
                     }
 
                 Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(raw).forEach { imageTag ->
-                    val href = Regex("""(?:src|recindex)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-                        .find(imageTag.value)?.groupValues?.get(1) ?: return@forEach
-                    val payload = try {
-                        when (book) {
-                            is KF8Book -> book.getResourceByHref(href)
-                            is KF6Book -> book.getResourceByHref(href)
-                            else -> null
-                        }
-                    } catch (_: Exception) {
-                        null
-                    } ?: return@forEach
-                    if (payload.size > MAX_EMBEDDED_IMAGE_BYTES) return@forEach
-                    val mediaType = detectMobiImageMimeType(href, payload) ?: return@forEach
-                    val resourceId = "mobi:$href"
-                    val stored = storeEmbeddedBookResource(
-                        context, uri.toString(), resourceId, mediaType, payload
-                    ) ?: return@forEach
-                    resources += stored
                     val prefix = Html.fromHtml(
                         mobiHtmlWithImageTokens(raw.substring(0, imageTag.range.first)),
                         Html.FROM_HTML_MODE_COMPACT
                     ).length.coerceIn(0, sectionText.length)
                     val imageAnchor = (offset + prefix).coerceIn(0, combined.length)
+                    val href = Regex("""(?:src|recindex)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                        .find(imageTag.value)?.groupValues?.get(1)
+                    val resourceId = "mobi:" + (href ?: "image-" + imageAnchor)
+                    val payload = href?.let {
+                        try {
+                            when (book) {
+                                is KF8Book -> book.getResourceByHref(it)
+                                is KF6Book -> book.getResourceByHref(it)
+                                else -> null
+                            }
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    val mediaType = payload?.takeIf { it.size <= MAX_EMBEDDED_IMAGE_BYTES }
+                        ?.let { detectMobiImageMimeType(href.orEmpty(), it) }
+                    if (payload != null && mediaType != null) {
+                        storeEmbeddedBookResource(
+                            context, uri.toString(), resourceId, mediaType, payload
+                        )?.let(resources::add)
+                    }
                     blocks += DocumentBlock(
                         DocumentBlockType.IMAGE,
                         TextRange(imageAnchor, (imageAnchor + 1).coerceAtMost(combined.length)),
