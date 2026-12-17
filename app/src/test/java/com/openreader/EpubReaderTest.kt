@@ -16,8 +16,9 @@ class EpubReaderTest {
                    <u>подчёркнутый</u> <s>зачёркнутый</s>
                    <a href="notes.xhtml#note">ссылка</a></p>
                 <ul><li>Элемент списка</li></ul>
+                <ol><li>Первый пункт</li><li>Второй пункт</li></ol>
                 <blockquote><p>Цитата</p></blockquote>
-                <table><tr><td>Ячейка</td></tr></table>
+                <table><tr><td>Ячейка 1</td><td>Ячейка 2</td></tr></table>
                 <p><img src="../Images/pic.png" alt="Иллюстрация"/></p>
               </body>
             </html>
@@ -35,6 +36,9 @@ class EpubReaderTest {
         assertTrue(chapter.blocks.any { it.type == DocumentBlockType.BLOCK_QUOTE })
         assertTrue(chapter.blocks.any { it.type == DocumentBlockType.TABLE })
         assertTrue(chapter.blocks.any { it.type == DocumentBlockType.IMAGE })
+        assertTrue(chapter.text.contains("Ячейка 1\\tЯчейка 2"))
+        assertTrue(chapter.blocks.any { it.type == DocumentBlockType.LIST_ITEM && it.marker == "1." })
+        assertTrue(chapter.blocks.any { it.type == DocumentBlockType.LIST_ITEM && it.marker == "2." })
         assertTrue(chapter.styles.any { it.bold })
         assertTrue(chapter.styles.any { it.italic })
         assertTrue(chapter.styles.any { it.underline })
