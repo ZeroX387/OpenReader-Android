@@ -455,8 +455,7 @@ private fun decodeBookImage(path: String): androidx.compose.ui.graphics.ImageBit
 internal fun bookImagePlaceholders(
     pageStart: Int,
     pageLength: Int,
-    blocks: List<DocumentBlock>,
-    resources: List<DocumentResource>
+    blocks: List<DocumentBlock>
 ): List<androidx.compose.ui.text.AnnotatedString.Range<Placeholder>> {
     return blocks.asSequence()
         .filter { it.type == DocumentBlockType.IMAGE && !it.resourceId.isNullOrBlank() }
@@ -1529,7 +1528,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 style = readerTextStyle,
                                                 constraints = Constraints(maxWidth = widthPx),
                                                 placeholders = bookImagePlaceholders(
-                                                    0, content.length, semanticBlocks, semanticResources
+                                                    0, content.length, semanticBlocks
                                                 )
                                             )
                                             createReaderPageMap(measured, heightPx)
