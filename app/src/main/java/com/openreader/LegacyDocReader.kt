@@ -9,8 +9,6 @@ import java.io.File
 import java.io.FileOutputStream
 
 internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
-    // HWPF/POIFS can read from a seekable file directly. Avoid feeding it a
-    // generic ContentResolver stream, which forces POI to buffer the OLE2 file.
     val existingFile = if (uri.scheme == "file") {
         File(uri.path ?: error("Некорректный путь к DOC-файлу."))
     } else null
@@ -32,55 +30,10 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
                         }
                         output.write(buffer, 0, count)
                     }
-                    // The temporary cache file is consumed immediately after close.
-                    // A forced fsync only adds latency; closing the stream flushes it.
                 }
             } ?: error("Не удалось открыть DOC-файл.")
         }
-
-        if (inputFile.length() > 35_000_000L) {
-            error("Документ DOC слишком большой (лимит 35 МБ).")
-        }
-        require(inputFile.length() > 0L) { "DOC-файл пуст." }
-
-        val extracted = POIFSFileSystem(inputFile).use { filesystem ->
-            val document = HWPFDocument(filesystem)
-            try {
-                val extractor = WordExtractor(document)
-                try {
-                    val rawText = extractor.text
-                    val range = document.range
-                    val styles = (0 until range.numCharacterRuns()).mapNotNull { index ->
-                        val run = range.getCharacterRun(index)
-                        if (run.endOffset <= run.startOffset) return@mapNotNull null
-                        val bold = run.isBold
-                        val italic = run.isItalic
-                        val underline = run.underlineCode.toInt() != 0
-                        val strike = run.isStrikeThrough
-                        if (!bold && !italic && !underline && !strike) null
-                        else InlineStyleRange(
-                            TextRange(run.startOffset, run.endOffset),
-                            bold = bold,
-                            italic = italic,
-                            underline = underline,
-                            strikeThrough = strike
-                        )
-                    }
-                    rawText to styles
-                } finally {
-                    try { extractor.close() } catch (_: Exception) {}
-                }
-            } finally {
-                try { document.close() } catch (_: Exception) {}
-            }
-        }
-
-        val rawText = extracted.first
-        val styles = extracted.second
-        val normalized = normalizeLegacyDocReadingDocument(rawText, styles)
-        require(normalized.text.isNotBlank()) { "В документе DOC не найден текст." }
-        require(normalized.text.length <= 5_000_000) { "В документе DOC слишком много текста для этой версии." }
-        return normalized
+        return parseLegacyDocFile(inputFile)
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         if (e.message?.contains("лимит 35 МБ") == true ||
@@ -101,6 +54,49 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
     }
 }
 
+internal fun parseLegacyDocFile(inputFile: File): ReadingDocument {
+    if (inputFile.length() > 35_000_000L) {
+        error("Документ DOC слишком большой (лимит 35 МБ).")
+    }
+    require(inputFile.length() > 0L) { "DOC-файл пуст." }
+
+    val extracted = POIFSFileSystem(inputFile).use { filesystem ->
+        val document = HWPFDocument(filesystem)
+        try {
+            val extractor = WordExtractor(document)
+            try {
+                val rawText = extractor.text
+                val range = document.range
+                val styles = (0 until range.numCharacterRuns()).mapNotNull { index ->
+                    val run = range.getCharacterRun(index)
+                    if (run.endOffset <= run.startOffset) return@mapNotNull null
+                    val bold = run.isBold
+                    val italic = run.isItalic
+                    val underline = run.underlineCode.toInt() != 0
+                    val strike = run.isStrikeThrough
+                    if (!bold && !italic && !underline && !strike) null
+                    else InlineStyleRange(
+                        TextRange(run.startOffset, run.endOffset),
+                        bold = bold,
+                        italic = italic,
+                        underline = underline,
+                        strikeThrough = strike
+                    )
+                }
+                rawText to styles
+            } finally {
+                try { extractor.close() } catch (_: Exception) {}
+            }
+        } finally {
+            try { document.close() } catch (_: Exception) {}
+        }
+    }
+
+    val normalized = normalizeLegacyDocReadingDocument(extracted.first, extracted.second)
+    require(normalized.text.isNotBlank()) { "В документе DOC не найден текст." }
+    require(normalized.text.length <= 5_000_000) { "В документе DOC слишком много текста для этой версии." }
+    return normalized
+}
 
 internal fun normalizeLegacyDocReadingDocument(
     rawText: String,
