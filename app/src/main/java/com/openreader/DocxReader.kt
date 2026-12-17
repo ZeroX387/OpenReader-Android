@@ -2,9 +2,8 @@ package com.openreader
 
 import android.content.Context
 import android.net.Uri
-import android.graphics.Typeface
-import android.text.style.StyleSpan
 import org.xmlpull.v1.XmlPullParser
+import java.util.ArrayDeque
 import java.util.zip.ZipInputStream
 
 internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
@@ -36,13 +35,73 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
             val parser = android.util.Xml.newPullParser()
             parser.setInput(xml.reader())
             val result = StringBuilder()
-            val italicRanges = mutableListOf<TextRange>()
+            val styles = mutableListOf<InlineStyleRange>()
+            val blocks = mutableListOf<DocumentBlock>()
+            val tableStarts = ArrayDeque<Int>()
+
             var inText = false
             var inRunProperties = false
-            var runItalic = false
+            var inParagraphProperties = false
             var runStart = 0
+            var runBold = false
+            var runItalic = false
+            var runUnderline = false
+            var runStrike = false
+
+            var inParagraph = false
+            var paragraphStart = 0
+            var paragraphType = DocumentBlockType.PARAGRAPH
+            var paragraphLevel = 0
+            var paragraphIsList = false
+            var tableDepth = 0
+
             // Tracked deletions and moved-from text are excluded from normal reading.
             var excludedRevisionDepth = 0
+
+            fun attributeValue(localName: String): String? =
+                (0 until parser.attributeCount).firstNotNullOfOrNull { index ->
+                    if (parser.getAttributeName(index).substringAfter(':') == localName) {
+                        parser.getAttributeValue(index)
+                    } else null
+                }
+
+            fun enabledProperty(): Boolean {
+                val value = attributeValue("val")?.lowercase()
+                return value == null || value !in setOf("0", "false", "off", "none")
+            }
+
+            fun addCurrentRunStyle() {
+                if (result.length <= runStart) return
+                if (runBold || runItalic || runUnderline || runStrike) {
+                    styles += InlineStyleRange(
+                        range = TextRange(runStart, result.length),
+                        bold = runBold,
+                        italic = runItalic,
+                        underline = runUnderline,
+                        strikeThrough = runStrike
+                    )
+                }
+            }
+
+            fun addCurrentParagraphBlock() {
+                var start = paragraphStart
+                var end = result.length
+                while (start < end && result[start].isWhitespace()) start++
+                while (end > start && result[end - 1].isWhitespace()) end--
+                if (end <= start) return
+
+                val type = when {
+                    tableDepth > 0 -> DocumentBlockType.TABLE
+                    paragraphIsList -> DocumentBlockType.LIST_ITEM
+                    else -> paragraphType
+                }
+                blocks += DocumentBlock(
+                    type = type,
+                    range = TextRange(start, end),
+                    level = paragraphLevel,
+                    marker = if (paragraphIsList) "•" else null
+                )
+            }
 
             while (true) {
                 when (parser.eventType) {
@@ -52,24 +111,57 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                             excludedRevisionDepth++
                         } else if (excludedRevisionDepth == 0) {
                             when (name) {
+                                "tbl" -> {
+                                    tableDepth++
+                                    tableStarts.addLast(result.length)
+                                }
+                                "p" -> {
+                                    if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
+                                    inParagraph = true
+                                    paragraphStart = result.length
+                                    paragraphType = DocumentBlockType.PARAGRAPH
+                                    paragraphLevel = 0
+                                    paragraphIsList = false
+                                }
+                                "pPr" -> inParagraphProperties = true
+                                "pStyle" -> if (inParagraph) {
+                                    val styleName = attributeValue("val").orEmpty()
+                                    val normalizedStyle = styleName.lowercase()
+                                    val headingLevel = Regex("(?:heading|заголовок)\\s*([1-6])")
+                                        .find(normalizedStyle)?.groupValues?.get(1)?.toIntOrNull()
+                                    when {
+                                        headingLevel != null -> {
+                                            paragraphType = DocumentBlockType.HEADING
+                                            paragraphLevel = headingLevel
+                                        }
+                                        normalizedStyle == "title" || normalizedStyle == "subtitle" ->
+                                            paragraphType = DocumentBlockType.HEADING
+                                        normalizedStyle.contains("quote") ->
+                                            paragraphType = DocumentBlockType.BLOCK_QUOTE
+                                    }
+                                }
+                                "numPr" -> if (inParagraph) paragraphIsList = true
+                                "ilvl" -> if (inParagraph) {
+                                    paragraphLevel = attributeValue("val")?.toIntOrNull()?.coerceIn(0, 8) ?: 0
+                                }
                                 "r" -> {
                                     runStart = result.length
+                                    runBold = false
                                     runItalic = false
+                                    runUnderline = false
+                                    runStrike = false
                                 }
                                 "rPr" -> inRunProperties = true
-                                "i" -> if (inRunProperties) {
-                                    val value = (0 until parser.attributeCount)
-                                        .firstNotNullOfOrNull { index ->
-                                            if (parser.getAttributeName(index).substringAfter(':') == "val") {
-                                                parser.getAttributeValue(index)
-                                            } else null
-                                        }
-                                    runItalic = value == null || value !in setOf("0", "false", "off")
+                                "b" -> if (inRunProperties) runBold = enabledProperty()
+                                "i" -> if (inRunProperties) runItalic = enabledProperty()
+                                "u" -> if (inRunProperties) {
+                                    val value = attributeValue("val")?.lowercase()
+                                    runUnderline = value == null || value !in setOf("0", "false", "off", "none")
                                 }
+                                "strike", "dstrike" -> if (inRunProperties) runStrike = enabledProperty()
                                 "t" -> inText = true
                                 "tab" -> result.append('\t')
                                 "br", "cr" -> result.append('\n')
-                                "p" -> if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
                             }
                         }
                     }
@@ -84,10 +176,31 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                             when (name) {
                                 "t" -> inText = false
                                 "rPr" -> inRunProperties = false
-                                "r" -> if (runItalic && result.length > runStart) {
-                                    italicRanges.add(TextRange(runStart, result.length))
+                                "r" -> addCurrentRunStyle()
+                                "pPr" -> inParagraphProperties = false
+                                "p" -> {
+                                    if (inParagraph) addCurrentParagraphBlock()
+                                    inParagraph = false
+                                    if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
                                 }
-                                "p" -> if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
+                                "tc" -> if (tableDepth > 0 && result.isNotEmpty() &&
+                                    result.last() != '\t' && result.last() != '\n'
+                                ) result.append('\t')
+                                "tr" -> if (tableDepth > 0 && result.isNotEmpty() &&
+                                    result.last() != '\n'
+                                ) result.append('\n')
+                                "tbl" -> {
+                                    if (tableStarts.isNotEmpty()) {
+                                        val start = tableStarts.removeLast()
+                                        if (result.length > start) {
+                                            blocks += DocumentBlock(
+                                                type = DocumentBlockType.TABLE,
+                                                range = TextRange(start, result.length)
+                                            )
+                                        }
+                                    }
+                                    tableDepth = (tableDepth - 1).coerceAtLeast(0)
+                                }
                             }
                         }
                     }
@@ -96,16 +209,23 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                 parser.next()
             }
 
-            val normalized = normalizeBookText(result.toString(), italicRanges)
-            require(normalized.text.isNotBlank()) { "В DOCX не найден текст." }
-            require(normalized.text.length <= 5_000_000) {
+            val rawText = result.toString()
+            require(rawText.isNotBlank()) { "В DOCX не найден текст." }
+            require(rawText.length <= 5_000_000) {
                 "В DOCX слишком много текста для этой версии."
             }
-            return ReadingDocument(
-                text = normalized.text,
-                sourceFormat = "docx",
-                italicRanges = normalized.italicRanges
-            )
+            val italicRanges = styles.filter { it.italic }.map { it.range }
+            return normalizeReadingDocument(
+                ReadingDocument(
+                    text = rawText,
+                    sourceFormat = "docx",
+                    italicRanges = italicRanges,
+                    blocks = blocks.ifEmpty { paragraphBlocks(rawText) },
+                    styles = styles
+                )
+            ).also {
+                require(it.text.isNotBlank()) { "В DOCX не найден текст." }
+            }
         }
     }
 }
