@@ -15,7 +15,7 @@
 | Импорт повреждённых файлов | Синтетические файлы | Частично: отдельные парсерные ошибки обрабатываются; общий набор повреждённых файлов ещё не создан |
 | Inline image placeholders / offsets | BookImageRenderingTest, ImageOffsetMigrationTest | Добавлено; CI #50098834691 прошёл |
 | Безопасное определение MIME и лимиты изображений | BookResourceStoreTest, MobiTextReaderTest | Добавлено; CI #50098834691 прошёл |
-| Геометрия PDF zoom/pan и миграция старого состояния | PdfViewportTransformTest | Добавлено; CI #50106860778 прошёл unit tests, debug build, подпись и загрузку артефакта |
+| Геометрия PDF zoom/pan и миграция старого состояния | PdfViewportTransformTest | Добавлено; CI #607 прошёл unit tests, debug build, подпись и загрузку артефакта |
 | Интеграционные тесты реальных DOC/MOBI файлов | Реальные бинарные fixtures | Не реализовано: пока есть тесты нормализации DOC и вспомогательного HTML/MIME MOBI, но нет бинарных fixtures |
 | Интеграционные тесты каждого импортёра | Android/instrumented tests | Не реализовано |
 
