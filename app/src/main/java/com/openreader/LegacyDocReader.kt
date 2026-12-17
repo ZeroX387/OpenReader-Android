@@ -77,14 +77,7 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
 
         val rawText = extracted.first
         val styles = extracted.second
-        val normalized = normalizeReadingDocument(
-            ReadingDocument(
-                text = rawText,
-                sourceFormat = "doc",
-                italicRanges = styles.filter { it.italic }.map { it.range },
-                styles = styles
-            )
-        )
+        val normalized = normalizeLegacyDocReadingDocument(rawText, styles)
         require(normalized.text.isNotBlank()) { "В документе DOC не найден текст." }
         require(normalized.text.length <= 5_000_000) { "В документе DOC слишком много текста для этой версии." }
         return normalized
@@ -107,3 +100,16 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
         if (existingFile == null) inputFile.delete()
     }
 }
+
+
+internal fun normalizeLegacyDocReadingDocument(
+    rawText: String,
+    styles: List<InlineStyleRange>
+): ReadingDocument = normalizeReadingDocument(
+    ReadingDocument(
+        text = rawText,
+        sourceFormat = "doc",
+        italicRanges = styles.filter { it.italic }.map { it.range },
+        styles = styles
+    )
+)
