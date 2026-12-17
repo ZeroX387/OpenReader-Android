@@ -192,22 +192,35 @@ class SimplePdfActivity : ComponentActivity() {
             }
         }
 
-        val root = FrameLayout(this).apply {
+        // Keep the page and controls in separate layout slots. Visible bars consume
+        // vertical space instead of being drawn over the PDF page.
+        val pageContainer = FrameLayout(this).apply {
             setBackgroundColor(pageBackground)
-            val horizontalPaddingPx = dp(horizontalPaddingDp)
-            setPadding(horizontalPaddingPx, dp(topPaddingDp), horizontalPaddingPx, dp(bottomPaddingDp))
             addView(pageView, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             ))
             addView(progress, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
-            addView(topBar, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP
+        }
+        val contentColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(pageBackground)
+            val horizontalPaddingPx = dp(horizontalPaddingDp)
+            setPadding(horizontalPaddingPx, dp(topPaddingDp), horizontalPaddingPx, dp(bottomPaddingDp))
+            addView(topBar, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ))
-            addView(bottomBar, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM
+            addView(pageContainer, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            addView(bottomBar, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(pageBackground)
+            addView(contentColumn, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
         }
         setContentView(root)
