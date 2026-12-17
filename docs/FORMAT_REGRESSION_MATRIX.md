@@ -12,14 +12,14 @@
 | Преобразование курсива в inline-style | ReadingDocumentTest | Добавлено; CI run #445 прошёл успешно на коммите 6ae9fef; последующие изменения импортёра ещё проверяются |
 | Сохранение resource-only блока и якоря изображения | ReadingDocumentTest | Добавлено; CI run #445 прошёл успешно на коммите 6ae9fef; последующие изменения импортёра ещё проверяются |
 | Границы страниц без повторов/пропусков строк | ReaderPaginationTest | Добавлено; CI run #445 прошёл успешно на коммите 6ae9fef; последующие изменения импортёра ещё проверяются |
-| Импорт повреждённых файлов | Синтетические файлы | Частично: отдельные парсерные ошибки обрабатываются; общий набор повреждённых файлов ещё не создан |
+| Импорт повреждённых файлов | EpubArchiveIntegrationTest (invalid ZIP), DocxArchiveIntegrationTest (missing main part) | Частично; оба отрицательных теста прошли CI #631. Расширенный набор битых XML/ZIP/PDB файлов ещё не создан |
 | Inline image placeholders / offsets | BookImageRenderingTest, ImageOffsetMigrationTest | Добавлено; CI #603 прошёл |
 | Безопасное определение MIME и лимиты изображений | BookResourceStoreTest, MobiTextReaderTest | Добавлено; CI #603 прошёл |
 | Геометрия PDF zoom/pan и миграция старого состояния | PdfViewportTransformTest | Добавлено; CI #607 прошёл unit tests, debug build, подпись и загрузку артефакта |
 | Бинарный DOC / MOBI6 import | Apache POI SampleDoc.doc; синтетический валидный PalmDB/MOBI6 | Добавлено; CI #618 прошёл JVM tests, debug build, подпись и загрузку. MOBI fixture проверяет PDB/MOBI header и извлечение секций; набор реальных MOBI/AZW3 ещё нужен |
 | Полный EPUB ZIP/OPF/spine import | EpubArchiveIntegrationTest | Добавлено; CI #623 прошёл JVM tests, debug build, подпись и загрузку |
 | Полный DOCX ZIP/relationships/image import | DocxArchiveIntegrationTest | Добавлено; CI #627 прошёл JVM tests, debug build, подпись и загрузку |
-| Полный JVM/ZIP/binary путь импортёров | EPUB ZIP, DOCX ZIP, DOC binary, MOBI6 binary; FB2 semantic XML и TXT decoding | Добавлены и прошли CI #627/#623/#618; Android Context/SAF и UI путь отдельно не покрыты |
+| Полный JVM/ZIP/binary путь импортёров | EPUB ZIP, DOCX ZIP, DOC binary, MOBI6 binary; FB2 semantic XML и TXT decoding | Добавлены и прошли CI #631/#627/#623/#618; Android Context/SAF и UI путь отдельно не покрыты |
 | Android/instrumented tests | Android test runner и реальные устройства | Не реализовано; требуется отдельная проверка |
 
 ## Матрица форматов
