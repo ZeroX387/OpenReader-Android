@@ -13,8 +13,9 @@
 | Сохранение resource-only блока и якоря изображения | ReadingDocumentTest | Добавлено; CI run #445 прошёл успешно на коммите 6ae9fef; последующие изменения импортёра ещё проверяются |
 | Границы страниц без повторов/пропусков строк | ReaderPaginationTest | Добавлено; CI run #445 прошёл успешно на коммите 6ae9fef; последующие изменения импортёра ещё проверяются |
 | Импорт повреждённых файлов | Синтетические файлы | Частично: отдельные парсерные ошибки обрабатываются; общий набор повреждённых файлов ещё не создан |
-| Inline image placeholders / offsets | BookImageRenderingTest, ImageOffsetMigrationTest | Добавлено; ждёт CI текущего коммита |
-| Безопасное определение MIME и лимиты изображений | BookResourceStoreTest, MobiTextReaderTest | Добавлено; ждёт CI текущего коммита |
+| Inline image placeholders / offsets | BookImageRenderingTest, ImageOffsetMigrationTest | Добавлено; CI #50098834691 прошёл |
+| Безопасное определение MIME и лимиты изображений | BookResourceStoreTest, MobiTextReaderTest | Добавлено; CI #50098834691 прошёл |
+| Геометрия PDF zoom/pan и миграция старого состояния | PdfViewportTransformTest | Добавлено; CI #50106860778 прошёл unit tests, debug build, подпись и загрузку артефакта |
 | Интеграционные тесты реальных DOC/MOBI файлов | Реальные бинарные fixtures | Не реализовано: пока есть тесты нормализации DOC и вспомогательного HTML/MIME MOBI, но нет бинарных fixtures |
 | Интеграционные тесты каждого импортёра | Android/instrumented tests | Не реализовано |
 
@@ -25,7 +26,7 @@
 | TXT | Charset-тесты UTF-8/BOM/Windows-1251 добавлены | Не выполнена | Автотесты прошли в CI #445; Android не проверен |
 | FB2 | Тесты кодировок, семантического XML-импорта, бинарного Base64 ресурса и image placeholder | Не выполнена | Растровые бинарные ресурсы извлекаются в приватный кэш; изображение вставляется в текстовый поток через inline placeholder; Android не проверен |
 | EPUB | XHTML-тест: heading/list/table, inline-стили, ссылки, image resource и односивольный placeholder | Не выполнена | Растровые ресурсы извлекаются в приватный кэш и отображаются через Compose inline content; SVG остаётся fallback-плейсхолдером; Android не проверен |
-| PDF | Автотест геометрии не реализован | Не выполнена | Фиксированный page renderer; сохранение страницы, масштаба и панорамирования по странице; реальная геометрия/масштабирование и восстановление на устройстве не проверены |
+| PDF | PdfViewportTransformTest: панорамирование, ограничение краями, zoom focus, legacy migration | Не выполнена | Фиксированный page renderer; математика viewport покрыта unit-тестами; реальные PDF, масштабирование и восстановление на устройстве не проверены |
 | DOCX | XML-тест: heading/list/table, bold/italic/underline/strike, tracked deletions и image relationship placeholder | Не выполнена | Растровые ресурсы извлекаются из word/media и отображаются inline; Android не проверен |
 | DOC | Тест нормализации CharacterRun добавлен; бинарный fixture-тест отсутствует | Не выполнена | Извлекаются bold/italic/underline/strike из CharacterRun; реальный старый .doc файл ещё не включён в тестовый набор; Android не проверен |
 | MOBI | Тесты MIME, image HTML tokenization и table cell separators добавлены; бинарный fixture-тест отсутствует | Не выполнена | Извлечение растровых ресурсов и inline placeholders; базовые таблицы/списки/цитаты; реальный .mobi/.azw3 fixture ещё не включён; Android не проверен |
