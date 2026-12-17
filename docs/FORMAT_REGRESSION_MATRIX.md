@@ -23,7 +23,7 @@
 | FB2 | Тесты кодировок и семантического XML-импорта добавлены | Не выполнена | Заголовки/абзацы/списки/цитаты/таблицы/inline-стили/ссылки на изображения; CI #482 прошёл тесты, build/sign/upload завершаются; Android не проверен |
 | EPUB | Добавлен тест XHTML-импорта: heading/list/table, inline-стили, ссылки и image-resource path | Не выполнена | Парсер выделен в parseEpubXhtml; CI #492 прошёл unit tests, APK build/sign завершаются; изображения пока только как ресурсные ссылки; Android не проверен |
 | PDF | Автотест геометрии не реализован | Не выполнена | Фиксированный page renderer, раздельные слоты панелей и вертикальное панорамирование высоких страниц; CI #472 прошёл; ручная геометрия/масштабирование не проверены |
-| DOCX | Добавлен тест XML-импорта: heading/list/table, bold/italic/underline/strike, исключение tracked deletions | Не выполнена | Парсер выделен в parseDocxXml; CI #485 прошёл unit tests, сборка ожидается; Android не проверен |
+| DOCX | Добавлен тест XML-импорта: heading/list/table, bold/italic/underline/strike, исключение tracked deletions | Не выполнена | Парсер выделен в parseDocxXml; CI #485 прошёл unit tests, debug build, подпись и загрузку; Android не проверен |
 | DOC | Интеграционный тест не реализован | Не выполнена | Извлекаются bold/italic/underline/strike из CharacterRun; CI #469 прошёл unit tests, debug build, подпись и загрузку; Android не проверен |
 | MOBI | Интеграционный тест не реализован | Не выполнена | Частично: извлекаются абзацы, inline bold/italic/underline/strike, ссылки, bullet/quote spans; CI #458 прошёл; Android не проверен |
 | AZW3 | Интеграционный тест не реализован | Не выполнена | Использует общий MOBI/KF8 импортёр; семантические диапазоны сохраняются; CI #458 прошёл; Android не проверен |
