@@ -94,12 +94,16 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                     paragraphIsList -> DocumentBlockType.LIST_ITEM
                     else -> paragraphType
                 }
+                val range = TextRange(start, end)
                 blocks += DocumentBlock(
                     type = type,
-                    range = TextRange(start, end),
+                    range = range,
                     level = paragraphLevel,
                     marker = if (paragraphIsList) "•" else null
                 )
+                if (type == DocumentBlockType.HEADING) {
+                    styles += InlineStyleRange(range, bold = true)
+                }
             }
 
             while (true) {
