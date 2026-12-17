@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -576,6 +577,84 @@ private fun styledPage(
         }
     }
 }
+/** Draw list markers, quote rails and table rules without changing source offsets. */
+private fun Modifier.drawSemanticDecorations(
+    layout: TextLayoutResult?,
+    displayedText: String,
+    blocks: List<DocumentBlock>,
+    pageStart: Int = 0,
+    verticalOffsetPx: Float = 0f,
+    ink: androidx.compose.ui.graphics.Color
+): Modifier = drawBehind {
+    val measured = layout ?: return@drawBehind
+    val markerX = 4.dp.toPx()
+    val ruleX = 3.dp.toPx()
+    val ruleWidth = 1.dp.toPx()
+    val subtleInk = ink.copy(alpha = 0.42f)
+
+    blocks.forEach { block ->
+        val start = (block.range.start - pageStart).coerceIn(0, displayedText.length)
+        val end = (block.range.end - pageStart).coerceIn(start, displayedText.length)
+        if (end <= start || measured.lineCount == 0) return@forEach
+        val firstLine = measured.getLineForOffset(start.coerceAtMost(measured.layoutInput.text.length))
+        val lastLine = measured.getLineForOffset((end - 1).coerceAtMost(measured.layoutInput.text.length))
+        val top = measured.getLineTop(firstLine) - verticalOffsetPx
+        val bottom = measured.getLineBottom(lastLine) - verticalOffsetPx
+
+        when (block.type) {
+            DocumentBlockType.LIST_ITEM -> {
+                val centerY = (measured.getLineTop(firstLine) + measured.getLineBottom(firstLine)) / 2f - verticalOffsetPx
+                drawCircle(
+                    color = ink.copy(alpha = 0.8f),
+                    radius = 2.dp.toPx(),
+                    center = androidx.compose.ui.geometry.Offset(markerX, centerY)
+                )
+            }
+            DocumentBlockType.BLOCK_QUOTE -> {
+                drawLine(
+                    color = subtleInk,
+                    start = androidx.compose.ui.geometry.Offset(ruleX, top),
+                    end = androidx.compose.ui.geometry.Offset(ruleX, bottom),
+                    strokeWidth = 2.dp.toPx()
+                )
+            }
+            DocumentBlockType.TABLE -> {
+                for (line in firstLine..lastLine) {
+                    val lineTop = measured.getLineTop(line) - verticalOffsetPx
+                    val lineBottom = measured.getLineBottom(line) - verticalOffsetPx
+                    drawLine(
+                        color = subtleInk,
+                        start = androidx.compose.ui.geometry.Offset(0f, lineTop),
+                        end = androidx.compose.ui.geometry.Offset(size.width, lineTop),
+                        strokeWidth = ruleWidth
+                    )
+                    if (line == lastLine) {
+                        drawLine(
+                            color = subtleInk,
+                            start = androidx.compose.ui.geometry.Offset(0f, lineBottom),
+                            end = androidx.compose.ui.geometry.Offset(size.width, lineBottom),
+                            strokeWidth = ruleWidth
+                        )
+                    }
+                }
+                for (index in start until end) {
+                    if (displayedText[index] == '\t') {
+                        val line = measured.getLineForOffset(index)
+                        val cursor = measured.getCursorRect(index)
+                        drawLine(
+                            color = subtleInk,
+                            start = androidx.compose.ui.geometry.Offset(cursor.left, measured.getLineTop(line) - verticalOffsetPx),
+                            end = androidx.compose.ui.geometry.Offset(cursor.left, measured.getLineBottom(line) - verticalOffsetPx),
+                            strokeWidth = ruleWidth
+                        )
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OpenReaderApp(externalBook: Uri? = null) {
@@ -1444,6 +1523,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 onTextLayout = { pageTextLayout = it },
                                                 modifier = Modifier.fillMaxWidth()
                                                     .wrapContentHeight(unbounded = true)
+                                                    .drawSemanticDecorations(
+                                                        pageTextLayout, content, semanticBlocks,
+                                                        pageStart = 0, verticalOffsetPx = pageTopPx, ink = readerInk
+                                                    )
                                                     .graphicsLayer { translationY = -pageTopPx }
                                                     .pointerInput(wordCorrectionEditMode, page, pageTopPx) {
                                                         if (wordCorrectionEditMode) {
@@ -1481,6 +1564,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             onTextLayout = { pageTextLayout = it },
                                             modifier = Modifier.fillMaxSize()
                                                 .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
+                                                .drawSemanticDecorations(
+                                                    pageTextLayout, pageText, semanticBlocks,
+                                                    pageStart = pageStart, ink = readerInk
+                                                )
                                                 .pointerInput(wordCorrectionEditMode, pageText) {
                                                     if (wordCorrectionEditMode) {
                                                         detectTapGestures { tap ->
