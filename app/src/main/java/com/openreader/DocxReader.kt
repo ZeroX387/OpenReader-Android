@@ -110,7 +110,7 @@ private fun parseDocxImageRelationships(xml: String): Map<String, String> {
             ) {
                 val normalized = mutableListOf<String>()
                 val combined = if (target.startsWith("/")) target.trimStart('/') else "word/$target"
-                combined.replace('\\\\', '/').split('/').forEach { part ->
+                combined.replace('\\', '/').split('/').forEach { part ->
                     when (part) {
                         "", "." -> Unit
                         ".." -> if (normalized.isNotEmpty()) normalized.removeAt(normalized.lastIndex)
