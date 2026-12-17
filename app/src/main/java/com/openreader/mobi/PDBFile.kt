@@ -4,12 +4,22 @@ import android.os.ParcelFileDescriptor
 import com.openreader.mobi.utils.readString
 import com.openreader.mobi.utils.readUInt16
 import com.openreader.mobi.utils.readUInt32
+import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
-class PDBFile(private val pfd: ParcelFileDescriptor) {
-    private val fc: FileChannel = FileInputStream(pfd.fileDescriptor).channel
+class PDBFile private constructor(
+    private val fc: FileChannel,
+    private val closeOwner: (() -> Unit)?
+) {
+    constructor(pfd: ParcelFileDescriptor) : this(
+        FileInputStream(pfd.fileDescriptor).channel,
+        { pfd.close() }
+    )
+
+    internal constructor(file: File) : this(FileInputStream(file).channel, null)
+
     private val offsets: IntArray
     val name: String
     val type: String
@@ -70,7 +80,10 @@ class PDBFile(private val pfd: ParcelFileDescriptor) {
     }
 
     fun close() {
-        fc.close()
-        pfd.close()
+        try {
+            fc.close()
+        } finally {
+            closeOwner?.invoke()
+        }
     }
 }
