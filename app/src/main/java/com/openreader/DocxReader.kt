@@ -131,6 +131,7 @@ internal fun parseDocxXml(
     parser: XmlPullParser = android.util.Xml.newPullParser(),
     resourcesByRelationship: Map<String, DocumentResource> = emptyMap()
 ): ReadingDocument {
+    parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     parser.setInput(xml.reader())
             val result = StringBuilder()
             val styles = mutableListOf<InlineStyleRange>()
