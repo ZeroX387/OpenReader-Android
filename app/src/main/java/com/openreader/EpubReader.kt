@@ -10,17 +10,19 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
+import org.w3c.dom.Node
 
-internal data class EpubDocument(val title: String, val author: String, val text: String, val italicRanges: List<TextRange> = emptyList())
+internal data class EpubDocument(
+    val title: String,
+    val author: String,
+    val text: String,
+    val italicRanges: List<TextRange> = emptyList(),
+    val blocks: List<DocumentBlock> = emptyList(),
+    val styles: List<InlineStyleRange> = emptyList(),
+    val resources: List<DocumentResource> = emptyList()
+)
 
-/**
- * Reads only the EPUB package metadata and spine documents.
- *
- * The previous implementation inflated every archive entry into a Map<String, ByteArray>.
- * Images, fonts and other resources therefore stayed in memory even though the text reader
- * never used them. A temporary archive file lets ZipFile seek directly to the entries needed
- * for text extraction while keeping the original SAF URI and offline workflow unchanged.
- */
+/** Reads the EPUB package and spine while retaining the XHTML structure in the common model. */
 internal fun readEpub(context: Context, uri: Uri): EpubDocument {
     val archiveFile = java.io.File.createTempFile("openreader_epub_", ".zip", context.cacheDir)
     try {
@@ -32,8 +34,6 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                     if (count < 0) break
                     output.write(buffer, 0, count)
                 }
-                // This is a disposable cache copy; closing the stream flushes it.
-                // A forced fsync here only delays opening large EPUBs.
             }
         } ?: error("Не удалось открыть EPUB.")
 
@@ -43,9 +43,8 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
                 if (entry.isDirectory) continue
-                val size = entry.size
-                if (size >= 0L) {
-                    declaredExpandedBytes += size
+                if (entry.size >= 0L) {
+                    declaredExpandedBytes += entry.size
                     if (declaredExpandedBytes > 35_000_000L) {
                         error("EPUB слишком большой (лимит 35 МБ распакованных данных).")
                     }
@@ -74,7 +73,7 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 return output.toByteArray()
             }
 
-            fun xml(bytes: ByteArray): org.w3c.dom.Document {
+            fun parseXml(bytes: ByteArray): org.w3c.dom.Document {
                 val factory = DocumentBuilderFactory.newInstance()
                 factory.isNamespaceAware = true
                 factory.isExpandEntityReferences = false
@@ -92,20 +91,15 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 return (0 until nodes.length).mapNotNull { nodes.item(it) as? Element }
             }
 
-            val container = xml(readEntry("META-INF/container.xml"))
-            val rootFile = elements(container, "rootfile").firstOrNull()
-                ?.getAttribute("full-path")?.takeIf { it.isNotBlank() }
-                ?: error("В EPUB не найден файл описания.")
-            val opf = xml(readEntry(rootFile))
-            val title = elements(opf, "title").firstOrNull()?.textContent?.trim().orEmpty()
-            val author = elements(opf, "creator").firstOrNull()?.textContent?.trim().orEmpty()
-            val manifest = elements(opf, "item").associate {
-                it.getAttribute("id") to it.getAttribute("href")
-            }
-            val base = rootFile.substringBeforeLast('/', "")
-            fun resolve(href: String): String {
+            fun localName(element: Element): String =
+                (element.localName ?: element.tagName.substringAfter(':')).lowercase()
+
+            fun resolve(baseFile: String, href: String): String {
+                val cleanHref = Uri.decode(href.substringBefore('#').substringBefore('?'))
+                val base = baseFile.substringBeforeLast('/', "")
                 val parts = mutableListOf<String>()
-                for (part in (if (base.isBlank()) href else "$base/$href").substringBefore('#').split('/')) {
+                val combined = if (base.isBlank()) cleanHref else "$base/$cleanHref"
+                for (part in combined.split('/')) {
                     when (part) {
                         "", "." -> Unit
                         ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
@@ -115,38 +109,174 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 return parts.joinToString("/")
             }
 
-            val combinedText = StringBuilder()
-            val italicRanges = mutableListOf<TextRange>()
+            val container = parseXml(readEntry("META-INF/container.xml"))
+            val rootFile = elements(container, "rootfile").firstOrNull()
+                ?.getAttribute("full-path")?.takeIf { it.isNotBlank() }
+                ?: error("В EPUB не найден файл описания.")
+            val opf = parseXml(readEntry(rootFile))
+            val title = elements(opf, "title").firstOrNull()?.textContent?.trim().orEmpty()
+            val author = elements(opf, "creator").firstOrNull()?.textContent?.trim().orEmpty()
+            val manifest = elements(opf, "item").associate { item ->
+                item.getAttribute("id") to (item.getAttribute("href") to item.getAttribute("media-type"))
+            }
+            val manifestByPath = manifest.values.associate { (href, mediaType) ->
+                resolve(rootFile, href) to mediaType
+            }
+
+            val combined = StringBuilder()
+            val blocks = mutableListOf<DocumentBlock>()
+            val styles = mutableListOf<InlineStyleRange>()
+            val resources = mutableListOf<DocumentResource>()
+
+            fun appendChapterNode(node: Node, chapterPath: String) {
+                if (node.nodeType == Node.TEXT_NODE || node.nodeType == Node.CDATA_SECTION_NODE) {
+                    val value = node.nodeValue.orEmpty()
+                    // Ignore indentation-only XML whitespace between block elements.
+                    if (value.isNotBlank() || !value.contains('\n')) combined.append(value)
+                    return
+                }
+                if (node !is Element) {
+                    val children = node.childNodes
+                    for (i in 0 until children.length) appendChapterNode(children.item(i), chapterPath)
+                    return
+                }
+
+                val tag = localName(node)
+                val blockType = when {
+                    tag.matches(Regex("h[1-6]")) -> DocumentBlockType.HEADING
+                    tag == "li" -> DocumentBlockType.LIST_ITEM
+                    tag in setOf("blockquote", "q") -> DocumentBlockType.BLOCK_QUOTE
+                    tag == "table" -> DocumentBlockType.TABLE
+                    tag in setOf("p", "div", "section", "article", "figcaption", "pre") -> DocumentBlockType.PARAGRAPH
+                    else -> null
+                }
+                if (blockType != null && combined.isNotEmpty() && combined.last() != '\n') combined.append('\n')
+                val start = combined.length
+
+                if (tag == "br") {
+                    combined.append('\n')
+                } else if (tag == "img" || tag == "image") {
+                    val href = when {
+                        node.hasAttribute("src") -> node.getAttribute("src")
+                        node.hasAttribute("href") -> node.getAttribute("href")
+                        node.hasAttributeNS("http://www.w3.org/1999/xlink", "href") ->
+                            node.getAttributeNS("http://www.w3.org/1999/xlink", "href")
+                        else -> ""
+                    }
+                    if (href.isNotBlank()) {
+                        val resourcePath = resolve(chapterPath, href)
+                        val resourceId = "epub:$resourcePath"
+                        val mediaType = manifestByPath[resourcePath]
+                            ?: when (resourcePath.substringAfterLast('.', "").lowercase()) {
+                                "jpg", "jpeg" -> "image/jpeg"
+                                "png" -> "image/png"
+                                "gif" -> "image/gif"
+                                "svg" -> "image/svg+xml"
+                                "webp" -> "image/webp"
+                                else -> "application/octet-stream"
+                            }
+                        resources += DocumentResource(resourceId, mediaType, resourcePath)
+                        blocks += DocumentBlock(
+                            DocumentBlockType.IMAGE,
+                            TextRange(start, start),
+                            resourceId = resourceId
+                        )
+                    }
+                    val alt = node.getAttribute("alt")
+                    if (alt.isNotBlank()) combined.append(alt)
+                } else {
+                    val children = node.childNodes
+                    for (i in 0 until children.length) appendChapterNode(children.item(i), chapterPath)
+                }
+
+                val end = combined.length
+                if (end > start) {
+                    val range = TextRange(start, end)
+                    if (blockType != null) {
+                        val level = if (tag.matches(Regex("h[1-6]"))) tag.last().digitToInt() else 0
+                        blocks += DocumentBlock(
+                            blockType,
+                            range,
+                            level = level,
+                            marker = if (blockType == DocumentBlockType.LIST_ITEM) "•" else null
+                        )
+                    }
+
+                    val css = node.getAttribute("style").lowercase()
+                    val bold = tag in setOf("b", "strong") ||
+                        Regex("font-weight\\s*:\\s*(bold|[6-9]00)").containsMatchIn(css)
+                    val italic = tag in setOf("i", "em", "cite", "dfn") ||
+                        Regex("font-style\\s*:\\s*italic").containsMatchIn(css)
+                    val underline = tag == "u" ||
+                        Regex("text-decoration[^;]*underline").containsMatchIn(css)
+                    val strike = tag in setOf("s", "strike", "del") ||
+                        Regex("text-decoration[^;]*(line-through)").containsMatchIn(css)
+                    val link = if (tag == "a") node.getAttribute("href").takeIf { it.isNotBlank() } else null
+                    if (bold || italic || underline || strike || link != null) {
+                        styles += InlineStyleRange(range, bold, italic, underline, strike, link)
+                    }
+                }
+
+                if (blockType != null && combined.isNotEmpty() && combined.last() != '\n') combined.append('\n')
+            }
+
             elements(opf, "itemref").forEach { ref ->
-                val href = manifest[ref.getAttribute("idref")] ?: return@forEach
-                val entryPath = resolve(href)
-                val entry = zip.getEntry(entryPath) ?: return@forEach
+                val href = manifest[ref.getAttribute("idref")]?.first ?: return@forEach
+                val chapterPath = resolve(rootFile, href)
+                val entry = zip.getEntry(chapterPath) ?: return@forEach
                 if (entry.isDirectory) return@forEach
-                val html = readEntry(entryPath).toString(Charsets.UTF_8)
-                val body = Regex("<body\\b[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
-                    .find(html)?.groupValues?.get(1) ?: html
-                // Keep list content; removing the entire <ul> silently discarded book text.
-                val lineAwareBody = body.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-                val styled = Html.fromHtml(lineAwareBody, Html.FROM_HTML_MODE_COMPACT)
-                val sectionText = styled.toString()
-                if (sectionText.isNotBlank()) {
-                    if (combinedText.isNotEmpty()) combinedText.append("\n\n")
-                    val offset = combinedText.length
-                    combinedText.append(sectionText)
+                val chapterBytes = readEntry(chapterPath)
+                val chapter = try {
+                    parseXml(chapterBytes)
+                } catch (_: Exception) {
+                    // Retain readable text for imperfect XHTML while marking semantics unavailable.
+                    val html = chapterBytes.toString(Charsets.UTF_8)
+                    val body = Regex("<body\\b[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
+                        .find(html)?.groupValues?.get(1) ?: html
+                    val styled = Html.fromHtml(
+                        body.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n"),
+                        Html.FROM_HTML_MODE_COMPACT
+                    )
+                    if (combined.isNotEmpty() && combined.last() != '\n') combined.append("\n\n")
+                    val offset = combined.length
+                    combined.append(styled)
                     styled.getSpans(0, styled.length, StyleSpan::class.java)
                         .filter { (it.style and Typeface.ITALIC) != 0 }
                         .forEach { span ->
                             val spanStart = styled.getSpanStart(span).coerceIn(0, styled.length)
                             val spanEnd = styled.getSpanEnd(span).coerceIn(spanStart, styled.length)
-                            if (spanEnd > spanStart) {
-                                italicRanges.add(TextRange(offset + spanStart, offset + spanEnd))
-                            }
+                            if (spanEnd > spanStart) styles += InlineStyleRange(
+                                TextRange(offset + spanStart, offset + spanEnd), italic = true
+                            )
                         }
+                    return@forEach
                 }
+                val body = elements(chapter, "body").firstOrNull() ?: chapter.documentElement
+                if (combined.isNotEmpty() && combined.last() != '\n') combined.append("\n\n")
+                appendChapterNode(body, chapterPath)
             }
-            if (combinedText.isBlank()) error("Не найдены читаемые главы EPUB.")
-            val normalized = normalizeBookText(combinedText.toString(), italicRanges)
-            return EpubDocument(title, author, normalized.text, normalized.italicRanges)
+
+            require(combined.isNotBlank()) { "Не найдены читаемые главы EPUB." }
+            val raw = ReadingDocument(
+                text = combined.toString(),
+                title = title,
+                author = author,
+                sourceFormat = "epub",
+                italicRanges = styles.filter { it.italic }.map { it.range },
+                blocks = blocks,
+                styles = styles,
+                resources = resources.distinctBy { it.id }
+            )
+            val normalized = normalizeReadingDocument(raw)
+            return EpubDocument(
+                normalized.title,
+                normalized.author,
+                normalized.text,
+                normalized.italicRanges,
+                normalized.blocks,
+                normalized.styles,
+                normalized.resources
+            )
         }
     } finally {
         archiveFile.delete()
