@@ -237,6 +237,35 @@ internal fun parseFb2Xml(
         if (parser.next() == XmlPullParser.END_DOCUMENT) break
     }
 
+    // FB2 binary resources are stored outside the main body as Base64 payloads.
+    // Decode them once, with strict per-resource bounds, into app-private cache files.
+    if (resourceWriter != null) {
+        val binaryPattern = Regex("<binary\\b([^>]*)>([\\s\\S]*?)</binary\\s*>", RegexOption.IGNORE_CASE)
+        binaryPattern.findAll(xml).forEach { match ->
+            val attributes = match.groupValues[1]
+            val id = Regex("""\bid\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(attributes)?.groupValues?.get(1) ?: return@forEach
+            val mediaType = Regex("""\bcontent-type\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(attributes)?.groupValues?.get(1) ?: "application/octet-stream"
+            val encoded = match.groupValues[2].filterNot { it.isWhitespace() }
+            if (encoded.length !in 1..7_000_000) return@forEach
+            try {
+                val payload = java.util.Base64.getMimeDecoder().decode(encoded)
+                if (payload.size <= MAX_EMBEDDED_IMAGE_BYTES) {
+                    val cacheKey = resourceWriter(id, mediaType, payload)
+                    if (!cacheKey.isNullOrBlank()) {
+                        val resourceId = "fb2:$id"
+                        extractedBinaryResources[resourceId] = DocumentResource(
+                            resourceId, mediaType, cacheKey
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                // Invalid image data must not prevent the text from being read.
+            }
+        }
+    }
+
     require(body.isNotBlank()) { "В FB2 не найден основной текст книги." }
     val parsed = normalizeReadingDocument(
         ReadingDocument(
