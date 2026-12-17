@@ -17,7 +17,7 @@ import com.openreader.mobi.MobiReader
 
 
 internal fun mobiHtmlWithImageTokens(html: String): String =
-    Regex("<img\\\\b[^>]*>", RegexOption.IGNORE_CASE).replace(html, "&#xfffc;")
+    Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).replace(html, "&#xfffc;")
 
 internal fun detectMobiImageMimeType(href: String, bytes: ByteArray): String? {
     val declared = Regex("""[?&]mime=([^&]+)""", RegexOption.IGNORE_CASE)
