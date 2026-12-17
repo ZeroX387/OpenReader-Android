@@ -48,6 +48,19 @@ class ReadingDocumentTest {
     }
 
     @Test
+    fun imageBlockWithoutTextRangeSurvivesValidationWhenResourceIsLinked() {
+        val document = ReadingDocument(
+            text = "caption",
+            blocks = listOf(
+                DocumentBlock(DocumentBlockType.IMAGE, TextRange(0, 0), resourceId = "cover")
+            )
+        ).validated()
+
+        assertEquals(1, document.blocks.size)
+        assertEquals("cover", document.blocks.single().resourceId)
+    }
+
+    @Test
     fun emptyDocumentHasNoParagraphBlocks() {
         assertTrue(paragraphBlocks("").isEmpty())
     }
