@@ -121,6 +121,7 @@ private object ReaderSessionCache {
     @Volatile private var cachedItalicRanges: List<TextRange> = emptyList()
     @Volatile private var cachedInlineStyles: List<InlineStyleRange> = emptyList()
     @Volatile private var cachedBlocks: List<DocumentBlock> = emptyList()
+    @Volatile private var cachedResources: List<DocumentResource> = emptyList()
 
     fun get(uri: String?): String? =
         if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedText else null
@@ -134,18 +135,23 @@ private object ReaderSessionCache {
     fun getBlocks(uri: String?): List<DocumentBlock>? =
         if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedBlocks else null
 
+    fun getResources(uri: String?): List<DocumentResource>? =
+        if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedResources else null
+
     fun put(
         uri: String?,
         text: String,
         italicRanges: List<TextRange>? = null,
         inlineStyles: List<InlineStyleRange>? = null,
-        blocks: List<DocumentBlock>? = null
+        blocks: List<DocumentBlock>? = null,
+        resources: List<DocumentResource>? = null
     ) {
         if (uri == null || text.isEmpty()) return
         cachedText = text
         if (italicRanges != null) cachedItalicRanges = italicRanges
         if (inlineStyles != null) cachedInlineStyles = inlineStyles
         if (blocks != null) cachedBlocks = blocks
+        if (resources != null) cachedResources = resources
         cachedUri = uri
     }
 
@@ -155,6 +161,7 @@ private object ReaderSessionCache {
         cachedItalicRanges = emptyList()
         cachedInlineStyles = emptyList()
         cachedBlocks = emptyList()
+        cachedResources = emptyList()
     }
 }
 
@@ -691,6 +698,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var semanticBlocks by remember(currentBookUri) {
         mutableStateOf(ReaderSessionCache.getBlocks(currentBookUri) ?: emptyList())
     }
+    var semanticResources by remember(currentBookUri) {
+        mutableStateOf(ReaderSessionCache.getResources(currentBookUri) ?: emptyList())
+    }
     var loadedBookUri by remember(currentBookUri) {
         mutableStateOf(if (ReaderSessionCache.get(currentBookUri) != null) currentBookUri else null)
     }
@@ -955,8 +965,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 content = correctedDocument.text
                 inlineStyles = correctedDocument.styles
                 semanticBlocks = correctedDocument.blocks
+                semanticResources = loaded.resources
                 italicRanges = correctedDocument.styles.filter { it.italic }.map { it.range }
-                ReaderSessionCache.put(book.uri, content, italicRanges, inlineStyles, semanticBlocks)
+                ReaderSessionCache.put(book.uri, content, italicRanges, inlineStyles, semanticBlocks, semanticResources)
                 val loadedIndex = books.indexOfFirst { it.uri == book.uri }
                 if (loadedIndex >= 0 && books[loadedIndex].length != loaded.text.length) {
                     books[loadedIndex] = books[loadedIndex].copy(length = loaded.text.length)
@@ -989,6 +1000,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     italicRanges = emptyList()
                     inlineStyles = emptyList()
                     semanticBlocks = emptyList()
+                    semanticResources = emptyList()
                     context.startActivity(
                         android.content.Intent(context, com.openreader.pdf.SimplePdfActivity::class.java).apply {
                             data = Uri.parse(book.uri)
@@ -1003,6 +1015,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 italicRanges = emptyList()
                 inlineStyles = emptyList()
                 semanticBlocks = emptyList()
+                semanticResources = emptyList()
                 error = if (e is kotlinx.coroutines.TimeoutCancellationException) "PDF загружается слишком долго. Возможно, файл большой или повреждён." else e.message ?: "Не удалось открыть книгу."
             }
         }
@@ -2094,7 +2107,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     block.copy(range = corrected.second[inlineStyles.size + index])
                                 }
                                 italicRanges = inlineStyles.filter { it.italic }.map { it.range }
-                                ReaderSessionCache.put(bookUri, content, italicRanges, inlineStyles, semanticBlocks)
+                                ReaderSessionCache.put(bookUri, content, italicRanges, inlineStyles, semanticBlocks, semanticResources)
                                 wordToCorrect = null
                                 correctionDraft = ""
                                 android.widget.Toast.makeText(context, "Изменения сохранены", android.widget.Toast.LENGTH_SHORT).show()
