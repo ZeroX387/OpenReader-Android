@@ -21,7 +21,7 @@
 |---|---|---|---|
 | TXT | Charset-тесты UTF-8/BOM/Windows-1251 добавлены | Не выполнена | Автотесты прошли в CI #445; Android не проверен |
 | FB2 | Тесты кодировок и семантического XML-импорта добавлены | Не выполнена | Заголовки/абзацы/списки/цитаты/таблицы/inline-стили/ссылки на изображения; CI #482 прошёл тесты, build/sign/upload завершаются; Android не проверен |
-| EPUB | Добавлен тест XHTML-импорта: heading/list/table, inline-стили, ссылки и image-resource path | Не выполнена | Парсер выделен в parseEpubXhtml; CI #492 прошёл unit tests, APK build/sign завершаются; изображения пока только как ресурсные ссылки; Android не проверен |
+| EPUB | Добавлен тест XHTML-импорта: heading/list/table, inline-стили, ссылки и image-resource path | Не выполнена | Парсер выделен в parseEpubXhtml; CI #492 прошёл unit tests, debug build, подпись и загрузку; изображения пока только как ресурсные ссылки; Android не проверен |
 | PDF | Автотест геометрии не реализован | Не выполнена | Фиксированный page renderer, раздельные слоты панелей и вертикальное панорамирование высоких страниц; CI #472 прошёл; ручная геометрия/масштабирование не проверены |
 | DOCX | Добавлен тест XML-импорта: heading/list/table, bold/italic/underline/strike, исключение tracked deletions | Не выполнена | Парсер выделен в parseDocxXml; CI #485 прошёл unit tests, debug build, подпись и загрузку; Android не проверен |
 | DOC | Интеграционный тест не реализован | Не выполнена | Извлекаются bold/italic/underline/strike из CharacterRun; CI #469 прошёл unit tests, debug build, подпись и загрузку; Android не проверен |
