@@ -61,6 +61,12 @@ class ReadingDocumentTest {
     }
 
     @Test
+    fun normalizationPreservesIntentionalLeadingIndentation() {
+        val normalized = normalizeBookText("  indented text", emptyList())
+        assertEquals("  indented text", normalized.text)
+    }
+
+    @Test
     fun emptyDocumentHasNoParagraphBlocks() {
         assertTrue(paragraphBlocks("").isEmpty())
     }
