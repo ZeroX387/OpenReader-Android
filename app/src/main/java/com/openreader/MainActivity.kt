@@ -876,9 +876,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val prefix = if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else ""
                         val shiftedRanges = doc.italicRanges.map { TextRange(it.start + prefix.length, it.end + prefix.length) }
                         ReadingDocument(prefix + doc.body, doc.title, doc.authors, "fb2", shiftedRanges)
-                    } else ReadingDocument(cleanBookText(readTxt(context, Uri.parse(book.uri))), sourceFormat = book.format)
-                    saveCachedBookText(context, book.uri, parsed.text, parsed.italicRanges)
-                    parsed
+                    } else readTxtDocument(context, Uri.parse(book.uri))
+                    val validated = parsed.validated()
+                    saveCachedBookText(context, book.uri, validated.text, validated.italicRanges)
+                    validated
                     }
                     // Apply corrections off the main thread while preserving source cache data.
                     val normalized = normalizeBookText(loaded.text, loaded.italicRanges)
