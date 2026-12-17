@@ -173,6 +173,84 @@ private object ReaderSessionCache {
     }
 }
 
+internal fun mapLegacyImageOffset(
+    oldOffset: Int,
+    imageBlocks: List<DocumentBlock>
+): Int {
+    if (oldOffset < 0) return oldOffset
+    var insertedBefore = 0
+    imageBlocks.asSequence()
+        .filter { it.type == DocumentBlockType.IMAGE && it.range.end == it.range.start + 1 }
+        .sortedBy { it.range.start }
+        .forEach { block ->
+            val oldImagePosition = block.range.start - insertedBefore
+            if (oldOffset >= oldImagePosition) insertedBefore++
+        }
+    return oldOffset + insertedBefore
+}
+
+private fun migrateSavedImageOffsets(
+    context: Context,
+    bookUri: String,
+    oldTextLength: Int,
+    newTextLength: Int,
+    imageBlocks: List<DocumentBlock>
+) {
+    val insertedCount = imageBlocks.count {
+        it.type == DocumentBlockType.IMAGE && it.range.end == it.range.start + 1
+    }
+    if (oldTextLength <= 0 || insertedCount == 0 ||
+        newTextLength - oldTextLength != insertedCount
+    ) return
+
+    val prefs = context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
+    val hash = bookUri.hashCode()
+    val editor = prefs.edit()
+    val pageKey = "page_char_$hash"
+    val jumpKey = "jump_$hash"
+    val savedPage = prefs.getInt(pageKey, 0)
+    if (savedPage >= 0) editor.putInt(pageKey, mapLegacyImageOffset(savedPage, imageBlocks))
+    val jump = prefs.getInt(jumpKey, -1)
+    if (jump >= 0) editor.putInt(jumpKey, mapLegacyImageOffset(jump, imageBlocks))
+
+    val bookmarksKey = "bookmarks_$hash"
+    try {
+        val oldBookmarks = org.json.JSONArray(prefs.getString(bookmarksKey, "[]") ?: "[]")
+        val updated = org.json.JSONArray()
+        for (index in 0 until oldBookmarks.length()) {
+            updated.put(mapLegacyImageOffset(oldBookmarks.optInt(index), imageBlocks))
+        }
+        editor.putString(bookmarksKey, updated.toString())
+    } catch (_: Exception) { }
+
+    val quotesKey = "quotes_$hash"
+    try {
+        val oldQuotes = org.json.JSONArray(prefs.getString(quotesKey, "[]") ?: "[]")
+        for (index in 0 until oldQuotes.length()) {
+            val quote = oldQuotes.optJSONObject(index) ?: continue
+            val oldPosition = quote.optInt("position", -1)
+            if (oldPosition >= 0) {
+                quote.put("position", mapLegacyImageOffset(oldPosition, imageBlocks))
+            }
+        }
+        editor.putString(quotesKey, oldQuotes.toString())
+    } catch (_: Exception) { }
+
+    editor.apply()
+    val corrections = loadWordCorrections(context, bookUri)
+    if (corrections.any { it.scope == "local" && it.position >= 0 }) {
+        saveWordCorrections(
+            context,
+            bookUri,
+            corrections.map { correction ->
+                if (correction.scope == "local" && correction.position >= 0) {
+                    correction.copy(position = mapLegacyImageOffset(correction.position, imageBlocks))
+                } else correction
+            }
+        )
+    }
+}
+
 private fun loadBooks(context: Context): List<LocalBook> {
     val prefs = context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
     val saved = prefs.getString("books", "[]") ?: "[]"
@@ -1179,6 +1257,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 ReaderSessionCache.put(book.uri, content, italicRanges, inlineStyles, semanticBlocks, semanticResources)
                 val loadedIndex = books.indexOfFirst { it.uri == book.uri }
                 if (loadedIndex >= 0 && books[loadedIndex].length != loaded.text.length) {
+                    migrateSavedImageOffsets(
+                        context,
+                        book.uri,
+                        books[loadedIndex].length,
+                        loaded.text.length,
+                        loaded.blocks
+                    )
                     books[loadedIndex] = books[loadedIndex].copy(length = loaded.text.length)
                     saveBooks(context, books)
                 }
@@ -1444,10 +1529,17 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 ?: prefs.getInt(positionKey, 0)).coerceAtLeast(0)
                         )
                     }
-                    // Read pending jumps before the first reader frame to avoid flashing page one.
-                    LaunchedEffect(book.uri) {
-                        if (prefs.getInt("jump_" + book.uri.hashCode(), -1) >= 0) {
-                            prefs.edit().putInt("jump_" + book.uri.hashCode(), -1).apply()
+                    // Reload migrated progress only after the importer has produced the new text model.
+                    LaunchedEffect(book.uri, loadedBookUri) {
+                        if (loadedBookUri == book.uri) {
+                            val jumpKey = "jump_" + book.uri.hashCode()
+                            val pendingJump = prefs.getInt(jumpKey, -1)
+                            charPosition = if (pendingJump >= 0) {
+                                pendingJump
+                            } else {
+                                prefs.getInt(positionKey, charPosition)
+                            }.coerceAtLeast(0)
+                            if (pendingJump >= 0) prefs.edit().putInt(jumpKey, -1).apply()
                         }
                     }
 
