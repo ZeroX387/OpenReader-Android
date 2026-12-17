@@ -72,7 +72,7 @@ class ReadingDocumentTest {
     }
     @Test
     fun documentNormalizationRemapsStylesAndSemanticBlocks() {
-        val text = "\\nЗаголовок\\n\\nТекст"
+        val text = "\nЗаголовок\n\nТекст"
         val headingStart = 1
         val paragraphStart = text.indexOf("Текст")
         val document = ReadingDocument(
@@ -88,7 +88,7 @@ class ReadingDocumentTest {
 
         val normalized = normalizeReadingDocument(document)
 
-        assertEquals("Заголовок\\nТекст", normalized.text)
+        assertEquals("Заголовок\nТекст", normalized.text)
         assertEquals(2, normalized.blocks.size)
         assertEquals(DocumentBlockType.HEADING, normalized.blocks[0].type)
         assertEquals("Заголовок", normalized.text.substring(normalized.blocks[0].range.start, normalized.blocks[0].range.end))
@@ -102,7 +102,7 @@ class ReadingDocumentTest {
     @Test
     fun documentNormalizationKeepsResourceOnlyImageBlocks() {
         val document = ReadingDocument(
-            text = "\\nCaption",
+            text = "\nCaption",
             blocks = listOf(
                 DocumentBlock(DocumentBlockType.IMAGE, TextRange(0, 0), resourceId = "image-1"),
                 DocumentBlock(DocumentBlockType.PARAGRAPH, TextRange(1, 8))
@@ -120,7 +120,7 @@ class ReadingDocumentTest {
     @Test
     fun normalizationPreservesNonzeroImageAnchor() {
         val document = ReadingDocument(
-            text = "Before\\n\\nAfter",
+            text = "Before\n\nAfter",
             blocks = listOf(
                 DocumentBlock(
                     DocumentBlockType.IMAGE,
@@ -135,7 +135,7 @@ class ReadingDocumentTest {
 
         val normalized = normalizeReadingDocument(document)
 
-        assertEquals("Before\\nAfter", normalized.text)
+        assertEquals("Before\nAfter", normalized.text)
         assertEquals(TextRange(7, 7), normalized.blocks.single().range)
     }
 
