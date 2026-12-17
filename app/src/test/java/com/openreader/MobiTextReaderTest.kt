@@ -7,6 +7,14 @@ import org.junit.Test
 
 class MobiTextReaderTest {
     @Test
+    fun preservesMobiTableCellBoundaries() {
+        val html = "<table><tr><td>Левая</td><td>Правая</td></tr></table>"
+        val normalized = mobiHtmlWithImageTokens(html)
+        assertTrue(normalized.contains("&#9;"))
+        assertTrue(normalized.contains("<br/>"))
+    }
+
+    @Test
     fun detectsPngFromItsSignature() {
         val pngHeader = byteArrayOf(
             0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
