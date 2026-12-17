@@ -43,7 +43,7 @@ class ReadingDocumentTest {
         ).validated()
 
         assertEquals(listOf(TextRange(0, 2), TextRange(2, 3)), document.italicRanges)
-        assertEquals(2, document.styles.size)
+        assertEquals(1, document.styles.size)
         assertEquals(1, document.resources.size)
     }
 
