@@ -452,7 +452,7 @@ private fun decodeBookImage(path: String): androidx.compose.ui.graphics.ImageBit
     }
 }
 
-private fun bookImagePlaceholders(
+internal fun bookImagePlaceholders(
     pageStart: Int,
     pageLength: Int,
     blocks: List<DocumentBlock>,
