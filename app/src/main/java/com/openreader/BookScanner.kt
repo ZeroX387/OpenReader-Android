@@ -63,11 +63,13 @@ internal fun scanBookFoldersDetailed(context: Context, treeUris: Set<String>): B
         )
         val cursor = try {
             resolver.query(childrenUri, columns, null, null, null)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            android.util.Log.w("OpenReaderScanner", "Failed to query a selected folder", error)
             inaccessibleFolderCount++
             return
         }
         if (cursor == null) {
+            android.util.Log.w("OpenReaderScanner", "ContentResolver returned a null folder cursor")
             inaccessibleFolderCount++
             return
         }
@@ -77,6 +79,7 @@ internal fun scanBookFoldersDetailed(context: Context, treeUris: Set<String>): B
             val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
             if (idColumn < 0 || nameColumn < 0) {
+                android.util.Log.w("OpenReaderScanner", "Folder cursor is missing required columns")
                 inaccessibleFolderCount++
                 return
             }
@@ -111,7 +114,8 @@ internal fun scanBookFoldersDetailed(context: Context, treeUris: Set<String>): B
             val treeUri = Uri.parse(raw)
             val rootId = DocumentsContract.getTreeDocumentId(treeUri)
             walk(treeUri, rootId, 0)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            android.util.Log.w("OpenReaderScanner", "Failed to access a selected folder", error)
             inaccessibleFolderCount++
         }
     }
