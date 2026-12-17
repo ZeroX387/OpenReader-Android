@@ -5,6 +5,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.fail
 import org.junit.Test
 
 class EpubArchiveIntegrationTest {
@@ -58,4 +59,20 @@ class EpubArchiveIntegrationTest {
             file.delete()
         }
     }
+    @Test
+    fun rejectsNonZipInputInsteadOfTreatingItAsAnEmptyEpub() {
+        val file = File.createTempFile("openreader-invalid-epub", ".epub")
+        try {
+            file.writeText("not a ZIP archive")
+            try {
+                parseEpubArchive(file, "test://openreader/invalid.epub")
+                fail("Malformed EPUB container must be rejected")
+            } catch (_: java.util.zip.ZipException) {
+                // Expected: invalid container is not silently converted into an empty book.
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
 }
