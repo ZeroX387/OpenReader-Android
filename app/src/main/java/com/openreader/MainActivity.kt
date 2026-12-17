@@ -666,7 +666,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         else androidx.compose.ui.graphics.Color(0xFFF5F2EA)
     val appLoadingForeground = if (isDark) androidx.compose.ui.graphics.Color(0xFFF2F0EB)
         else androidx.compose.ui.graphics.Color(0xFF292722)
-    val appVersion = "0.4.18-beta"
+    val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
     var availableUpdate by remember { mutableStateOf<String?>(null) }
     var updateStatus by remember { mutableStateOf("Ещё не проверяли") }
     var updateCheck by remember { mutableIntStateOf(0) }
