@@ -3,11 +3,116 @@ package com.openreader
 /** A half-open character range in the imported book text. */
 internal data class TextRange(val start: Int, val end: Int)
 
+/** Semantic kinds understood by the common document model. */
+internal enum class DocumentBlockType {
+    PARAGRAPH,
+    HEADING,
+    LIST_ITEM,
+    BLOCK_QUOTE,
+    TABLE,
+    IMAGE,
+    PAGE_BREAK
+}
+
+/** A block points into the normalized text; resource-only blocks may have an empty range. */
+internal data class DocumentBlock(
+    val type: DocumentBlockType,
+    val range: TextRange,
+    val level: Int = 0,
+    val marker: String? = null,
+    val resourceId: String? = null
+)
+
+/** Inline formatting is represented independently from the text itself. */
+internal data class InlineStyleRange(
+    val range: TextRange,
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val underline: Boolean = false,
+    val strikeThrough: Boolean = false,
+    val link: String? = null
+)
+
+/** Resource metadata only; large binary payloads stay in the source/cache layer. */
+internal data class DocumentResource(
+    val id: String,
+    val mediaType: String,
+    val cacheKey: String
+)
+
 /** Normalized text and its preserved italic spans. */
 internal data class NormalizedBookText(
     val text: String,
     val italicRanges: List<TextRange>
 )
+
+/** Split plain text into paragraph blocks without changing its character offsets. */
+internal fun paragraphBlocks(text: String): List<DocumentBlock> {
+    if (text.isEmpty()) return emptyList()
+    val blocks = mutableListOf<DocumentBlock>()
+    var start = 0
+    while (start < text.length) {
+        var end = text.indexOf('\n', start)
+        if (end < 0) end = text.length
+        while (start < end && text[start].isWhitespace()) start++
+        var contentEnd = end
+        while (contentEnd > start && text[contentEnd - 1].isWhitespace()) contentEnd--
+        if (contentEnd > start) {
+            blocks += DocumentBlock(
+                type = DocumentBlockType.PARAGRAPH,
+                range = TextRange(start, contentEnd)
+            )
+        }
+        start = end + 1
+    }
+    return blocks
+}
+
+/**
+ * Shared normalized representation used by every flowing-format importer.
+ * Defaults keep existing importer call sites and old text/style caches compatible.
+ */
+internal data class ReadingDocument(
+    val text: String,
+    val title: String = "",
+    val author: String = "",
+    val sourceFormat: String = "txt",
+    val italicRanges: List<TextRange> = emptyList(),
+    val blocks: List<DocumentBlock> = paragraphBlocks(text),
+    val styles: List<InlineStyleRange> = italicRanges.map {
+        InlineStyleRange(range = it, italic = true)
+    },
+    val resources: List<DocumentResource> = emptyList()
+) {
+    /** Clamp importer-provided offsets to the final text and discard invalid metadata. */
+    fun validated(): ReadingDocument {
+        fun validRange(range: TextRange): TextRange? {
+            val start = range.start.coerceIn(0, text.length)
+            val end = range.end.coerceIn(0, text.length)
+            return if (end > start) TextRange(start, end) else null
+        }
+
+        val safeItalic = italicRanges.mapNotNull(::validRange).distinct().sortedBy { it.start }
+        val safeStyles = styles.mapNotNull { style ->
+            validRange(style.range)?.let { style.copy(range = it) }
+        }
+        val safeBlocks = blocks.mapNotNull { block ->
+            val range = validRange(block.range)
+            if (range != null || (block.type == DocumentBlockType.IMAGE && !block.resourceId.isNullOrBlank())) {
+                block.copy(range = range ?: TextRange(0, 0))
+            } else null
+        }
+        val safeResources = resources.filter {
+            it.id.isNotBlank() && it.mediaType.isNotBlank() && it.cacheKey.isNotBlank()
+        }.distinctBy { it.id }
+        return copy(
+            italicRanges = safeItalic,
+            styles = safeStyles,
+            blocks = safeBlocks,
+            resources = safeResources
+        )
+    }
+}
 
 /**
  * Normalize paragraph separators without losing formatting offsets.
@@ -76,12 +181,3 @@ internal fun normalizeBookText(source: String, ranges: List<TextRange>): Normali
 
     return NormalizedBookText(output.toString(), normalizedRanges)
 }
-
-/** Shared text representation used by format importers and the reading engine. */
-internal data class ReadingDocument(
-    val text: String,
-    val title: String = "",
-    val author: String = "",
-    val sourceFormat: String = "txt",
-    val italicRanges: List<TextRange> = emptyList()
-)
