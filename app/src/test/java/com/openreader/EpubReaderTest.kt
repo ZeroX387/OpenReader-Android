@@ -36,7 +36,7 @@ class EpubReaderTest {
         assertTrue(chapter.blocks.any { it.type == DocumentBlockType.BLOCK_QUOTE })
         assertTrue(chapter.blocks.any { it.type == DocumentBlockType.TABLE })
         assertTrue(chapter.blocks.any { it.type == DocumentBlockType.IMAGE })
-        assertTrue(chapter.text.contains("Ячейка 1\\tЯчейка 2"))
+        assertTrue(chapter.text.contains("Ячейка 1\tЯчейка 2"))
         assertTrue(chapter.blocks.any { it.type == DocumentBlockType.LIST_ITEM && it.marker == "1." })
         assertTrue(chapter.blocks.any { it.type == DocumentBlockType.LIST_ITEM && it.marker == "2." })
         assertTrue(chapter.styles.any { it.bold })
