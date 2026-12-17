@@ -1444,9 +1444,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 scanningFolders = true
                                                 scanMessage = "Ищем книги…"
                                                 try {
-                                                    val discovered = withContext(Dispatchers.IO) {
-                                                        scanBookFolders(context, scanFolders)
+                                                    val scanResult = withContext(Dispatchers.IO) {
+                                                        scanBookFoldersDetailed(context, scanFolders)
                                                     }
+                                                    val discovered = scanResult.books
                                                     var added = 0
                                                     discovered.forEach { item ->
                                                         val scannedUri = Uri.parse(item.uri)
@@ -1473,7 +1474,17 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                         }
                                                     }
                                                     if (added > 0) saveBooks(context, books)
-                                                    scanMessage = "Найдено: ${discovered.size}. Добавлено новых: $added."
+                                                    val scanWarnings = buildList {
+                                                        if (scanResult.depthLimitReached) add("достигнут лимит глубины 12 уровней")
+                                                        if (scanResult.bookLimitReached) add("достигнут лимит 10 000 книг")
+                                                        if (scanResult.inaccessibleFolderCount > 0) {
+                                                            add("не удалось прочитать папок: ${scanResult.inaccessibleFolderCount}")
+                                                        }
+                                                    }
+                                                    scanMessage = buildString {
+                                                        append("Найдено: ${discovered.size}. Добавлено новых: $added.")
+                                                        if (scanWarnings.isNotEmpty()) append(" Предупреждение: ${scanWarnings.joinToString("; ")}.")
+                                                    }
                                                 } catch (e: Exception) {
                                                     scanMessage = e.message ?: "Не удалось просканировать папки."
                                                 } finally {
