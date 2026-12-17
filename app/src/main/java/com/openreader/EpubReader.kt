@@ -205,6 +205,9 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                             level = level,
                             marker = if (blockType == DocumentBlockType.LIST_ITEM) "•" else null
                         )
+                        if (blockType == DocumentBlockType.HEADING) {
+                            styles += InlineStyleRange(range, bold = true)
+                        }
                     }
 
                     val css = node.getAttribute("style").lowercase()
