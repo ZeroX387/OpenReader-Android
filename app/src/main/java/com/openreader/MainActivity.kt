@@ -42,8 +42,13 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FindReplace
+import androidx.compose.material.icons.outlined.LibraryBooks
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1398,6 +1403,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
 
                     }
+                } else if (!booksLoaded) {
+                    LibraryLoadingState(startupMessage, appLoadingBackground, appLoadingForeground)
                 } else {
                     Column(
                         Modifier.fillMaxSize()
@@ -1606,30 +1613,38 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                         val i = books.indexOfFirst { it.uri == book.uri }
                                                         if (i >= 0) { books[i] = books[i].copy(favorite = !books[i].favorite); saveBooks(context, books) }
                                                     }) {
-                                                        Text(
-                                                            if (book.favorite) "★" else "☆",
-                                                            color = if (book.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                        Icon(
+                                                            imageVector = if (book.favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                                                            contentDescription = if (book.favorite) "Убрать из избранного" else "В избранное",
+                                                            tint = if (book.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                         )
                                                     }
                                                     IconButton(onClick = {
                                                         val i = books.indexOfFirst { it.uri == book.uri }
                                                         if (i >= 0) { books[i] = books[i].copy(finished = !books[i].finished); saveBooks(context, books) }
                                                     }) {
-                                                        Text(
-                                                            if (book.finished) "✓" else "○",
-                                                            color = if (book.finished) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                                            style = MaterialTheme.typography.titleLarge
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.DoneAll,
+                                                            contentDescription = if (book.finished) "Отметить как непрочитанную" else "Отметить как прочитанную",
+                                                            tint = if (book.finished) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                         )
                                                     }
                                                     IconButton(onClick = {
                                                         collectionTarget = book
                                                         collectionName = book.collection
                                                     }) {
-                                                        Text("▤", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.LibraryBooks,
+                                                            contentDescription = "Добавить в коллекцию",
+                                                            tint = MaterialTheme.colorScheme.onSurface
+                                                        )
                                                     }
                                                     Box {
                                                         IconButton(onClick = { menuBookUri = book.uri }) {
-                                                            Text("⋮", style = MaterialTheme.typography.headlineMedium)
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.MoreVert,
+                                                                contentDescription = "Меню книги"
+                                                            )
                                                         }
                                                         DropdownMenu(expanded = menuBookUri == book.uri, onDismissRequest = { menuBookUri = null }) {
                                                         DropdownMenuItem(text = { Text("Изменить название и автора") }, onClick = {
@@ -1824,9 +1839,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             }
             if (currentBookUri == null && libraryTransitioning) {
                 ClosingBookState(closingMessage, appLoadingBackground, appLoadingForeground)
-            }
-            if (currentBookUri == null && !booksLoaded) {
-                LibraryLoadingState(startupMessage, appLoadingBackground, appLoadingForeground)
             }
             }
         }
