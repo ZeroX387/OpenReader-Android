@@ -2,6 +2,7 @@ package com.openreader
 
 import android.content.Context
 import android.graphics.Typeface
+import android.graphics.BitmapFactory
 import android.net.Uri
 import org.xmlpull.v1.XmlPullParser
 import android.os.Bundle
@@ -28,6 +29,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -35,6 +38,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import android.text.Html
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -428,6 +433,76 @@ private val chapterTitlePattern = Regex("(?im)^\\s*(?:глава\\b[^\\n]{0,65}|
 // to the original newline, so saved character offsets remain unchanged.
 private const val PARAGRAPH_TERMINATOR = '\u200B'
 
+private fun decodeBookImage(path: String): androidx.compose.ui.graphics.ImageBitmap? {
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+        BitmapFactory.decodeFile(
+            path,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+            }
+        )?.asImageBitmap()
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun bookImagePlaceholders(
+    pageStart: Int,
+    pageLength: Int,
+    blocks: List<DocumentBlock>,
+    resources: List<DocumentResource>
+): List<androidx.compose.ui.text.AnnotatedString.Range<Placeholder>> {
+    val available = resources.map { it.id }.toSet()
+    return blocks.asSequence()
+        .filter { it.type == DocumentBlockType.IMAGE && it.resourceId in available }
+        .mapNotNull { block ->
+            val start = block.range.start - pageStart
+            val end = block.range.end - pageStart
+            if (start >= 0 && end == start + 1 && end <= pageLength) {
+                androidx.compose.ui.text.AnnotatedString.Range(
+                    Placeholder(6.em, 6.em, PlaceholderVerticalAlign.Center),
+                    start,
+                    end
+                )
+            } else null
+        }
+        .toList()
+}
+
+@Composable
+private fun rememberBookInlineContent(
+    resources: List<DocumentResource>
+): Map<String, InlineTextContent> {
+    return remember(resources) {
+        resources.associate { resource ->
+            resource.id to InlineTextContent(
+                Placeholder(6.em, 6.em, PlaceholderVerticalAlign.Center)
+            ) { _ ->
+                val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+                    initialValue = null,
+                    key1 = resource.cacheKey
+                ) {
+                    value = withContext(Dispatchers.IO) { decodeBookImage(resource.cacheKey) }
+                }
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap!!,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+    }
+}
+
 private fun styledPage(
     pageText: String,
     pageStart: Int = 0,
@@ -435,8 +510,31 @@ private fun styledPage(
     paragraphIndentSp: Float = 0f,
     startsAtParagraphBoundary: Boolean = true,
     inlineStyles: List<InlineStyleRange> = emptyList(),
-    semanticBlocks: List<DocumentBlock> = emptyList()
+    semanticBlocks: List<DocumentBlock> = emptyList(),
+    imageResources: List<DocumentResource> = emptyList()
 ) = buildAnnotatedString {
+    val availableImageIds = imageResources.map { it.id }.toSet()
+    val imageAnchors = semanticBlocks
+        .filter { it.type == DocumentBlockType.IMAGE && it.resourceId in availableImageIds }
+        .mapNotNull { block ->
+            val start = (block.range.start - pageStart).coerceIn(0, pageText.length)
+            val end = (block.range.end - pageStart).coerceIn(start, pageText.length)
+            if (end == start + 1) start to block.resourceId!! else null
+        }
+        .distinctBy { it.first }
+        .sortedBy { it.first }
+
+    fun appendDisplayRange(start: Int, end: Int) {
+        var cursor = start
+        imageAnchors.filter { it.first >= start && it.first < end }.forEach { (anchor, id) ->
+            if (anchor < cursor) return@forEach
+            append(shown.substring(cursor, anchor))
+            appendInlineContent(id, "\uFFFC")
+            cursor = anchor + 1
+        }
+        append(shown.substring(cursor, end))
+    }
+
     val splitParagraphs = paragraphIndentSp > 0f
     val shown = if (splitParagraphs) {
         pageText.replace('\n', PARAGRAPH_TERMINATOR)
@@ -446,13 +544,13 @@ private fun styledPage(
 
     var cursor = 0
     chapterTitlePattern.findAll(pageText).forEach { match ->
-        append(shown.substring(cursor, match.range.first))
+        appendDisplayRange(cursor, match.range.first)
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-            append(shown.substring(match.range.first, match.range.last + 1))
+            appendDisplayRange(match.range.first, match.range.last + 1)
         }
         cursor = match.range.last + 1
     }
-    append(shown.substring(cursor))
+    appendDisplayRange(cursor, shown.length)
 
     // Each original paragraph gets its own ParagraphStyle range. The newline
     // is represented by a zero-width character inside that range, avoiding an
@@ -1405,9 +1503,17 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
                                         val measured = textMeasurer.measure(
-                                            text = styledPage(content, 0, italicRanges, indentSizeForLayout, inlineStyles = inlineStyles, semanticBlocks = semanticBlocks),
+                                            text = styledPage(
+                                                content, 0, italicRanges, indentSizeForLayout,
+                                                inlineStyles = inlineStyles,
+                                                semanticBlocks = semanticBlocks,
+                                                imageResources = semanticResources
+                                            ),
                                             style = readerTextStyle,
-                                            constraints = Constraints(maxWidth = widthPx)
+                                            constraints = Constraints(maxWidth = widthPx),
+                                            placeholders = bookImagePlaceholders(
+                                                0, content.length, semanticBlocks, semanticResources
+                                            )
                                         )
                                         createReaderPageMap(measured, heightPx)
                                     }
@@ -1534,7 +1640,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 .graphicsLayer { clip = true }
                                         ) {
                                             Text(
-                                                styledPage(content, 0, italicRanges, indentSizeForLayout, inlineStyles = inlineStyles, semanticBlocks = semanticBlocks),
+                                                styledPage(
+                                                    content, 0, italicRanges, indentSizeForLayout,
+                                                    inlineStyles = inlineStyles,
+                                                    semanticBlocks = semanticBlocks,
+                                                    imageResources = semanticResources
+                                                ),
+                                                inlineContent = rememberBookInlineContent(semanticResources),
                                                 color = readerInk,
                                                 style = readerTextStyle,
                                                 onTextLayout = { pageTextLayout = it },
@@ -1574,8 +1686,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 indentSizeForLayout,
                                                 startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\n',
                                                 inlineStyles = inlineStyles,
-                                                semanticBlocks = semanticBlocks
+                                                semanticBlocks = semanticBlocks,
+                                                imageResources = semanticResources
                                             ),
+                                            inlineContent = rememberBookInlineContent(semanticResources),
                                             color = readerInk,
                                             style = readerTextStyle,
                                             onTextLayout = { pageTextLayout = it },
