@@ -817,6 +817,19 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             content = ""
             italicRanges = emptyList()
             loadedBookUri = null
+        } else if (book.format.equals("pdf", ignoreCase = true)) {
+            // PDF is a fixed-page document. Never route it through the shared text/reflow engine.
+            currentBookUri = null
+            prefs.edit().remove("active_book_uri").apply()
+            content = ""
+            italicRanges = emptyList()
+            context.startActivity(
+                android.content.Intent(context, com.openreader.pdf.SimplePdfActivity::class.java).apply {
+                    data = Uri.parse(book.uri)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+            return@LaunchedEffect
         } else if (loadedBookUri != book.uri) {
             try {
                 val (loaded, corrected) = withContext(Dispatchers.IO) {
@@ -1320,10 +1333,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             ) {
                                 if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
                                     // TXT, FB2 and EPUB use one continuous layout; only the clipped viewport moves.
-                                    if (book.format.equals("txt", ignoreCase = true) ||
-                                        book.format.equals("fb2", ignoreCase = true) ||
-                                        book.format.equals("epub", ignoreCase = true)
-                                    ) {
+                                    if (!book.format.equals("pdf", ignoreCase = true)) {
                                         Box(
                                             Modifier.fillMaxSize()
                                                 .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
