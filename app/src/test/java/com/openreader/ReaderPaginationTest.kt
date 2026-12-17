@@ -21,8 +21,8 @@ class ReaderPaginationTest {
     fun lineTallerThanViewportStaysWholeOnItsOwnPage() {
         val lines = listOf(
             ReaderLineMetrics(0, 0f, 28f),
-            ReaderLineMetrics(12, 28f, 40f),
-            ReaderLineMetrics(24, 40f, 52f)
+            ReaderLineMetrics(12, 28f, 38f),
+            ReaderLineMetrics(24, 38f, 48f)
         )
 
         assertEquals(listOf(0, 12), calculateReaderPageStarts(lines, 20f))
