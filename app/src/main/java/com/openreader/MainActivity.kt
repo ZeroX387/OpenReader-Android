@@ -276,79 +276,206 @@ private fun saveCachedBookText(
     }
 }
 
-private data class Fb2Document(val title: String, val authors: String, val annotation: String, val body: String, val italicRanges: List<TextRange> = emptyList())
+private data class Fb2Document(
+    val title: String,
+    val authors: String,
+    val annotation: String,
+    val body: String,
+    val italicRanges: List<TextRange> = emptyList(),
+    val blocks: List<DocumentBlock> = emptyList(),
+    val styles: List<InlineStyleRange> = emptyList(),
+    val resources: List<DocumentResource> = emptyList()
+)
 
 private fun readFb2(context: Context, uri: Uri): Fb2Document {
-    val xml = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+    val input = context.contentResolver.openInputStream(uri)
         ?: error("Не удалось открыть FB2-файл.")
-    require(xml.length <= 5_000_000) { "Файл слишком большой для этой тестовой версии (максимум 5 МБ)." }
+    val bytes = input.use { stream ->
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            if (output.size() + count > 5_000_000) {
+                error("Файл слишком большой для этой тестовой версии (максимум 5 МБ).")
+            }
+            output.write(buffer, 0, count)
+        }
+        output.toByteArray()
+    }
+    val declaration = bytes.copyOfRange(0, minOf(bytes.size, 256)).toString(Charsets.ISO_8859_1)
+    val declaredEncoding = Regex("""encoding\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        .find(declaration)?.groupValues?.get(1)
+    val charset = try {
+        when {
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+            declaredEncoding != null -> java.nio.charset.Charset.forName(declaredEncoding)
+            else -> Charsets.UTF_8
+        }
+    } catch (_: Exception) {
+        Charsets.UTF_8
+    }
+    val xml = String(bytes, charset).removePrefix("\uFEFF")
     val parser = android.util.Xml.newPullParser()
+    parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     parser.setInput(xml.reader())
+
+    val body = StringBuilder()
+    val italicRanges = mutableListOf<TextRange>()
+    val styles = mutableListOf<InlineStyleRange>()
+    val blocks = mutableListOf<DocumentBlock>()
+    val resources = mutableListOf<DocumentResource>()
+    val styleStarts = ArrayDeque<Triple<String, Int, String?>>()
+    val blockStarts = ArrayDeque<Triple<String, Int, DocumentBlockType>>()
+    val stack = ArrayDeque<String>()
+
     var title = ""
     val authors = mutableListOf<String>()
     var annotation = ""
-    val body = StringBuilder()
-    val italicRanges = mutableListOf<TextRange>()
-    val italicStarts = ArrayDeque<Int>()
-    val stack = ArrayDeque<String>()
     var capture: String? = null
     var captured = StringBuilder()
     var inMainBody = false
     var mainBodySeen = false
-    var inAnnotation = false
     var titleInfoDepth = 0
-    var paragraphDepth = 0
     var inAuthor = false
     var authorPart: String? = null
     val authorNames = mutableListOf<String>()
+    var listDepth = 0
+
+    fun attribute(localName: String): String? =
+        (0 until parser.attributeCount).firstNotNullOfOrNull { index ->
+            if (parser.getAttributeName(index).substringAfter(':') == localName) {
+                parser.getAttributeValue(index)
+            } else null
+        }
+
+    fun beginBlock(tag: String, type: DocumentBlockType) {
+        if (body.isNotEmpty() && body.last() != '\n') body.append('\n')
+        blockStarts.addLast(Triple(tag, body.length, type))
+    }
+
     while (true) {
         when (parser.eventType) {
             XmlPullParser.START_TAG -> {
-                val tag = parser.name.lowercase()
+                val tag = parser.name.substringAfter(':').lowercase()
                 stack.addLast(tag)
-                if (tag == "body" && !mainBodySeen) { inMainBody = true; mainBodySeen = true }
-                if (inMainBody && tag == "emphasis") italicStarts.addLast(body.length)
+                if (tag == "body" && !mainBodySeen) {
+                    inMainBody = true
+                    mainBodySeen = true
+                }
                 if (tag == "title-info") titleInfoDepth = stack.size
                 if (titleInfoDepth > 0 && tag == "author") {
                     inAuthor = true
                     authorNames.clear()
-                    val first = parser.getAttributeValue(null, "first-name")
-                    val middle = parser.getAttributeValue(null, "middle-name")
-                    val last = parser.getAttributeValue(null, "last-name")
-                    val full = listOfNotNull(first, middle, last).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+                    val full = listOf("first-name", "middle-name", "last-name")
+                        .mapNotNull { name -> attribute(name)?.trim()?.takeIf { it.isNotEmpty() } }
+                        .joinToString(" ")
                     if (full.isNotBlank()) authors.add(full)
                 }
                 if (inAuthor && tag in setOf("first-name", "middle-name", "last-name")) authorPart = tag
-                if (titleInfoDepth > 0 && tag == "book-title") { capture = "title"; captured = StringBuilder() }
-                if (titleInfoDepth > 0 && tag == "annotation") { inAnnotation = true; capture = "annotation"; captured = StringBuilder() }
-                if (inMainBody && tag in setOf("title", "p", "subtitle", "text-author", "empty-line", "section")) {
+                if (titleInfoDepth > 0 && tag == "book-title") {
+                    capture = "title"
+                    captured = StringBuilder()
+                }
+                if (titleInfoDepth > 0 && tag == "annotation") {
+                    capture = "annotation"
+                    captured = StringBuilder()
+                }
+
+                if (inMainBody) {
                     when (tag) {
-                        "title" -> { if (body.isNotEmpty()) body.append("\n\n"); body.append("\n") ; paragraphDepth++ }
-                        "p", "subtitle", "text-author" -> { if (body.isNotEmpty()) body.append("\n"); paragraphDepth++ }
-                        "empty-line" -> body.append("\n")
+                        "list" -> listDepth++
+                        "title" -> beginBlock(tag, DocumentBlockType.HEADING)
+                        "subtitle" -> beginBlock(tag, DocumentBlockType.HEADING)
+                        "p" -> beginBlock(
+                            tag,
+                            if (listDepth > 0) DocumentBlockType.LIST_ITEM else DocumentBlockType.PARAGRAPH
+                        )
+                        "text-author", "epigraph", "cite", "poem" ->
+                            beginBlock(tag, DocumentBlockType.BLOCK_QUOTE)
+                        "table" -> beginBlock(tag, DocumentBlockType.TABLE)
+                        "empty-line" -> body.append('\n')
+                        "emphasis", "strong", "strikethrough", "a" -> {
+                            val href = if (tag == "a") attribute("href") else null
+                            styleStarts.addLast(Triple(tag, body.length, href))
+                        }
+                        "image" -> {
+                            val href = attribute("href").orEmpty()
+                            val binaryId = href.substringAfter('#', href).takeIf { it.isNotBlank() }
+                            if (binaryId != null) {
+                                val resourceId = "fb2:$binaryId"
+                                resources += DocumentResource(
+                                    resourceId,
+                                    "application/octet-stream",
+                                    resourceId
+                                )
+                                blocks += DocumentBlock(
+                                    DocumentBlockType.IMAGE,
+                                    TextRange(body.length, body.length),
+                                    resourceId = resourceId
+                                )
+                            }
+                        }
                     }
                 }
             }
             XmlPullParser.TEXT -> {
-                val t = parser.text
-                if (capture != null) captured.append(t)
-                if (inAuthor && authorPart != null && t.isNotBlank()) authorNames.add(t.trim())
-                if (inMainBody) body.append(t)
+                val value = parser.text
+                if (capture != null) captured.append(value)
+                if (inAuthor && authorPart != null && value.isNotBlank()) authorNames.add(value.trim())
+                if (inMainBody) body.append(value)
             }
             XmlPullParser.END_TAG -> {
-                val tag = parser.name.lowercase()
-                if (tag == "emphasis" && inMainBody && italicStarts.isNotEmpty()) {
-                    val italicStart = italicStarts.removeLast()
-                    if (body.length > italicStart) italicRanges.add(TextRange(italicStart, body.length))
+                val tag = parser.name.substringAfter(':').lowercase()
+                if (inMainBody) {
+                    if (tag in setOf("emphasis", "strong", "strikethrough", "a") &&
+                        styleStarts.isNotEmpty() && styleStarts.last().first == tag
+                    ) {
+                        val frame = styleStarts.removeLast()
+                        if (body.length > frame.second) {
+                            val range = TextRange(frame.second, body.length)
+                            styles += InlineStyleRange(
+                                range,
+                                bold = tag == "strong",
+                                italic = tag == "emphasis",
+                                strikeThrough = tag == "strikethrough",
+                                link = frame.third
+                            )
+                            if (tag == "emphasis") italicRanges += range
+                        }
+                    }
+                    if (blockStarts.isNotEmpty() && blockStarts.last().first == tag) {
+                        val frame = blockStarts.removeLast()
+                        var start = frame.second
+                        var end = body.length
+                        while (start < end && body[start].isWhitespace()) start++
+                        while (end > start && body[end - 1].isWhitespace()) end--
+                        if (end > start) {
+                            blocks += DocumentBlock(
+                                frame.third,
+                                TextRange(start, end),
+                                marker = if (frame.third == DocumentBlockType.LIST_ITEM) "•" else null
+                            )
+                        }
+                        if (body.isNotEmpty() && body.last() != '\n') body.append('\n')
+                    }
+                    if (tag == "list") listDepth = (listDepth - 1).coerceAtLeast(0)
                 }
+
                 if (tag == authorPart) authorPart = null
                 if (tag == "author" && inAuthor) {
                     if (authorNames.isNotEmpty()) authors.add(authorNames.joinToString(" "))
                     inAuthor = false
                 }
-                if (capture == "title" && tag == "book-title") { title = captured.toString().trim(); capture = null }
-                if (capture == "annotation" && tag == "annotation") { annotation = captured.toString().trim(); capture = null; inAnnotation = false }
-                if (inMainBody && tag in setOf("title", "p", "subtitle", "text-author", "empty-line")) body.append("\n")
+                if (capture == "title" && tag == "book-title") {
+                    title = captured.toString().trim()
+                    capture = null
+                }
+                if (capture == "annotation" && tag == "annotation") {
+                    annotation = captured.toString().trim()
+                    capture = null
+                }
                 if (tag == "body" && inMainBody) inMainBody = false
                 if (tag == "title-info") titleInfoDepth = 0
                 if (stack.isNotEmpty()) stack.removeLast()
@@ -356,14 +483,29 @@ private fun readFb2(context: Context, uri: Uri): Fb2Document {
         }
         if (parser.next() == XmlPullParser.END_DOCUMENT) break
     }
-    val normalized = normalizeBookText(body.toString(), italicRanges)
-    require(normalized.text.isNotBlank()) { "В FB2 не найден основной текст книги." }
+
+    require(body.isNotBlank()) { "В FB2 не найден основной текст книги." }
+    val parsed = normalizeReadingDocument(
+        ReadingDocument(
+            text = body.toString(),
+            title = title,
+            author = authors.distinct().joinToString(", "),
+            sourceFormat = "fb2",
+            italicRanges = italicRanges,
+            blocks = blocks.ifEmpty { paragraphBlocks(body.toString()) },
+            styles = styles,
+            resources = resources.distinctBy { it.id }
+        )
+    )
     return Fb2Document(
-        title,
-        authors.distinct().joinToString(", "),
+        parsed.title,
+        parsed.author,
         annotation,
-        normalized.text,
-        normalized.italicRanges
+        parsed.text,
+        parsed.italicRanges,
+        parsed.blocks,
+        parsed.styles,
+        parsed.resources
     )
 }
 
@@ -911,7 +1053,32 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val doc = readFb2(context, Uri.parse(book.uri))
                         val prefix = if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else ""
                         val shiftedRanges = doc.italicRanges.map { TextRange(it.start + prefix.length, it.end + prefix.length) }
-                        ReadingDocument(prefix + doc.body, doc.title, doc.authors, "fb2", shiftedRanges)
+                        val shiftedStyles = doc.styles.map { style ->
+                            style.copy(range = TextRange(style.range.start + prefix.length, style.range.end + prefix.length))
+                        }
+                        val shiftedBlocks = doc.blocks.map { block ->
+                            block.copy(range = TextRange(block.range.start + prefix.length, block.range.end + prefix.length))
+                        }.toMutableList()
+                        if (prefix.isNotBlank()) {
+                            shiftedBlocks.add(
+                                0,
+                                DocumentBlock(
+                                    DocumentBlockType.HEADING,
+                                    TextRange(0, "Аннотация".length),
+                                    level = 1
+                                )
+                            )
+                        }
+                        ReadingDocument(
+                            prefix + doc.body,
+                            doc.title,
+                            doc.authors,
+                            "fb2",
+                            shiftedRanges,
+                            shiftedBlocks,
+                            shiftedStyles,
+                            doc.resources
+                        )
                     } else readTxtDocument(context, Uri.parse(book.uri))
                     val validated = parsed.validated()
                     saveCachedBookText(context, book.uri, validated.text, validated.italicRanges)
