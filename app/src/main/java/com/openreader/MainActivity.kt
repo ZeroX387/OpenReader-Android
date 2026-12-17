@@ -1052,7 +1052,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         readLegacyDocText(context, Uri.parse(book.uri))
                     } else if (book.format == "mobi" || book.format == "azw3") {
                         val doc = readMobiText(context, Uri.parse(book.uri))
-                        ReadingDocument(doc.text, doc.title, doc.author, book.format, doc.italicRanges)
+                        ReadingDocument(
+                            doc.text, doc.title, doc.author, book.format, doc.italicRanges,
+                            doc.blocks, doc.styles, doc.resources
+                        )
                     } else if (book.format == "fb2") {
                         val doc = readFb2(context, Uri.parse(book.uri))
                         val prefix = if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else ""
