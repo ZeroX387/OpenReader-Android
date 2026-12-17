@@ -22,11 +22,11 @@ class BookImageRenderingTest {
             DocumentResource("epub:cover.png", "image/png", "/cache/cover.png")
         )
 
-        val placeholders = bookImagePlaceholders(2, 10, blocks, resources)
+        val placeholders = bookImagePlaceholders(2, 10, blocks)
 
-        assertEquals(1, placeholders.size)
-        assertEquals(2, placeholders.single().start)
-        assertEquals(3, placeholders.single().end)
+        assertEquals(2, placeholders.size)
+        assertEquals(2, placeholders.first().start)
+        assertEquals(3, placeholders.first().end)
     }
 
     @Test
@@ -42,6 +42,6 @@ class BookImageRenderingTest {
             DocumentResource("fb2:illustration", "image/png", "/cache/illustration.png")
         )
 
-        assertEquals(0, bookImagePlaceholders(0, 10, blocks, resources).size)
+        assertEquals(0, bookImagePlaceholders(0, 10, blocks).size)
     }
 }
