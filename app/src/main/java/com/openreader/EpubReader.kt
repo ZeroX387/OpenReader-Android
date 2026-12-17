@@ -263,7 +263,7 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 author = author,
                 sourceFormat = "epub",
                 italicRanges = styles.filter { it.italic }.map { it.range },
-                blocks = blocks,
+                blocks = blocks.ifEmpty { paragraphBlocks(combined.toString()) },
                 styles = styles,
                 resources = resources.distinctBy { it.id }
             )
