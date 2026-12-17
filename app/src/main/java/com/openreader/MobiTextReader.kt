@@ -71,8 +71,10 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
 
         chunks.forEach { raw ->
             val hasMarkup = Regex("</?[A-Za-z][^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(raw)
+            val htmlWithImageTokens = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
+                .replace(raw, "&#xfffc;")
             val styled: CharSequence = if (hasMarkup) {
-                Html.fromHtml(raw, Html.FROM_HTML_MODE_COMPACT)
+                Html.fromHtml(htmlWithImageTokens, Html.FROM_HTML_MODE_COMPACT)
             } else raw
             val sectionText = styled.toString()
             if (sectionText.isNotBlank()) {
@@ -112,7 +114,7 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
                     val imageAnchor = (offset + prefix).coerceIn(0, combined.length)
                     blocks += DocumentBlock(
                         DocumentBlockType.IMAGE,
-                        TextRange(imageAnchor, imageAnchor),
+                        TextRange(imageAnchor, (imageAnchor + 1).coerceAtMost(combined.length)),
                         resourceId = resourceId
                     )
                 }
