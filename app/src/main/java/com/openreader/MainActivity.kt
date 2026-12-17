@@ -2082,12 +2082,19 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     )
                                     ReaderSessionCache.clear()
                                 }
+                                val metadataRanges = inlineStyles.map { it.range } + semanticBlocks.map { it.range }
                                 val corrected = if (correctionScope == "local")
-                                    replaceWordAtPositionWithRanges(content, selectedWord, replacement, correctionPosition, italicRanges)
-                                else replaceWholeWordWithRanges(content, selectedWord, replacement, italicRanges)
+                                    replaceWordAtPositionWithRanges(content, selectedWord, replacement, correctionPosition, metadataRanges)
+                                else replaceWholeWordWithRanges(content, selectedWord, replacement, metadataRanges)
                                 content = corrected.first
-                                italicRanges = corrected.second
-                                ReaderSessionCache.put(bookUri, content, italicRanges)
+                                inlineStyles = inlineStyles.mapIndexed { index, style ->
+                                    style.copy(range = corrected.second[index])
+                                }
+                                semanticBlocks = semanticBlocks.mapIndexed { index, block ->
+                                    block.copy(range = corrected.second[inlineStyles.size + index])
+                                }
+                                italicRanges = inlineStyles.filter { it.italic }.map { it.range }
+                                ReaderSessionCache.put(bookUri, content, italicRanges, inlineStyles, semanticBlocks)
                                 wordToCorrect = null
                                 correctionDraft = ""
                                 android.widget.Toast.makeText(context, "Изменения сохранены", android.widget.Toast.LENGTH_SHORT).show()
