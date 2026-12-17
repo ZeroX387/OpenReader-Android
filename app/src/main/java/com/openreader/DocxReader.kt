@@ -41,7 +41,6 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
 
             var inText = false
             var inRunProperties = false
-            var inParagraphProperties = false
             var runStart = 0
             var runBold = false
             var runItalic = false
@@ -123,7 +122,6 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                                     paragraphLevel = 0
                                     paragraphIsList = false
                                 }
-                                "pPr" -> inParagraphProperties = true
                                 "pStyle" -> if (inParagraph) {
                                     val styleName = attributeValue("val").orEmpty()
                                     val normalizedStyle = styleName.lowercase()
@@ -152,8 +150,8 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                                     runStrike = false
                                 }
                                 "rPr" -> inRunProperties = true
-                                "b" -> if (inRunProperties) runBold = enabledProperty()
-                                "i" -> if (inRunProperties) runItalic = enabledProperty()
+                                "b", "bCs" -> if (inRunProperties) runBold = enabledProperty()
+                                "i", "iCs" -> if (inRunProperties) runItalic = enabledProperty()
                                 "u" -> if (inRunProperties) {
                                     val value = attributeValue("val")?.lowercase()
                                     runUnderline = value == null || value !in setOf("0", "false", "off", "none")
@@ -177,7 +175,6 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                                 "t" -> inText = false
                                 "rPr" -> inRunProperties = false
                                 "r" -> addCurrentRunStyle()
-                                "pPr" -> inParagraphProperties = false
                                 "p" -> {
                                     if (inParagraph) addCurrentParagraphBlock()
                                     inParagraph = false
