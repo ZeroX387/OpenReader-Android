@@ -364,31 +364,50 @@ internal fun cleanBookText(raw: String): String {
 
 private data class ReaderPageMap(val starts: List<Int>, val topOffsets: List<Float>)
 
-private fun pageStarts(layout: TextLayoutResult, heightPx: Int, anchor: Int): List<Int> {
-    val textLength = layout.layoutInput.text.length
-    if (textLength == 0 || heightPx <= 0 || layout.lineCount == 0) return listOf(0)
-    val anchorLine = layout.getLineForOffset(anchor.coerceIn(0, textLength - 1))
-    val lineStarts = mutableListOf(anchorLine)
-    var firstLine = anchorLine
-    while (firstLine > 0) {
-        var previous = firstLine - 1
-        while (previous > 0 && layout.getLineBottom(firstLine - 1) - layout.getLineTop(previous) <= heightPx) previous--
-        firstLine = previous
-        lineStarts.add(0, firstLine)
+internal data class ReaderLineMetrics(
+    val startOffset: Int,
+    val top: Float,
+    val bottom: Float
+)
+
+/**
+ * Split a measured text layout into non-overlapping pages.
+ * Each page starts at the first line that did not fit on the previous page;
+ * an over-height line is kept intact on its own page rather than being repeated.
+ */
+internal fun calculateReaderPageStarts(
+    lines: List<ReaderLineMetrics>,
+    pageHeightPx: Float
+): List<Int> {
+    if (lines.isEmpty()) return listOf(0)
+    if (pageHeightPx <= 0f) return listOf(lines.first().startOffset)
+
+    val starts = mutableListOf(lines.first().startOffset)
+    var pageFirstLine = 0
+    while (pageFirstLine < lines.size) {
+        val pageTop = lines[pageFirstLine].top
+        var nextLine = pageFirstLine + 1
+        while (nextLine < lines.size &&
+            lines[nextLine].bottom - pageTop <= pageHeightPx
+        ) {
+            nextLine++
+        }
+        if (nextLine >= lines.size) break
+        starts.add(lines[nextLine].startOffset)
+        pageFirstLine = nextLine
     }
-    var current = anchorLine
-    while (current < layout.lineCount - 1) {
-        var next = current + 1
-        while (next < layout.lineCount && layout.getLineBottom(next) - layout.getLineTop(current) <= heightPx) next++
-        if (next >= layout.lineCount) break
-        lineStarts.add(next)
-        current = next
-    }
-    return lineStarts.map { layout.getLineStart(it) }.distinct().sorted()
+    return starts.distinct()
 }
 
 private fun createReaderPageMap(layout: TextLayoutResult, heightPx: Int): ReaderPageMap {
-    val starts = pageStarts(layout, heightPx, 0)
+    val lines = (0 until layout.lineCount).map { index ->
+        ReaderLineMetrics(
+            startOffset = layout.getLineStart(index),
+            top = layout.getLineTop(index),
+            bottom = layout.getLineBottom(index)
+        )
+    }
+    val starts = calculateReaderPageStarts(lines, heightPx.toFloat())
     val tops = starts.map { start ->
         val safeOffset = start.coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
         layout.getLineTop(layout.getLineForOffset(safeOffset))
