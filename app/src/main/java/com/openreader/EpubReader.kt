@@ -287,8 +287,12 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 val entry = zip.getEntry(chapterPath) ?: return@forEach
                 if (entry.isDirectory) return@forEach
                 val chapterBytes = readEntry(chapterPath)
-                val chapter = try {
-                    parseXml(chapterBytes)
+                val fragment = try {
+                    parseEpubXhtml(
+                        chapterBytes.toString(Charsets.UTF_8),
+                        chapterPath,
+                        manifestByPath
+                    )
                 } catch (error: Exception) {
                     android.util.Log.w(
                         "OpenReaderEPUB",
@@ -316,11 +320,6 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                         }
                     return@forEach
                 }
-                val fragment = parseEpubXhtml(
-                    chapterBytes.toString(Charsets.UTF_8),
-                    chapterPath,
-                    manifestByPath
-                )
                 if (combined.isNotEmpty() && combined.last() != '\n') combined.append("\n\n")
                 val offset = combined.length
                 combined.append(fragment.text)
