@@ -1284,7 +1284,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val safePosition = charPosition.coerceIn(0, content.length)
                         val readyStarts = pageMap?.starts
                         val paginationStyleKey = remember(
-                            content, italicRanges, readerTextStyle, indentSizeForLayout, paginationRevision
+                            content, italicRanges, inlineStyles, readerTextStyle, indentSizeForLayout, paginationRevision
                         ) { Any() }
                         var lastReadyPageMap by remember(book.uri) { mutableStateOf<ReaderPageMap?>(null) }
                         var lastReadyStyleKey by remember(book.uri) { mutableStateOf<Any?>(null) }
