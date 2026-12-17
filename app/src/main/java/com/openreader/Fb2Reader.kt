@@ -155,9 +155,11 @@ internal fun parseFb2Xml(
                                     "application/octet-stream",
                                     resourceId
                                 )
+                                val imageStart = body.length
+                                body.append('\uFFFC')
                                 blocks += DocumentBlock(
                                     DocumentBlockType.IMAGE,
-                                    TextRange(body.length, body.length),
+                                    TextRange(imageStart, imageStart + 1),
                                     resourceId = resourceId
                                 )
                             }
