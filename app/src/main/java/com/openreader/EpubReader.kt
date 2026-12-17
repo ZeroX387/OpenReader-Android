@@ -29,9 +29,14 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
         context.contentResolver.openInputStream(uri)?.use { input ->
             java.io.FileOutputStream(archiveFile).use { output ->
                 val buffer = ByteArray(64 * 1024)
+                var copiedBytes = 0L
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
+                    copiedBytes += count
+                    if (copiedBytes > 50_000_000L) {
+                        error("Исходный EPUB слишком большой (лимит 50 МБ).")
+                    }
                     output.write(buffer, 0, count)
                 }
             }
