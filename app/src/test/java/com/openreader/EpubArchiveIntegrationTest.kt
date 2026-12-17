@@ -1,0 +1,61 @@
+package com.openreader
+
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class EpubArchiveIntegrationTest {
+    @Test
+    fun readsPackageManifestSpineAndChapterFromRealEpubZipContainer() {
+        val file = File.createTempFile("openreader-epub-integration", ".epub")
+        try {
+            ZipOutputStream(file.outputStream()).use { zip ->
+                fun entry(path: String, value: String) {
+                    zip.putNextEntry(ZipEntry(path))
+                    zip.write(value.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+                entry("mimetype", "application/epub+zip")
+                entry(
+                    "META-INF/container.xml",
+                    """<?xml version="1.0" encoding="UTF-8"?>
+                    <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
+                      <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+                    </container>""".trimIndent()
+                )
+                entry(
+                    "OEBPS/content.opf",
+                    """<?xml version="1.0" encoding="UTF-8"?>
+                    <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                      <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                        <dc:title>Integration title</dc:title><dc:creator>Integration author</dc:creator>
+                      </metadata>
+                      <manifest><item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
+                      <spine><itemref idref="chapter"/></spine>
+                    </package>""".trimIndent()
+                )
+                entry(
+                    "OEBPS/Text/chapter.xhtml",
+                    """<?xml version="1.0" encoding="UTF-8"?>
+                    <html xmlns="http://www.w3.org/1999/xhtml"><body>
+                      <h1>Integration chapter</h1><p>Hello <strong>binary archive</strong>.</p>
+                    </body></html>""".trimIndent()
+                )
+            }
+
+            val document = parseEpubArchive(file, "test://openreader/fixture.epub")
+            assertEquals("Integration title", document.title)
+            assertEquals("Integration author", document.author)
+            assertTrue(document.text.contains("Integration chapter"))
+            assertTrue(document.text.contains("Hello"))
+            assertTrue(document.text.contains("binary archive"))
+            assertTrue(document.blocks.any { it.type == DocumentBlockType.HEADING })
+            assertTrue(document.styles.any { it.bold })
+        } finally {
+            file.delete()
+        }
+    }
+}
