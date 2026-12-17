@@ -269,7 +269,7 @@ internal fun parseFb2Xml(
     // Binary payloads are outside the main body and can be large text nodes;
     // decode them in a bounded pass independent of parser text-event behavior.
     if (resourceWriter != null) {
-        val binaryPattern = Regex("<binary\\b([^>]*)>([\s\\S]*?)</binary\s*>", RegexOption.IGNORE_CASE)
+        val binaryPattern = Regex("<binary\\b([^>]*)>([\\s\\S]*?)</binary\\s*>", RegexOption.IGNORE_CASE)
         binaryPattern.findAll(xml).forEach { match ->
             val attributes = match.groupValues[1]
             val id = Regex("""\bid\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
