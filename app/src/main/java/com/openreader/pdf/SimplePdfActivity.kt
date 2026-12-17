@@ -49,7 +49,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.FileInputStream
 import kotlin.math.abs
-import kotlin.math.min
 
 /**
  * Lightweight paged PDF reader based on Android's PdfRenderer.
@@ -579,11 +578,6 @@ class SimplePdfActivity : ComponentActivity() {
         if (!progressPrefs.getBoolean(transformVersionKey(currentPage), false)) {
             savePageTransform()
         }
-    }
-
-    private fun canPanPage(): Boolean {
-        val geometry = currentViewportGeometry() ?: return false
-        return PdfViewportTransform.canPan(PdfViewportState(zoom, panX, panY), geometry)
     }
 
     private fun toggleReaderBars() {
