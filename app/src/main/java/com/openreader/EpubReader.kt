@@ -11,6 +11,155 @@ import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 import org.w3c.dom.Node
+import org.w3c.dom.Element
+
+
+internal data class EpubChapterContent(
+    val text: String,
+    val blocks: List<DocumentBlock>,
+    val styles: List<InlineStyleRange>,
+    val resources: List<DocumentResource>
+)
+
+internal fun parseEpubXhtml(
+    xml: String,
+    chapterPath: String = "",
+    manifestByPath: Map<String, String> = emptyMap()
+): EpubChapterContent {
+    val factory = DocumentBuilderFactory.newInstance()
+    factory.isNamespaceAware = true
+    factory.isExpandEntityReferences = false
+    try { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) } catch (_: Exception) { }
+    try { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) } catch (_: Exception) { }
+    try { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) } catch (_: Exception) { }
+    try { factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) } catch (_: Exception) { }
+    val builder = factory.newDocumentBuilder()
+    builder.setEntityResolver { _, _ -> org.xml.sax.InputSource(java.io.StringReader("")) }
+    val document = builder.parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
+    val bodyNodes = document.getElementsByTagNameNS("*", "body")
+    val root = if (bodyNodes.length > 0) bodyNodes.item(0) else document.documentElement
+
+    val text = StringBuilder()
+    val blocks = mutableListOf<DocumentBlock>()
+    val styles = mutableListOf<InlineStyleRange>()
+    val resources = mutableListOf<DocumentResource>()
+
+    fun localName(element: Element): String =
+        (element.localName ?: element.tagName.substringAfter(':')).lowercase()
+
+    fun resolveResource(href: String): String {
+        val clean = href.substringBefore('#').substringBefore('?')
+        val decoded = try {
+            java.net.URLDecoder.decode(clean.replace("+", "%2B"), "UTF-8")
+        } catch (_: Exception) { clean }
+        val base = chapterPath.substringBeforeLast('/', "")
+        val combined = if (base.isBlank()) decoded else "$base/$decoded"
+        val parts = mutableListOf<String>()
+        for (part in combined.split('/')) {
+            when (part) {
+                "", "." -> Unit
+                ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
+                else -> parts.add(part)
+            }
+        }
+        return parts.joinToString("/")
+    }
+
+    fun appendNode(node: Node) {
+        if (node.nodeType == Node.TEXT_NODE || node.nodeType == Node.CDATA_SECTION_NODE) {
+            val value = node.nodeValue.orEmpty()
+            if (value.isNotBlank() || !value.contains('\n')) text.append(value)
+            return
+        }
+        if (node !is Element) {
+            val children = node.childNodes
+            for (i in 0 until children.length) appendNode(children.item(i))
+            return
+        }
+
+        val tag = localName(node)
+        val blockType = when {
+            tag.matches(Regex("h[1-6]")) -> DocumentBlockType.HEADING
+            tag == "li" -> DocumentBlockType.LIST_ITEM
+            tag in setOf("blockquote", "q") -> DocumentBlockType.BLOCK_QUOTE
+            tag == "table" -> DocumentBlockType.TABLE
+            tag in setOf("p", "div", "section", "article", "figcaption", "pre") -> DocumentBlockType.PARAGRAPH
+            else -> null
+        }
+        if (blockType != null && text.isNotEmpty() && text.last() != '\n') text.append('\n')
+        val start = text.length
+
+        if (tag == "br") {
+            text.append('\n')
+        } else if (tag == "img" || tag == "image") {
+            val href = when {
+                node.hasAttribute("src") -> node.getAttribute("src")
+                node.hasAttribute("href") -> node.getAttribute("href")
+                node.hasAttributeNS("http://www.w3.org/1999/xlink", "href") ->
+                    node.getAttributeNS("http://www.w3.org/1999/xlink", "href")
+                else -> ""
+            }
+            if (href.isNotBlank()) {
+                val resourcePath = resolveResource(href)
+                val resourceId = "epub:$resourcePath"
+                val mediaType = manifestByPath[resourcePath]
+                    ?: when (resourcePath.substringAfterLast('.', "").lowercase()) {
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "png" -> "image/png"
+                        "gif" -> "image/gif"
+                        "svg" -> "image/svg+xml"
+                        "webp" -> "image/webp"
+                        else -> "application/octet-stream"
+                    }
+                resources += DocumentResource(resourceId, mediaType, resourcePath)
+                blocks += DocumentBlock(
+                    DocumentBlockType.IMAGE,
+                    TextRange(start, start),
+                    resourceId = resourceId
+                )
+            }
+            val alt = node.getAttribute("alt")
+            if (alt.isNotBlank()) text.append(alt)
+        } else {
+            val children = node.childNodes
+            for (i in 0 until children.length) appendNode(children.item(i))
+        }
+
+        val end = text.length
+        if (end > start) {
+            val range = TextRange(start, end)
+            if (blockType != null) {
+                val level = if (tag.matches(Regex("h[1-6]"))) tag.last().digitToInt() else 0
+                blocks += DocumentBlock(
+                    blockType,
+                    range,
+                    level = level,
+                    marker = if (blockType == DocumentBlockType.LIST_ITEM) "•" else null
+                )
+                if (blockType == DocumentBlockType.HEADING) styles += InlineStyleRange(range, bold = true)
+            }
+
+            val css = node.getAttribute("style").lowercase()
+            val bold = tag in setOf("b", "strong") ||
+                Regex("font-weight\\s*:\\s*(bold|[6-9]00)").containsMatchIn(css)
+            val italic = tag in setOf("i", "em", "cite", "dfn") ||
+                Regex("font-style\\s*:\\s*italic").containsMatchIn(css)
+            val underline = tag == "u" ||
+                Regex("text-decoration[^;]*underline").containsMatchIn(css)
+            val strike = tag in setOf("s", "strike", "del") ||
+                Regex("text-decoration[^;]*(line-through)").containsMatchIn(css)
+            val link = if (tag == "a") node.getAttribute("href").takeIf { it.isNotBlank() } else null
+            if (bold || italic || underline || strike || link != null) {
+                styles += InlineStyleRange(range, bold, italic, underline, strike, link)
+            }
+        }
+
+        if (blockType != null && text.isNotEmpty() && text.last() != '\n') text.append('\n')
+    }
+
+    appendNode(root)
+    return EpubChapterContent(text.toString(), blocks, styles, resources.distinctBy { it.id })
+}
 
 internal data class EpubDocument(
     val title: String,
@@ -133,101 +282,6 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
             val styles = mutableListOf<InlineStyleRange>()
             val resources = mutableListOf<DocumentResource>()
 
-            fun appendChapterNode(node: Node, chapterPath: String) {
-                if (node.nodeType == Node.TEXT_NODE || node.nodeType == Node.CDATA_SECTION_NODE) {
-                    val value = node.nodeValue.orEmpty()
-                    // Ignore indentation-only XML whitespace between block elements.
-                    if (value.isNotBlank() || !value.contains('\n')) combined.append(value)
-                    return
-                }
-                if (node !is Element) {
-                    val children = node.childNodes
-                    for (i in 0 until children.length) appendChapterNode(children.item(i), chapterPath)
-                    return
-                }
-
-                val tag = localName(node)
-                val blockType = when {
-                    tag.matches(Regex("h[1-6]")) -> DocumentBlockType.HEADING
-                    tag == "li" -> DocumentBlockType.LIST_ITEM
-                    tag in setOf("blockquote", "q") -> DocumentBlockType.BLOCK_QUOTE
-                    tag == "table" -> DocumentBlockType.TABLE
-                    tag in setOf("p", "div", "section", "article", "figcaption", "pre") -> DocumentBlockType.PARAGRAPH
-                    else -> null
-                }
-                if (blockType != null && combined.isNotEmpty() && combined.last() != '\n') combined.append('\n')
-                val start = combined.length
-
-                if (tag == "br") {
-                    combined.append('\n')
-                } else if (tag == "img" || tag == "image") {
-                    val href = when {
-                        node.hasAttribute("src") -> node.getAttribute("src")
-                        node.hasAttribute("href") -> node.getAttribute("href")
-                        node.hasAttributeNS("http://www.w3.org/1999/xlink", "href") ->
-                            node.getAttributeNS("http://www.w3.org/1999/xlink", "href")
-                        else -> ""
-                    }
-                    if (href.isNotBlank()) {
-                        val resourcePath = resolve(chapterPath, href)
-                        val resourceId = "epub:$resourcePath"
-                        val mediaType = manifestByPath[resourcePath]
-                            ?: when (resourcePath.substringAfterLast('.', "").lowercase()) {
-                                "jpg", "jpeg" -> "image/jpeg"
-                                "png" -> "image/png"
-                                "gif" -> "image/gif"
-                                "svg" -> "image/svg+xml"
-                                "webp" -> "image/webp"
-                                else -> "application/octet-stream"
-                            }
-                        resources += DocumentResource(resourceId, mediaType, resourcePath)
-                        blocks += DocumentBlock(
-                            DocumentBlockType.IMAGE,
-                            TextRange(start, start),
-                            resourceId = resourceId
-                        )
-                    }
-                    val alt = node.getAttribute("alt")
-                    if (alt.isNotBlank()) combined.append(alt)
-                } else {
-                    val children = node.childNodes
-                    for (i in 0 until children.length) appendChapterNode(children.item(i), chapterPath)
-                }
-
-                val end = combined.length
-                if (end > start) {
-                    val range = TextRange(start, end)
-                    if (blockType != null) {
-                        val level = if (tag.matches(Regex("h[1-6]"))) tag.last().digitToInt() else 0
-                        blocks += DocumentBlock(
-                            blockType,
-                            range,
-                            level = level,
-                            marker = if (blockType == DocumentBlockType.LIST_ITEM) "•" else null
-                        )
-                        if (blockType == DocumentBlockType.HEADING) {
-                            styles += InlineStyleRange(range, bold = true)
-                        }
-                    }
-
-                    val css = node.getAttribute("style").lowercase()
-                    val bold = tag in setOf("b", "strong") ||
-                        Regex("font-weight\\s*:\\s*(bold|[6-9]00)").containsMatchIn(css)
-                    val italic = tag in setOf("i", "em", "cite", "dfn") ||
-                        Regex("font-style\\s*:\\s*italic").containsMatchIn(css)
-                    val underline = tag == "u" ||
-                        Regex("text-decoration[^;]*underline").containsMatchIn(css)
-                    val strike = tag in setOf("s", "strike", "del") ||
-                        Regex("text-decoration[^;]*(line-through)").containsMatchIn(css)
-                    val link = if (tag == "a") node.getAttribute("href").takeIf { it.isNotBlank() } else null
-                    if (bold || italic || underline || strike || link != null) {
-                        styles += InlineStyleRange(range, bold, italic, underline, strike, link)
-                    }
-                }
-
-                if (blockType != null && combined.isNotEmpty() && combined.last() != '\n') combined.append('\n')
-            }
-
             elements(opf, "itemref").forEach { ref ->
                 val href = manifest[ref.getAttribute("idref")]?.first ?: return@forEach
                 val chapterPath = resolve(rootFile, href)
@@ -259,9 +313,25 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                         }
                     return@forEach
                 }
-                val body = elements(chapter, "body").firstOrNull() ?: chapter.documentElement
+                val fragment = parseEpubXhtml(
+                    chapterBytes.toString(Charsets.UTF_8),
+                    chapterPath,
+                    manifestByPath
+                )
                 if (combined.isNotEmpty() && combined.last() != '\n') combined.append("\n\n")
-                appendChapterNode(body, chapterPath)
+                val offset = combined.length
+                combined.append(fragment.text)
+                fragment.blocks.forEach { block ->
+                    blocks += block.copy(
+                        range = TextRange(block.range.start + offset, block.range.end + offset)
+                    )
+                }
+                fragment.styles.forEach { style ->
+                    styles += style.copy(
+                        range = TextRange(style.range.start + offset, style.range.end + offset)
+                    )
+                }
+                resources += fragment.resources
             }
 
             require(combined.isNotBlank()) { "Не найдены читаемые главы EPUB." }
