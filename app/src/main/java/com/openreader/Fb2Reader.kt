@@ -86,8 +86,6 @@ internal fun parseFb2Xml(
     var authorPart: String? = null
     val authorNames = mutableListOf<String>()
     var listDepth = 0
-    var binaryId: String? = null
-    var binaryMediaType: String = "application/octet-stream"
 
     fun attribute(localName: String): String? =
         (0 until parser.attributeCount).firstNotNullOfOrNull { index ->
@@ -129,13 +127,6 @@ internal fun parseFb2Xml(
                     captured = StringBuilder()
                 }
 
-                if (tag == "binary") {
-                    capture = "binary"
-                    captured = StringBuilder()
-                    binaryId = attribute("id")
-                    binaryMediaType = attribute("content-type")?.takeIf { it.isNotBlank() }
-                        ?: "application/octet-stream"
-                }
                 if (inMainBody) {
                     when (tag) {
                         "list" -> listDepth++
@@ -232,31 +223,6 @@ internal fun parseFb2Xml(
                 if (capture == "annotation" && tag == "annotation") {
                     annotation = captured.toString().trim()
                     capture = null
-                }
-                if (capture == "binary" && tag == "binary") {
-                    val id = binaryId
-                    if (id != null && id.isNotBlank() && resourceWriter != null) {
-                        try {
-                            val encoded = captured.toString().filterNot { it.isWhitespace() }
-                            if (encoded.length <= 7_000_000) {
-                                val payload = java.util.Base64.getMimeDecoder().decode(encoded)
-                                if (payload.size <= MAX_EMBEDDED_IMAGE_BYTES) {
-                                    val cacheKey = resourceWriter(id, binaryMediaType, payload)
-                                    if (!cacheKey.isNullOrBlank()) {
-                                        val resourceId = "fb2:$id"
-                                        extractedBinaryResources[resourceId] = DocumentResource(
-                                            resourceId, binaryMediaType, cacheKey
-                                        )
-                                    }
-                                }
-                            }
-                        } catch (_: Exception) {
-                            // A malformed or unsupported binary resource must not prevent text reading.
-                        }
-                    }
-                    capture = null
-                    binaryId = null
-                    binaryMediaType = "application/octet-stream"
                 }
                 if (tag == "body" && inMainBody) inMainBody = false
                 if (tag == "title-info") titleInfoDepth = 0
