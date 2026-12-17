@@ -293,6 +293,36 @@ internal fun applyWordCorrectionsWithRanges(
     }
 }
 
+internal fun applyWordCorrectionsWithStyles(
+    context: Context,
+    bookUri: String,
+    sourceText: String,
+    sourceStyles: List<InlineStyleRange>,
+    collectionName: String = ""
+): Pair<String, List<InlineStyleRange>> {
+    val collectionRules = loadCollectionWordCorrections(context, collectionName)
+    val bookRules = loadWordCorrections(context, bookUri)
+    val effectiveRules = collectionRules.filterNot { collectionRule ->
+        bookRules.any { it.scope != "local" && it.original.equals(collectionRule.original, ignoreCase = true) }
+    } + bookRules
+
+    var text = sourceText
+    var styles = sourceStyles
+    effectiveRules.forEach { correction ->
+        val ranges = styles.map { it.range }
+        val mapped = if (correction.scope == "local" && correction.position >= 0) {
+            replaceWordAtPositionWithRanges(
+                text, correction.original, correction.replacement, correction.position, ranges
+            )
+        } else {
+            replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
+        }
+        text = mapped.first
+        styles = styles.zip(mapped.second).map { (style, range) -> style.copy(range = range) }
+    }
+    return text to styles
+}
+
 internal fun applyWordCorrections(
     context: Context,
     bookUri: String,
