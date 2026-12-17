@@ -19,6 +19,7 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
 internal fun parseDocxArchive(
     input: java.io.InputStream,
     sourceUri: String,
+    parserFactory: () -> XmlPullParser = { android.util.Xml.newPullParser() },
     resourceWriter: ((String, String, String, ByteArray) -> DocumentResource?)? = null
 ): ReadingDocument {
     var documentXml: String? = null
@@ -77,7 +78,7 @@ internal fun parseDocxArchive(
     }
 
     val xml = documentXml ?: error("В DOCX не найден основной текст документа.")
-    val imageTargets = parseDocxImageRelationships(relationshipsXml.orEmpty())
+    val imageTargets = parseDocxImageRelationships(relationshipsXml.orEmpty(), parserFactory())
     val resources = imageTargets.mapNotNull { (relationshipId, targetPath) ->
         val bytes = mediaEntries[targetPath] ?: return@mapNotNull null
         val mediaType = when (targetPath.substringAfterLast('.', "").lowercase()) {
@@ -90,12 +91,14 @@ internal fun parseDocxArchive(
         resourceWriter?.invoke(sourceUri, "docx:$relationshipId", mediaType, bytes)
             ?.let { relationshipId to it }
     }.toMap()
-    return parseDocxXml(xml, resourcesByRelationship = resources)
+    return parseDocxXml(xml, parserFactory(), resources)
 }
 
-private fun parseDocxImageRelationships(xml: String): Map<String, String> {
+private fun parseDocxImageRelationships(
+    xml: String,
+    parser: XmlPullParser = android.util.Xml.newPullParser()
+): Map<String, String> {
     if (xml.isBlank()) return emptyMap()
-    val parser = android.util.Xml.newPullParser()
     parser.setInput(xml.reader())
     val result = linkedMapOf<String, String>()
     while (true) {
