@@ -23,6 +23,8 @@ jobs:
           java-version: "17"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+      - name: Run JVM unit tests
+        run: gradle testDebugUnitTest
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Sign APK with permanent OpenReader key
