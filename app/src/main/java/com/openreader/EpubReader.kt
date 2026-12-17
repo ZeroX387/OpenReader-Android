@@ -411,9 +411,6 @@ internal fun parseEpubArchive(
                 normalized.resources
             )
         }
-    } finally {
-        archiveFile.delete()
-    }
 }
 
 private fun decodeEpubArchivePath(value: String): String = try {
