@@ -3,7 +3,7 @@ package com.openreader
 import android.os.Trace
 
 /** Small named trace sections for Android Studio System Trace profiling. */
-internal inline fun <T> traceReaderSection(name: String, block: () -> T): T {
+internal fun <T> traceReaderSection(name: String, block: () -> T): T {
     fun recordHeap() {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             val runtime = Runtime.getRuntime()
