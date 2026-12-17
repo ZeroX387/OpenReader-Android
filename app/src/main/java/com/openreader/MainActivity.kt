@@ -1706,7 +1706,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 semanticBlocks = semanticBlocks,
                                                 imageResources = semanticResources
                                             ),
-                                            inlineContent = rememberBookInlineContent(semanticResources),
+                                            inlineContent = rememberBookInlineContent(semanticResources, semanticBlocks),
                                             color = readerInk,
                                             style = readerTextStyle,
                                             onTextLayout = { pageTextLayout = it },
