@@ -129,7 +129,7 @@ internal fun normalizeBookText(source: String, ranges: List<TextRange>): Normali
 
     while (index < source.length) {
         val char = source[index]
-        if (output.isEmpty() && (char.isWhitespace() || isLineBreak(char))) {
+        if (output.isEmpty() && isLineBreak(char)) {
             offsetMap[index] = output.length
             index++
             offsetMap[index] = output.length
