@@ -888,7 +888,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val corrected = applyWordCorrectionsWithRanges(
                         context, book.uri, normalized.text, normalized.italicRanges, book.collection
                     )
-                    loaded.copy(text = normalized.text, italicRanges = normalized.italicRanges) to corrected
+                    loaded.copy(
+                        text = normalized.text,
+                        italicRanges = normalized.italicRanges,
+                        blocks = paragraphBlocks(normalized.text),
+                        styles = normalized.italicRanges.map { InlineStyleRange(it, italic = true) }
+                    ).validated() to corrected
                 }
                 content = corrected.first
                 italicRanges = corrected.second
