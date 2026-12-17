@@ -16,7 +16,7 @@
 | Inline image placeholders / offsets | BookImageRenderingTest, ImageOffsetMigrationTest | Добавлено; CI #603 прошёл |
 | Безопасное определение MIME и лимиты изображений | BookResourceStoreTest, MobiTextReaderTest | Добавлено; CI #603 прошёл |
 | Геометрия PDF zoom/pan и миграция старого состояния | PdfViewportTransformTest | Добавлено; CI #607 прошёл unit tests, debug build, подпись и загрузку артефакта |
-| Интеграционные тесты реальных DOC/MOBI файлов | Реальные бинарные fixtures | Не реализовано: пока есть тесты нормализации DOC и вспомогательного HTML/MIME MOBI, но нет бинарных fixtures |
+| Бинарный DOC / MOBI6 import | Apache POI SampleDoc.doc; синтетический валидный PalmDB/MOBI6 | Добавлено; CI #618 прошёл JVM tests, debug build, подпись и загрузку. MOBI fixture проверяет PDB/MOBI header и извлечение секций; набор реальных MOBI/AZW3 ещё нужен |
 | Интеграционные тесты каждого импортёра | Android/instrumented tests | Не реализовано |
 
 ## Матрица форматов
@@ -28,8 +28,8 @@
 | EPUB | XHTML-тест: heading/list/table, inline-стили, ссылки, image resource и односивольный placeholder | Не выполнена | Растровые ресурсы извлекаются в приватный кэш и отображаются через Compose inline content; SVG остаётся fallback-плейсхолдером; Android не проверен |
 | PDF | PdfViewportTransformTest: панорамирование, ограничение краями, zoom focus, legacy migration | Не выполнена | Фиксированный page renderer; математика viewport покрыта unit-тестами; реальные PDF, масштабирование и восстановление на устройстве не проверены |
 | DOCX | XML-тест: heading/list/table, bold/italic/underline/strike, tracked deletions и image relationship placeholder | Не выполнена | Растровые ресурсы извлекаются из word/media и отображаются inline; Android не проверен |
-| DOC | Тест нормализации CharacterRun добавлен; бинарный fixture-тест отсутствует | Не выполнена | Извлекаются bold/italic/underline/strike из CharacterRun; реальный старый .doc файл ещё не включён в тестовый набор; Android не проверен |
-| MOBI | Тесты MIME, image HTML tokenization и table cell separators добавлены; бинарный fixture-тест отсутствует | Не выполнена | Извлечение растровых ресурсов и inline placeholders; базовые таблицы/списки/цитаты; реальный .mobi/.azw3 fixture ещё не включён; Android не проверен |
+| DOC | LegacyDocReaderTest + LegacyDocBinaryIntegrationTest (Apache POI SampleDoc.doc) | Автоматический бинарный импорт-тест прошёл CI #618; Android не проверен | Извлекаются bold/italic/underline/strike из CharacterRun; реальный бинарный DOC fixture включён; требуется расширить варианты документа и проверить на Android |
+| MOBI | MobiTextReaderTest + MobiBinaryIntegrationTest (минимальный валидный PalmDB/MOBI6) | Автоматический бинарный разбор прошёл CI #618; Android не проверен | Проверяется заголовок, каталог записей PDB и извлечение секций; синтетический fixture не заменяет реальные MOBI книги и не подтверждает AZW3 |
 | AZW3 | Использует MOBI helper tests; бинарный fixture-тест отсутствует | Не выполнена | Общий KF8 импортёр, растровые ресурсы и inline placeholders; Android не проверен |
 | PRC | Не подтверждён отдельный сценарий | Не выполнена | Не проверено |
 
