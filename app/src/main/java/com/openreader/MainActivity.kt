@@ -2353,3 +2353,4 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         }
     }
 }
+}
