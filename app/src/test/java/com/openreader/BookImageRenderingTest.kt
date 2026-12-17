@@ -14,7 +14,7 @@ class BookImageRenderingTest {
             ),
             DocumentBlock(
                 DocumentBlockType.IMAGE,
-                TextRange(8, 8),
+                TextRange(8, 9),
                 resourceId = "epub:missing.png"
             )
         )
