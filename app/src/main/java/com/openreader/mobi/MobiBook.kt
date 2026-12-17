@@ -196,7 +196,11 @@ abstract class MobiBook(
     }
 
     fun getResource(index: Int): ByteBuffer {
-        return pdbFile.getRecordData(resourceStart + index)
+        val resource = pdbFile.getRecordData(resourceStart + index)
+        require(resource.remaining() <= MAX_RESOURCE_BYTES) {
+            "MOBI image resource exceeds the supported size limit."
+        }
+        return resource
     }
 
     fun getNCX(): List<NCX>? {
@@ -450,6 +454,8 @@ abstract class MobiBook(
     }
 
     companion object {
+        private const val MAX_RESOURCE_BYTES = 8 * 1024 * 1024
+
         private val emptyByteArrayInputStream = ByteArrayInputStream(ByteArray(0))
     }
 
