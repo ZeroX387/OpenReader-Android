@@ -458,9 +458,8 @@ internal fun bookImagePlaceholders(
     blocks: List<DocumentBlock>,
     resources: List<DocumentResource>
 ): List<androidx.compose.ui.text.AnnotatedString.Range<Placeholder>> {
-    val available = resources.map { it.id }.toSet()
     return blocks.asSequence()
-        .filter { it.type == DocumentBlockType.IMAGE && it.resourceId in available }
+        .filter { it.type == DocumentBlockType.IMAGE && !it.resourceId.isNullOrBlank() }
         .mapNotNull { block ->
             val start = block.range.start - pageStart
             val end = block.range.end - pageStart
@@ -477,18 +476,28 @@ internal fun bookImagePlaceholders(
 
 @Composable
 private fun rememberBookInlineContent(
-    resources: List<DocumentResource>
+    resources: List<DocumentResource>,
+    blocks: List<DocumentBlock>
 ): Map<String, InlineTextContent> {
-    return remember(resources) {
-        resources.associate { resource ->
-            resource.id to InlineTextContent(
+    val resourcesById = resources.associateBy { it.id }
+    val imageIds = blocks.asSequence()
+        .filter { it.type == DocumentBlockType.IMAGE }
+        .mapNotNull { it.resourceId }
+        .distinct()
+        .toList()
+    return remember(resources, imageIds) {
+        imageIds.associateWith { imageId ->
+            val resource = resourcesById[imageId]
+            InlineTextContent(
                 Placeholder(6.em, 6.em, PlaceholderVerticalAlign.Center)
             ) { _ ->
                 val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
                     initialValue = null,
-                    key1 = resource.cacheKey
+                    key1 = resource?.cacheKey
                 ) {
-                    value = withContext(Dispatchers.IO) { decodeBookImage(resource.cacheKey) }
+                    value = resource?.let {
+                        withContext(Dispatchers.IO) { decodeBookImage(it.cacheKey) }
+                    }
                 }
                 if (bitmap != null) {
                     Image(
@@ -497,6 +506,8 @@ private fun rememberBookInlineContent(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
+                } else {
+                    Text("▧", modifier = Modifier.fillMaxSize(), textAlign = TextAlign.Center)
                 }
             }
         }
@@ -513,9 +524,8 @@ private fun styledPage(
     semanticBlocks: List<DocumentBlock> = emptyList(),
     imageResources: List<DocumentResource> = emptyList()
 ) = buildAnnotatedString {
-    val availableImageIds = imageResources.map { it.id }.toSet()
     val imageAnchors = semanticBlocks
-        .filter { it.type == DocumentBlockType.IMAGE && it.resourceId in availableImageIds }
+        .filter { it.type == DocumentBlockType.IMAGE && !it.resourceId.isNullOrBlank() }
         .mapNotNull { block ->
             val start = (block.range.start - pageStart).coerceIn(0, pageText.length)
             val end = (block.range.end - pageStart).coerceIn(start, pageText.length)
@@ -1654,7 +1664,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                     semanticBlocks = semanticBlocks,
                                                     imageResources = semanticResources
                                                 ),
-                                                inlineContent = rememberBookInlineContent(semanticResources),
+                                                inlineContent = rememberBookInlineContent(semanticResources, semanticBlocks),
                                                 color = readerInk,
                                                 style = readerTextStyle,
                                                 onTextLayout = { pageTextLayout = it },
