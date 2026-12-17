@@ -28,4 +28,19 @@ class WordCorrectionsTest {
         assertEquals(true, remappedStyles[0].italic)
         assertEquals(true, remappedStyles[1].bold)
     }
+    @Test
+    fun remapsSemanticBlocksAndKeepsZeroWidthImageAnchors() {
+        val source = "before word after"
+        val ranges = listOf(
+            TextRange(7, 11),
+            TextRange(12, 12)
+        )
+
+        val changed = replaceWholeWordWithRanges(source, "word", "longer", ranges)
+
+        assertEquals("before longer after", changed.first)
+        assertEquals(TextRange(7, 13), changed.second[0])
+        assertEquals(TextRange(14, 14), changed.second[1])
+    }
+
 }
