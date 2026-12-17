@@ -1,5 +1,7 @@
 package com.openreader.pdf
 
+import com.openreader.traceReaderSection
+
 import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.graphics.Bitmap
@@ -340,7 +342,7 @@ class SimplePdfActivity : ComponentActivity() {
                     android.os.ParcelFileDescriptor.MODE_READ_ONLY
                 )
                 val opened = try {
-                    PdfRenderer(descriptor)
+                    traceReaderSection("OR.pdf.open") { PdfRenderer(descriptor) }
                 } catch (openError: Throwable) {
                     descriptor.close()
                     localFile.delete()
@@ -463,7 +465,9 @@ class SimplePdfActivity : ComponentActivity() {
             }
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(pageBackground)
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            traceReaderSection("OR.pdf.render") {
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            }
             bitmap
         }
     }
