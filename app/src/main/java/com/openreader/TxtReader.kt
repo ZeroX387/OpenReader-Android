@@ -28,6 +28,17 @@ internal fun readTxtDocument(context: Context, uri: Uri): ReadingDocument {
         output.toByteArray()
     } ?: error("Не удалось открыть файл.")
 
+    val decoded = decodeTxtBytes(bytes)
+
+    return ReadingDocument(
+        text = decoded,
+        sourceFormat = "txt"
+    )
+}
+
+
+/** Decode UTF-8 (with optional BOM), falling back to Windows-1251 for legacy Cyrillic TXT. */
+internal fun decodeTxtBytes(bytes: ByteArray): String {
     val offset = if (
         bytes.size >= 3 &&
         bytes[0] == 0xEF.toByte() &&
@@ -35,7 +46,7 @@ internal fun readTxtDocument(context: Context, uri: Uri): ReadingDocument {
         bytes[2] == 0xBF.toByte()
     ) 3 else 0
 
-    val decoded = try {
+    return try {
         StandardCharsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -44,9 +55,4 @@ internal fun readTxtDocument(context: Context, uri: Uri): ReadingDocument {
     } catch (_: Exception) {
         String(bytes, charset("windows-1251"))
     }
-
-    return ReadingDocument(
-        text = decoded,
-        sourceFormat = "txt"
-    )
 }
