@@ -54,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.animation.core.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
@@ -603,12 +605,27 @@ private fun Modifier.drawSemanticDecorations(
 
         when (block.type) {
             DocumentBlockType.LIST_ITEM -> {
-                val centerY = (measured.getLineTop(firstLine) + measured.getLineBottom(firstLine)) / 2f - verticalOffsetPx
-                drawCircle(
-                    color = ink.copy(alpha = 0.8f),
-                    radius = 2.dp.toPx(),
-                    center = androidx.compose.ui.geometry.Offset(markerX, centerY)
-                )
+                val marker = block.marker ?: "•"
+                if (marker == "•") {
+                    val centerY = (measured.getLineTop(firstLine) + measured.getLineBottom(firstLine)) / 2f - verticalOffsetPx
+                    drawCircle(
+                        color = ink.copy(alpha = 0.8f),
+                        radius = 2.dp.toPx(),
+                        center = androidx.compose.ui.geometry.Offset(markerX, centerY)
+                    )
+                } else {
+                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = ink.toArgb()
+                        textSize = 14.sp.toPx()
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(
+                        marker,
+                        0f,
+                        measured.getLineBaseline(firstLine) - verticalOffsetPx,
+                        paint
+                    )
+                }
             }
             DocumentBlockType.BLOCK_QUOTE -> {
                 drawLine(
