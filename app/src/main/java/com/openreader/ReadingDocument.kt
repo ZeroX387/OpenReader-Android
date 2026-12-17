@@ -100,7 +100,8 @@ internal data class ReadingDocument(
         val safeBlocks = blocks.mapNotNull { block ->
             val range = validRange(block.range)
             if (range != null || (block.type == DocumentBlockType.IMAGE && !block.resourceId.isNullOrBlank())) {
-                block.copy(range = range ?: TextRange(0, 0))
+                val point = block.range.start.coerceIn(0, text.length)
+                block.copy(range = range ?: TextRange(point, point))
             } else null
         }
         val safeResources = resources.filter {
@@ -208,8 +209,11 @@ internal fun normalizeReadingDocument(document: ReadingDocument): ReadingDocumen
         val range = remap(block.range)
         when {
             range != null -> block.copy(range = range)
-            block.type == DocumentBlockType.IMAGE && !block.resourceId.isNullOrBlank() ->
-                block.copy(range = TextRange(0, 0))
+            block.type == DocumentBlockType.IMAGE && !block.resourceId.isNullOrBlank() -> {
+                val pointIndex = block.range.start.coerceIn(0, map.lastIndex)
+                val point = map[pointIndex].coerceIn(0, normalized.text.length)
+                block.copy(range = TextRange(point, point))
+            }
             else -> null
         }
     }
