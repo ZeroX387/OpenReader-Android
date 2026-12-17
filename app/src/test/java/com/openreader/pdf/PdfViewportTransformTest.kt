@@ -1,0 +1,84 @@
+package com.openreader.pdf
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PdfViewportTransformTest {
+    private val portrait = PdfViewportGeometry(
+        viewWidth = 400f,
+        viewHeight = 700f,
+        bitmapWidth = 600f,
+        bitmapHeight = 1000f
+    )
+
+    @Test
+    fun fitWidthAllowsVerticalPanForTallPages() {
+        val start = PdfViewportState()
+        val moved = PdfViewportTransform.panBy(start, portrait, distanceX = 0f, distanceY = 250f)
+
+        assertEquals(1f, moved.zoom, 0.0001f)
+        assertEquals(0f, moved.panX, 0.0001f)
+        assertTrue(moved.panY > 0f)
+        assertTrue(PdfViewportTransform.canPan(moved, portrait))
+        assertTrue(PdfViewportTransform.offset(moved, portrait).y < 0f)
+    }
+
+    @Test
+    fun panIsClampedToPageEdges() {
+        val moved = PdfViewportTransform.panBy(
+            PdfViewportState(zoom = 2f),
+            portrait,
+            distanceX = 100_000f,
+            distanceY = 100_000f
+        )
+
+        assertEquals(1f, moved.panX, 0.0001f)
+        assertEquals(1f, moved.panY, 0.0001f)
+        val offset = PdfViewportTransform.offset(moved, portrait)
+        assertTrue(offset.x <= 0f)
+        assertTrue(offset.y <= 0f)
+    }
+
+    @Test
+    fun zoomKeepsPointUnderFocusStationaryWhenNotClamped() {
+        val initial = PdfViewportState()
+        val focusX = 175f
+        val focusY = 320f
+        val beforeOffset = PdfViewportTransform.offset(initial, portrait)
+        val beforeScale = portrait.baseScale * initial.zoom
+        val imageX = (focusX - beforeOffset.x) / beforeScale
+        val imageY = (focusY - beforeOffset.y) / beforeScale
+
+        val zoomed = PdfViewportTransform.zoomAt(initial, portrait, 2f, focusX, focusY)
+        val afterOffset = PdfViewportTransform.offset(zoomed, portrait)
+        val afterScale = portrait.baseScale * zoomed.zoom
+
+        assertEquals(focusX, imageX * afterScale + afterOffset.x, 0.01f)
+        assertEquals(focusY, imageY * afterScale + afterOffset.y, 0.01f)
+    }
+
+    @Test
+    fun legacyPanIsMigratedIntoNormalizedCoordinates() {
+        val migrated = PdfViewportTransform.fromLegacy(
+            zoom = 2f,
+            legacyPanX = -0.2f,
+            legacyPanY = -0.15f,
+            geometry = portrait
+        )
+
+        assertTrue(migrated.panX in 0f..1f)
+        assertTrue(migrated.panY in 0f..1f)
+        assertEquals(2f, migrated.zoom, 0.0001f)
+    }
+
+    @Test
+    fun fitScaleResetsHorizontalPanButKeepsValidVerticalPosition() {
+        val zoomed = PdfViewportState(zoom = 2f, panX = 0.7f, panY = 0.8f)
+        val fit = PdfViewportTransform.zoomAt(zoomed, portrait, 1f, 200f, 350f)
+
+        assertEquals(1f, fit.zoom, 0.0001f)
+        assertEquals(0f, fit.panX, 0.0001f)
+        assertTrue(fit.panY in 0f..1f)
+    }
+}
