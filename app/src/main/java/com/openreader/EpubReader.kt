@@ -126,14 +126,13 @@ internal fun parseEpubXhtml(
                         else -> "application/octet-stream"
                     }
                 resources += DocumentResource(resourceId, mediaType, resourcePath)
+                text.append('\uFFFC')
                 blocks += DocumentBlock(
                     DocumentBlockType.IMAGE,
-                    TextRange(start, start),
+                    TextRange(start, start + 1),
                     resourceId = resourceId
                 )
             }
-            val alt = node.getAttribute("alt")
-            if (alt.isNotBlank()) text.append(alt)
         } else {
             val children = node.childNodes
             for (i in 0 until children.length) appendNode(children.item(i))
