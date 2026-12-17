@@ -524,6 +524,13 @@ private fun styledPage(
         .distinctBy { it.first }
         .sortedBy { it.first }
 
+    val splitParagraphs = paragraphIndentSp > 0f
+    val shown = if (splitParagraphs) {
+        pageText.replace('\n', PARAGRAPH_TERMINATOR)
+    } else {
+        pageText
+    }
+
     fun appendDisplayRange(start: Int, end: Int) {
         var cursor = start
         imageAnchors.filter { it.first >= start && it.first < end }.forEach { (anchor, id) ->
@@ -533,13 +540,6 @@ private fun styledPage(
             cursor = anchor + 1
         }
         append(shown.substring(cursor, end))
-    }
-
-    val splitParagraphs = paragraphIndentSp > 0f
-    val shown = if (splitParagraphs) {
-        pageText.replace('\n', PARAGRAPH_TERMINATOR)
-    } else {
-        pageText
     }
 
     var cursor = 0
