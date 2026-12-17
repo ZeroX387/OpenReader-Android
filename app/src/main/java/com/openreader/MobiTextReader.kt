@@ -15,6 +15,26 @@ import com.openreader.mobi.KF6Book
 import com.openreader.mobi.KF8Book
 import com.openreader.mobi.MobiReader
 
+
+internal fun detectMobiImageMimeType(href: String, bytes: ByteArray): String? {
+    val declared = Regex("""[?&]mime=([^&]+)""", RegexOption.IGNORE_CASE)
+        .find(href)?.groupValues?.get(1)
+        ?.let { try { java.net.URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { it } }
+        ?.substringBefore(';')
+        ?.lowercase()
+    if (declared in setOf("image/jpeg", "image/png", "image/gif", "image/webp")) return declared
+    return when {
+        bytes.size >= 8 && bytes.copyOfRange(0, 8).contentEquals(
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        ) -> "image/png"
+        bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "image/jpeg"
+        bytes.size >= 6 && String(bytes, 0, 6, Charsets.US_ASCII).startsWith("GIF8") -> "image/gif"
+        bytes.size >= 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP" -> "image/webp"
+        else -> null
+    }
+}
+
 internal data class MobiTextDocument(
     val title: String,
     val author: String,
@@ -47,6 +67,7 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
         val combined = StringBuilder()
         val styles = mutableListOf<InlineStyleRange>()
         val blocks = mutableListOf<DocumentBlock>()
+        val resources = mutableListOf<DocumentResource>()
 
         chunks.forEach { raw ->
             val hasMarkup = Regex("</?[A-Za-z][^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(raw)
@@ -62,6 +83,37 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
                 paragraphBlocks(sectionText).forEach { block ->
                     blocks += block.copy(
                         range = TextRange(block.range.start + offset, block.range.end + offset)
+                    )
+                }
+
+                Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE).findAll(raw).forEach { imageTag ->
+                    val href = Regex("""(?:src|recindex)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                        .find(imageTag.value)?.groupValues?.get(1) ?: return@forEach
+                    val payload = try {
+                        when (book) {
+                            is KF8Book -> book.getResourceByHref(href)
+                            is KF6Book -> book.getResourceByHref(href)
+                            else -> null
+                        }
+                    } catch (_: Exception) {
+                        null
+                    } ?: return@forEach
+                    if (payload.size > MAX_EMBEDDED_IMAGE_BYTES) return@forEach
+                    val mediaType = detectMobiImageMimeType(href, payload) ?: return@forEach
+                    val resourceId = "mobi:$href"
+                    val stored = storeEmbeddedBookResource(
+                        context, uri.toString(), resourceId, mediaType, payload
+                    ) ?: return@forEach
+                    resources += stored
+                    val prefix = Html.fromHtml(
+                        raw.substring(0, imageTag.range.first),
+                        Html.FROM_HTML_MODE_COMPACT
+                    ).length.coerceIn(0, sectionText.length)
+                    val imageAnchor = (offset + prefix).coerceIn(0, combined.length)
+                    blocks += DocumentBlock(
+                        DocumentBlockType.IMAGE,
+                        TextRange(imageAnchor, imageAnchor),
+                        resourceId = resourceId
                     )
                 }
 
@@ -135,7 +187,8 @@ internal fun readMobiText(context: Context, uri: Uri): MobiTextDocument {
             sourceFormat = "mobi",
             italicRanges = styles.filter { it.italic }.map { it.range },
             blocks = blocks.ifEmpty { paragraphBlocks(combined.toString()) },
-            styles = styles
+            styles = styles,
+            resources = resources.distinctBy { it.id }
         )
         val normalized = normalizeReadingDocument(rawDocument)
         return MobiTextDocument(
