@@ -64,7 +64,7 @@ internal fun scanBookFoldersDetailed(context: Context, treeUris: Set<String>): B
         val cursor = try {
             resolver.query(childrenUri, columns, null, null, null)
         } catch (error: Exception) {
-            android.util.Log.w("OpenReaderScanner", "Failed to query a selected folder", error)
+            android.util.Log.w("OpenReaderScanner", "Failed to query a selected folder: ${error.javaClass.simpleName}")
             inaccessibleFolderCount++
             return
         }
@@ -115,7 +115,7 @@ internal fun scanBookFoldersDetailed(context: Context, treeUris: Set<String>): B
             val rootId = DocumentsContract.getTreeDocumentId(treeUri)
             walk(treeUri, rootId, 0)
         } catch (error: Exception) {
-            android.util.Log.w("OpenReaderScanner", "Failed to access a selected folder", error)
+            android.util.Log.w("OpenReaderScanner", "Failed to access a selected folder: ${error.javaClass.simpleName}")
             inaccessibleFolderCount++
         }
     }
