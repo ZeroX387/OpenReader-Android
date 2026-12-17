@@ -49,12 +49,17 @@ internal fun readFb2(context: Context, uri: Uri): Fb2Document {
         output.toByteArray()
     }
     val xml = decodeFb2Bytes(bytes)
-    return parseFb2Xml(xml)
+    return parseFb2Xml(xml, resourceWriter = { id, mediaType, payload ->
+        storeEmbeddedBookResource(
+            context, uri.toString(), "fb2:$id", mediaType, payload
+        )?.cacheKey
+    })
 }
 
 internal fun parseFb2Xml(
     xml: String,
-    parser: XmlPullParser = android.util.Xml.newPullParser()
+    parser: XmlPullParser = android.util.Xml.newPullParser(),
+    resourceWriter: ((String, String, ByteArray) -> String?)? = null
 ): Fb2Document {
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     parser.setInput(xml.reader())
@@ -64,6 +69,7 @@ internal fun parseFb2Xml(
     val styles = mutableListOf<InlineStyleRange>()
     val blocks = mutableListOf<DocumentBlock>()
     val resources = mutableListOf<DocumentResource>()
+    val extractedBinaryResources = mutableMapOf<String, DocumentResource>()
     val styleStarts = ArrayDeque<Triple<String, Int, String?>>()
     val blockStarts = ArrayDeque<Triple<String, Int, DocumentBlockType>>()
     val stack = ArrayDeque<String>()
@@ -80,6 +86,8 @@ internal fun parseFb2Xml(
     var authorPart: String? = null
     val authorNames = mutableListOf<String>()
     var listDepth = 0
+    var binaryId: String? = null
+    var binaryMediaType: String = "application/octet-stream"
 
     fun attribute(localName: String): String? =
         (0 until parser.attributeCount).firstNotNullOfOrNull { index ->
@@ -121,6 +129,13 @@ internal fun parseFb2Xml(
                     captured = StringBuilder()
                 }
 
+                if (tag == "binary") {
+                    capture = "binary"
+                    captured = StringBuilder()
+                    binaryId = attribute("id")
+                    binaryMediaType = attribute("content-type")?.takeIf { it.isNotBlank() }
+                        ?: "application/octet-stream"
+                }
                 if (inMainBody) {
                     when (tag) {
                         "list" -> listDepth++
@@ -218,6 +233,31 @@ internal fun parseFb2Xml(
                     annotation = captured.toString().trim()
                     capture = null
                 }
+                if (capture == "binary" && tag == "binary") {
+                    val id = binaryId
+                    if (id != null && id.isNotBlank() && resourceWriter != null) {
+                        try {
+                            val encoded = captured.toString().filterNot { it.isWhitespace() }
+                            if (encoded.length <= 7_000_000) {
+                                val payload = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                                if (payload.size <= MAX_EMBEDDED_IMAGE_BYTES) {
+                                    val cacheKey = resourceWriter(id, binaryMediaType, payload)
+                                    if (!cacheKey.isNullOrBlank()) {
+                                        val resourceId = "fb2:$id"
+                                        extractedBinaryResources[resourceId] = DocumentResource(
+                                            resourceId, binaryMediaType, cacheKey
+                                        )
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {
+                            // A malformed or unsupported binary resource must not prevent text reading.
+                        }
+                    }
+                    capture = null
+                    binaryId = null
+                    binaryMediaType = "application/octet-stream"
+                }
                 if (tag == "body" && inMainBody) inMainBody = false
                 if (tag == "title-info") titleInfoDepth = 0
                 if (stack.isNotEmpty()) stack.removeLast()
@@ -236,7 +276,11 @@ internal fun parseFb2Xml(
             italicRanges = italicRanges,
             blocks = blocks.ifEmpty { paragraphBlocks(body.toString()) },
             styles = styles,
-            resources = resources.distinctBy { it.id }
+            resources = if (resourceWriter == null) {
+                resources.distinctBy { it.id }
+            } else {
+                resources.distinctBy { it.id }.mapNotNull { extractedBinaryResources[it.id] }
+            }
         )
     )
     return Fb2Document(
