@@ -6,6 +6,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.kxml2.io.KXmlParser
 import org.junit.Test
 
@@ -72,4 +73,25 @@ class DocxArchiveIntegrationTest {
         assertTrue(document.resources.any { it.id == "docx:rId1" })
         assertTrue(storedImageBytes == 8)
     }
+    @Test
+    fun rejectsDocxZipWithoutMainDocumentPart() {
+        val bytes = ByteArrayOutputStream().also { output ->
+            ZipOutputStream(output).use { zip ->
+                zip.putNextEntry(ZipEntry("word/styles.xml"))
+                zip.write("<w:styles/>".toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        try {
+            parseDocxArchive(
+                ByteArrayInputStream(bytes),
+                "test://openreader/missing-document.docx",
+                parserFactory = { KXmlParser() }
+            )
+            fail("DOCX without word/document.xml must be rejected")
+        } catch (error: IllegalStateException) {
+            assertTrue(error.message.orEmpty().contains("основной текст"))
+        }
+    }
+
 }
