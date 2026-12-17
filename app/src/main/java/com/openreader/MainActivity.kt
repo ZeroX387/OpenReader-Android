@@ -452,11 +452,15 @@ private fun readFb2(context: Context, uri: Uri): Fb2Document {
                         while (start < end && body[start].isWhitespace()) start++
                         while (end > start && body[end - 1].isWhitespace()) end--
                         if (end > start) {
+                            val range = TextRange(start, end)
                             blocks += DocumentBlock(
                                 frame.third,
-                                TextRange(start, end),
+                                range,
                                 marker = if (frame.third == DocumentBlockType.LIST_ITEM) "•" else null
                             )
+                            if (frame.third == DocumentBlockType.HEADING) {
+                                styles += InlineStyleRange(range, bold = true)
+                            }
                         }
                         if (body.isNotEmpty() && body.last() != '\n') body.append('\n')
                     }
