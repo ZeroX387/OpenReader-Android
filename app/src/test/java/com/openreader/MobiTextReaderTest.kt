@@ -38,7 +38,6 @@ class MobiTextReaderTest {
     fun replacesEmbeddedImageTagsWithSingleStablePlaceholder() {
         val html = "<p>До<img src=\"cover.jpg\"/>после</p>"
         val tokenized = mobiHtmlWithImageTokens(html)
-        assertEquals(1, tokenized.count { it == '&' && false } + tokenized.count { it == '\\uFFFC' })
         assertEquals(1, Regex("&#xfffc;", RegexOption.IGNORE_CASE).findAll(tokenized).count())
         assertTrue(tokenized.contains("До"))
         assertTrue(tokenized.contains("после"))
