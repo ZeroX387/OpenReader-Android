@@ -71,8 +71,10 @@ class DocxReaderTest {
         )
 
         assertTrue(document.blocks.any {
-            it.type == DocumentBlockType.IMAGE && it.resourceId == "docx:rId5"
+            it.type == DocumentBlockType.IMAGE && it.resourceId == "docx:rId5" &&
+                it.range.end == it.range.start + 1
         })
+        assertTrue(document.text.contains('\uFFFC'))
         assertTrue(document.resources.any { it.id == "docx:rId5" })
     }
 
