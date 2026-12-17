@@ -23,6 +23,14 @@ private const val MAX_SCANNED_BOOKS = 10_000
 internal fun scanBookFolders(context: Context, treeUris: Set<String>): List<ScannedBook> =
     scanBookFoldersDetailed(context, treeUris).books
 
+internal fun describeScanWarnings(result: BookScanResult): List<String> = buildList {
+    if (result.depthLimitReached) add("достигнут лимит глубины 12 уровней")
+    if (result.bookLimitReached) add("достигнут лимит 10 000 книг")
+    if (result.inaccessibleFolderCount > 0) {
+        add("не удалось прочитать папок: ${result.inaccessibleFolderCount}")
+    }
+}
+
 internal fun scanBookFoldersDetailed(context: Context, treeUris: Set<String>): BookScanResult {
     val resolver = context.contentResolver
     val found = linkedMapOf<String, ScannedBook>()
