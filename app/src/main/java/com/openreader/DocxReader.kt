@@ -264,9 +264,11 @@ internal fun parseDocxXml(
                                     val relationshipId = attributeValue("embed")
                                     val resource = relationshipId?.let { resourcesByRelationship[it] }
                                     if (resource != null) {
+                                        val imageStart = result.length
+                                        result.append('\uFFFC')
                                         blocks += DocumentBlock(
                                             DocumentBlockType.IMAGE,
-                                            TextRange(result.length, result.length),
+                                            TextRange(imageStart, imageStart + 1),
                                             resourceId = resource.id
                                         )
                                     }
