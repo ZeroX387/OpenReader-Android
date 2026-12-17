@@ -542,7 +542,7 @@ internal fun bookImagePlaceholders(
             val end = block.range.end - pageStart
             if (start >= 0 && end == start + 1 && end <= pageLength) {
                 androidx.compose.ui.text.AnnotatedString.Range(
-                    Placeholder(6.em, 6.em, PlaceholderVerticalAlign.Center),
+                    Placeholder(12.em, 9.em, PlaceholderVerticalAlign.Center),
                     start,
                     end
                 )
@@ -566,7 +566,7 @@ private fun rememberBookInlineContent(
         imageIds.associateWith { imageId ->
             val resource = resourcesById[imageId]
             InlineTextContent(
-                Placeholder(6.em, 6.em, PlaceholderVerticalAlign.Center)
+                Placeholder(12.em, 9.em, PlaceholderVerticalAlign.Center)
             ) { _ ->
                 val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
                     initialValue = null,
