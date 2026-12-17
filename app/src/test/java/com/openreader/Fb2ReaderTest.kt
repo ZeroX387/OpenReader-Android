@@ -3,6 +3,7 @@ package com.openreader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.kxml2.io.KXmlParser
 import java.nio.charset.Charset
 
 class Fb2ReaderTest {
@@ -59,7 +60,7 @@ class Fb2ReaderTest {
             </FictionBook>
         """.trimIndent()
 
-        val document = parseFb2Xml(xml)
+        val document = parseFb2Xml(xml, KXmlParser())
 
         assertEquals("Тестовая книга", document.title)
         assertEquals("Иван Автор", document.authors)
