@@ -233,8 +233,12 @@ internal fun replaceWholeWordWithRanges(
     val adjusted = ranges.mapNotNull { range ->
         val start = offsetMap[range.start.coerceIn(0, text.length)]
         val end = offsetMap[range.end.coerceIn(0, text.length)]
-        if (end > start) TextRange(start, end) else null
-    }.distinct().sortedBy { it.start }
+        when {
+            range.start == range.end -> TextRange(start, start)
+            end > start -> TextRange(start, end)
+            else -> null
+        }
+    }
     return output.toString() to adjusted
 }
 
@@ -268,8 +272,12 @@ internal fun replaceWordAtPositionWithRanges(
             range.start >= end -> range.end + delta
             else -> start + replacement.length
         }
-        if (e > s) TextRange(s, e) else null
-    }.distinct().sortedBy { it.start }
+        when {
+            range.start == range.end -> TextRange(s, s)
+            e > s -> TextRange(s, e)
+            else -> null
+        }
+    }
     return updated to adjusted
 }
 
@@ -291,6 +299,49 @@ internal fun applyWordCorrectionsWithRanges(
             replaceWordAtPositionWithRanges(text, correction.original, correction.replacement, correction.position, ranges)
         else replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
     }
+}
+
+/** Apply the same correction overlay to text, inline styles and semantic block offsets. */
+internal data class CorrectedReadingDocument(
+    val text: String,
+    val styles: List<InlineStyleRange>,
+    val blocks: List<DocumentBlock>
+)
+
+internal fun applyWordCorrectionsToDocument(
+    context: Context,
+    bookUri: String,
+    source: ReadingDocument,
+    collectionName: String = ""
+): CorrectedReadingDocument {
+    val collectionRules = loadCollectionWordCorrections(context, collectionName)
+    val bookRules = loadWordCorrections(context, bookUri)
+    val effectiveRules = collectionRules.filterNot { collectionRule ->
+        bookRules.any { it.scope != "local" && it.original.equals(collectionRule.original, ignoreCase = true) }
+    } + bookRules
+
+    var text = source.text
+    var styles = source.styles
+    var blocks = source.blocks
+    effectiveRules.forEach { correction ->
+        val ranges = styles.map { it.range } + blocks.map { it.range }
+        val mapped = if (correction.scope == "local" && correction.position >= 0) {
+            replaceWordAtPositionWithRanges(
+                text, correction.original, correction.replacement, correction.position, ranges
+            )
+        } else {
+            replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
+        }
+        text = mapped.first
+        val styleCount = styles.size
+        styles = styles.mapIndexed { index, style ->
+            style.copy(range = mapped.second[index])
+        }
+        blocks = blocks.mapIndexed { index, block ->
+            block.copy(range = mapped.second[styleCount + index])
+        }
+    }
+    return CorrectedReadingDocument(text, styles, blocks)
 }
 
 internal fun applyWordCorrectionsWithStyles(
