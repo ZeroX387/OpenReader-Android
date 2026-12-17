@@ -209,6 +209,19 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
             }
         } ?: error("Не удалось открыть EPUB.")
 
+        return parseEpubArchive(archiveFile, uri.toString()) { sourceUri, id, mediaType, bytes ->
+            storeEmbeddedBookResource(context, sourceUri, id, mediaType, bytes)
+        }
+    } finally {
+        archiveFile.delete()
+    }
+}
+
+internal fun parseEpubArchive(
+    archiveFile: java.io.File,
+    sourceUri: String,
+    resourceWriter: ((String, String, String, ByteArray) -> DocumentResource?)? = null
+): EpubDocument {
         ZipFile(archiveFile).use { zip ->
             val entries = zip.entries()
             var declaredExpandedBytes = 0L
@@ -270,7 +283,7 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 (element.localName ?: element.tagName.substringAfter(':')).lowercase()
 
             fun resolve(baseFile: String, href: String): String {
-                val cleanHref = Uri.decode(href.substringBefore('#').substringBefore('?'))
+                val cleanHref = decodeEpubArchivePath(href.substringBefore('#').substringBefore('?'))
                 val base = baseFile.substringBeforeLast('/', "")
                 val parts = mutableListOf<String>()
                 val combined = if (base.isBlank()) cleanHref else "$base/$cleanHref"
@@ -370,9 +383,8 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 } catch (_: Exception) {
                     null
                 } ?: return@mapNotNull null
-                storeEmbeddedBookResource(
-                    context,
-                    uri.toString(),
+                resourceWriter?.invoke(
+                    sourceUri,
                     resource.id,
                     resource.mediaType,
                     bytes
@@ -402,4 +414,10 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
     } finally {
         archiveFile.delete()
     }
+}
+
+private fun decodeEpubArchivePath(value: String): String = try {
+    java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
+} catch (_: Exception) {
+    value
 }
