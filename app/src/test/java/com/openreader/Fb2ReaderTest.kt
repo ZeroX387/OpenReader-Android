@@ -76,4 +76,36 @@ class Fb2ReaderTest {
         assertTrue(document.resources.any { it.id == "fb2:cover" })
     }
 
+    @Test
+    fun decodesReferencedBinaryImageAndUsesStoredResourceKey() {
+        val xml = """
+            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"
+                         xmlns:xlink="http://www.w3.org/1999/xlink">
+              <body><section><p>Перед рисунком <image xlink:href="#cover"/></p></section></body>
+              <binary id="cover" content-type="image/png">YWJj</binary>
+            </FictionBook>
+        """.trimIndent()
+        var receivedId = ""
+        var receivedMime = ""
+        var receivedBytes = byteArrayOf()
+
+        val document = parseFb2Xml(
+            xml,
+            KXmlParser(),
+            resourceWriter = { id, mime, bytes ->
+                receivedId = id
+                receivedMime = mime
+                receivedBytes = bytes
+                "/cache/cover.png"
+            }
+        )
+
+        assertEquals("cover", receivedId)
+        assertEquals("image/png", receivedMime)
+        assertEquals("abc", receivedBytes.toString(Charsets.UTF_8))
+        assertTrue(document.resources.any {
+            it.id == "fb2:cover" && it.cacheKey == "/cache/cover.png"
+        })
+    }
+
 }
