@@ -15,6 +15,23 @@ internal data class Fb2Document(
     val resources: List<DocumentResource> = emptyList()
 )
 
+internal fun decodeFb2Bytes(bytes: ByteArray): String {
+    val declaration = bytes.copyOfRange(0, minOf(bytes.size, 256)).toString(Charsets.ISO_8859_1)
+    val declaredEncoding = Regex("""encoding\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        .find(declaration)?.groupValues?.get(1)
+    val charset = try {
+        when {
+            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
+            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+            declaredEncoding != null -> java.nio.charset.Charset.forName(declaredEncoding)
+            else -> Charsets.UTF_8
+        }
+    } catch (_: Exception) {
+        Charsets.UTF_8
+    }
+    return String(bytes, charset).removePrefix("\uFEFF")
+}
+
 internal fun readFb2(context: Context, uri: Uri): Fb2Document {
     val input = context.contentResolver.openInputStream(uri)
         ?: error("Не удалось открыть FB2-файл.")
@@ -31,20 +48,7 @@ internal fun readFb2(context: Context, uri: Uri): Fb2Document {
         }
         output.toByteArray()
     }
-    val declaration = bytes.copyOfRange(0, minOf(bytes.size, 256)).toString(Charsets.ISO_8859_1)
-    val declaredEncoding = Regex("""encoding\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-        .find(declaration)?.groupValues?.get(1)
-    val charset = try {
-        when {
-            bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
-            bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
-            declaredEncoding != null -> java.nio.charset.Charset.forName(declaredEncoding)
-            else -> Charsets.UTF_8
-        }
-    } catch (_: Exception) {
-        Charsets.UTF_8
-    }
-    val xml = String(bytes, charset).removePrefix("\uFEFF")
+    val xml = decodeFb2Bytes(bytes)
     val parser = android.util.Xml.newPullParser()
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     parser.setInput(xml.reader())
