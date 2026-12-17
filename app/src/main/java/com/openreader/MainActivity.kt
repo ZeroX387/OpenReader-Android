@@ -1597,19 +1597,41 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 val percent = if (book.finished) 100 else if (book.length > 0) (prefs.getInt("page_char_" + book.uri.hashCode(), 0).toLong() * 100 / book.length).toInt().coerceIn(0, 99) else 0
                                                 LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                                                 Text("Прочитано: $percent%", style = MaterialTheme.typography.bodySmall)
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
                                                     IconButton(onClick = {
                                                         val i = books.indexOfFirst { it.uri == book.uri }
                                                         if (i >= 0) { books[i] = books[i].copy(favorite = !books[i].favorite); saveBooks(context, books) }
-                                                    }) { Text(if (book.favorite) "★" else "☆", color = if (book.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                                                    }) {
+                                                        Text(
+                                                            if (book.favorite) "★" else "☆",
+                                                            color = if (book.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
                                                     IconButton(onClick = {
                                                         val i = books.indexOfFirst { it.uri == book.uri }
                                                         if (i >= 0) { books[i] = books[i].copy(finished = !books[i].finished); saveBooks(context, books) }
-                                                    }) { Text(if (book.finished) "☑" else "☐", color = if (book.finished) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
-                                                }
-                                                Box {
-                                                    IconButton(onClick = { menuBookUri = book.uri }) { Text("⋮", style = MaterialTheme.typography.headlineMedium) }
-                                                    DropdownMenu(expanded = menuBookUri == book.uri, onDismissRequest = { menuBookUri = null }) {
+                                                    }) {
+                                                        Text(
+                                                            if (book.finished) "✓" else "○",
+                                                            color = if (book.finished) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                            style = MaterialTheme.typography.titleLarge
+                                                        )
+                                                    }
+                                                    IconButton(onClick = {
+                                                        collectionTarget = book
+                                                        collectionName = book.collection
+                                                    }) {
+                                                        Text("▤", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge)
+                                                    }
+                                                    Box {
+                                                        IconButton(onClick = { menuBookUri = book.uri }) {
+                                                            Text("⋮", style = MaterialTheme.typography.headlineMedium)
+                                                        }
+                                                        DropdownMenu(expanded = menuBookUri == book.uri, onDismissRequest = { menuBookUri = null }) {
                                                         DropdownMenuItem(text = { Text("Изменить название и автора") }, onClick = {
                                                             editingBook = book; editedTitle = book.title; editedAuthor = book.author; menuBookUri = null
                                                         })
