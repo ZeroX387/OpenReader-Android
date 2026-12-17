@@ -55,7 +55,7 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
                         if (run.endOffset <= run.startOffset) return@mapNotNull null
                         val bold = run.isBold
                         val italic = run.isItalic
-                        val underline = run.underlineCode != 0
+                        val underline = run.underlineCode.toInt() != 0
                         val strike = run.isStrikeThrough
                         if (!bold && !italic && !underline && !strike) null
                         else InlineStyleRange(
