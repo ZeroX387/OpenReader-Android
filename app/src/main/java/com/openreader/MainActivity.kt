@@ -881,20 +881,21 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     saveCachedBookText(context, book.uri, validated.text, validated.italicRanges)
                     validated
                     }
-                    // Apply corrections off the main thread while preserving source cache data.
-                    val normalized = normalizeBookText(loaded.text, loaded.italicRanges)
-                    if (normalized.text != loaded.text || normalized.italicRanges != loaded.italicRanges) {
-                        saveCachedBookText(context, book.uri, normalized.text, normalized.italicRanges)
+                    // Normalize once and remap all importer-provided semantic ranges together.
+                    // Corrections remain a separate text layer and do not mutate source metadata.
+                    val normalizedDocument = normalizeReadingDocument(loaded)
+                    if (normalizedDocument.text != loaded.text ||
+                        normalizedDocument.italicRanges != loaded.italicRanges
+                    ) {
+                        saveCachedBookText(
+                            context, book.uri, normalizedDocument.text, normalizedDocument.italicRanges
+                        )
                     }
                     val corrected = applyWordCorrectionsWithRanges(
-                        context, book.uri, normalized.text, normalized.italicRanges, book.collection
+                        context, book.uri, normalizedDocument.text,
+                        normalizedDocument.italicRanges, book.collection
                     )
-                    loaded.copy(
-                        text = normalized.text,
-                        italicRanges = normalized.italicRanges,
-                        blocks = paragraphBlocks(normalized.text),
-                        styles = normalized.italicRanges.map { InlineStyleRange(it, italic = true) }
-                    ).validated() to corrected
+                    normalizedDocument to corrected
                 }
                 content = corrected.first
                 italicRanges = corrected.second
