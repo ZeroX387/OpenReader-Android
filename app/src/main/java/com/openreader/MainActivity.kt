@@ -568,8 +568,8 @@ private fun styledPage(
             }
             addStyle(
                 SpanStyle(
-                    fontWeight = if (semantic.bold) FontWeight.Bold else FontWeight.Normal,
-                    fontStyle = if (semantic.italic) FontStyle.Italic else FontStyle.Normal,
+                    fontWeight = if (semantic.bold) FontWeight.Bold else null,
+                    fontStyle = if (semantic.italic) FontStyle.Italic else null,
                     textDecoration = decorations.takeIf { it.isNotEmpty() }?.let {
                         androidx.compose.ui.text.style.TextDecoration.combine(it)
                     }
