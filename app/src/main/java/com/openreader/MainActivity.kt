@@ -1474,13 +1474,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                         }
                                                     }
                                                     if (added > 0) saveBooks(context, books)
-                                                    val scanWarnings = buildList {
-                                                        if (scanResult.depthLimitReached) add("достигнут лимит глубины 12 уровней")
-                                                        if (scanResult.bookLimitReached) add("достигнут лимит 10 000 книг")
-                                                        if (scanResult.inaccessibleFolderCount > 0) {
-                                                            add("не удалось прочитать папок: ${scanResult.inaccessibleFolderCount}")
-                                                        }
-                                                    }
+                                                    val scanWarnings = describeScanWarnings(scanResult)
                                                     scanMessage = buildString {
                                                         append("Найдено: ${discovered.size}. Добавлено новых: $added.")
                                                         if (scanWarnings.isNotEmpty()) append(" Предупреждение: ${scanWarnings.joinToString("; ")}.")
