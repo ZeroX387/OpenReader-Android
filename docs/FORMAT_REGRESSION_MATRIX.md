@@ -13,8 +13,8 @@
 | Сохранение resource-only блока и якоря изображения | ReadingDocumentTest | Добавлено; CI run #445 прошёл успешно на коммите 6ae9fef; последующие изменения импортёра ещё проверяются |
 | Границы страниц без повторов/пропусков строк | ReaderPaginationTest | Добавлено; CI run #445 прошёл успешно на коммите 6ae9fef; последующие изменения импортёра ещё проверяются |
 | Импорт повреждённых файлов | Синтетические файлы | Частично: отдельные парсерные ошибки обрабатываются; общий набор повреждённых файлов ещё не создан |
-| Inline image placeholders / offsets | BookImageRenderingTest, ImageOffsetMigrationTest | Добавлено; CI #50098834691 прошёл |
-| Безопасное определение MIME и лимиты изображений | BookResourceStoreTest, MobiTextReaderTest | Добавлено; CI #50098834691 прошёл |
+| Inline image placeholders / offsets | BookImageRenderingTest, ImageOffsetMigrationTest | Добавлено; CI #603 прошёл |
+| Безопасное определение MIME и лимиты изображений | BookResourceStoreTest, MobiTextReaderTest | Добавлено; CI #603 прошёл |
 | Геометрия PDF zoom/pan и миграция старого состояния | PdfViewportTransformTest | Добавлено; CI #607 прошёл unit tests, debug build, подпись и загрузку артефакта |
 | Интеграционные тесты реальных DOC/MOBI файлов | Реальные бинарные fixtures | Не реализовано: пока есть тесты нормализации DOC и вспомогательного HTML/MIME MOBI, но нет бинарных fixtures |
 | Интеграционные тесты каждого импортёра | Android/instrumented tests | Не реализовано |
