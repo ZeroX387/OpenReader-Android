@@ -242,6 +242,10 @@ class SimplePdfActivity : ComponentActivity() {
                 val nextZoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f)
                 val appliedFactor = nextZoom / zoom.coerceAtLeast(1f)
                 zoom = nextZoom
+                if (zoom <= 1.02f) {
+                    panX = 0f
+                    panY = 0f
+                }
                 applyImageMatrix(detector.focusX, detector.focusY, appliedFactor)
                 savePageTransform()
                 return true
