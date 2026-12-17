@@ -1093,7 +1093,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             italicRanges = cachedItalicRanges ?: emptyList()
                         )
                     } else {
-                    val parsed = if (book.format == "epub") {
+                    val parsed = traceReaderSection("OR.parse") {
+                        if (book.format == "epub") {
                         val doc = readEpub(context, Uri.parse(book.uri))
                         ReadingDocument(doc.text, doc.title, doc.author, "epub", doc.italicRanges, doc.blocks, doc.styles, doc.resources)
                     } else if (book.format == "docx") {
@@ -1136,14 +1137,17 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             shiftedStyles,
                             doc.resources
                         )
-                    } else readTxtDocument(context, Uri.parse(book.uri))
-                    val validated = parsed.validated()
+                        } else readTxtDocument(context, Uri.parse(book.uri))
+                    }
+                    val validated = traceReaderSection("OR.validate") { parsed.validated() }
                     saveCachedBookText(context, book.uri, validated.text, validated.italicRanges)
                     validated
                     }
                     // Normalize once and remap all importer-provided semantic ranges together.
                     // Corrections remain a separate text layer and do not mutate source metadata.
-                    val normalizedDocument = normalizeReadingDocument(loaded)
+                    val normalizedDocument = traceReaderSection("OR.normalize") {
+                        normalizeReadingDocument(loaded)
+                    }
                     if (normalizedDocument.text != loaded.text ||
                         normalizedDocument.italicRanges != loaded.italicRanges
                     ) {
@@ -1151,9 +1155,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             context, book.uri, normalizedDocument.text, normalizedDocument.italicRanges
                         )
                     }
-                    val corrected = applyWordCorrectionsToDocument(
-                        context, book.uri, normalizedDocument, book.collection
-                    )
+                    val corrected = traceReaderSection("OR.corrections") {
+                        applyWordCorrectionsToDocument(
+                            context, book.uri, normalizedDocument, book.collection
+                        )
+                    }
                     normalizedDocument to corrected
                 }
                 content = correctedDocument.text
@@ -1502,20 +1508,22 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             produceState<ReaderPageMap?>(initialValue = null, content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
                                 if (boundsStable && widthPx > 0 && heightPx > 0) {
                                     value = withContext(Dispatchers.Default) {
-                                        val measured = textMeasurer.measure(
-                                            text = styledPage(
-                                                content, 0, italicRanges, indentSizeForLayout,
-                                                inlineStyles = inlineStyles,
-                                                semanticBlocks = semanticBlocks,
-                                                imageResources = semanticResources
-                                            ),
-                                            style = readerTextStyle,
-                                            constraints = Constraints(maxWidth = widthPx),
-                                            placeholders = bookImagePlaceholders(
-                                                0, content.length, semanticBlocks, semanticResources
+                                        traceReaderSection("OR.paginate") {
+                                            val measured = textMeasurer.measure(
+                                                text = styledPage(
+                                                    content, 0, italicRanges, indentSizeForLayout,
+                                                    inlineStyles = inlineStyles,
+                                                    semanticBlocks = semanticBlocks,
+                                                    imageResources = semanticResources
+                                                ),
+                                                style = readerTextStyle,
+                                                constraints = Constraints(maxWidth = widthPx),
+                                                placeholders = bookImagePlaceholders(
+                                                    0, content.length, semanticBlocks, semanticResources
+                                                )
                                             )
-                                        )
-                                        createReaderPageMap(measured, heightPx)
+                                            createReaderPageMap(measured, heightPx)
+                                        }
                                     }
                                 }
                             }
