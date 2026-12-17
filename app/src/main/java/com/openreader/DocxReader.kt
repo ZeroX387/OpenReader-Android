@@ -9,7 +9,7 @@ import java.util.zip.ZipInputStream
 internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
     val input = context.contentResolver.openInputStream(uri)
         ?: error("Не удалось открыть DOCX-файл.")
-    input.use { source ->
+    val xml = input.use { source ->
         ZipInputStream(source).use { zip ->
             var documentXml: String? = null
             while (true) {
@@ -30,9 +30,17 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                 }
                 zip.closeEntry()
             }
+            documentXml ?: error("В DOCX не найден основной текст документа.")
+        }
+    }
+    return parseDocxXml(xml)
+}
 
-            val xml = documentXml ?: error("В DOCX не найден основной текст документа.")
-            val parser = android.util.Xml.newPullParser()
+internal fun parseDocxXml(
+    xml: String,
+    parser: XmlPullParser = android.util.Xml.newPullParser()
+): ReadingDocument {
+            parser
             parser.setInput(xml.reader())
             val result = StringBuilder()
             val styles = mutableListOf<InlineStyleRange>()
@@ -229,6 +237,4 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
             ).also {
                 require(it.text.isNotBlank()) { "В DOCX не найден текст." }
             }
-        }
-    }
 }
