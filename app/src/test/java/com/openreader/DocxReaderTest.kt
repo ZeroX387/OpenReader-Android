@@ -49,4 +49,31 @@ class DocxReaderTest {
         assertTrue(document.styles.any { it.underline })
         assertTrue(document.styles.any { it.strikeThrough })
     }
+    @Test
+    fun keepsEmbeddedImageRelationshipAsAResourceBlock() {
+        val xml = """
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                        xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+                        xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+              <w:body>
+                <w:p><w:r><w:t>До рисунка</w:t></w:r>
+                  <w:r><w:drawing><a:blip r:embed="rId5"/></w:drawing></w:r>
+                </w:p>
+              </w:body>
+            </w:document>
+        """.trimIndent()
+        val resource = DocumentResource("docx:rId5", "image/png", "/cache/image.png")
+
+        val document = parseDocxXml(
+            xml,
+            KXmlParser(),
+            mapOf("rId5" to resource)
+        )
+
+        assertTrue(document.blocks.any {
+            it.type == DocumentBlockType.IMAGE && it.resourceId == "docx:rId5"
+        })
+        assertTrue(document.resources.any { it.id == "docx:rId5" })
+    }
+
 }
