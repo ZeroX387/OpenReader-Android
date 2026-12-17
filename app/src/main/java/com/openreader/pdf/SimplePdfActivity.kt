@@ -71,6 +71,8 @@ class SimplePdfActivity : ComponentActivity() {
     private var currentPage = 0
     private var renderGeneration = 0
     private var zoom = 1f
+    private var panX = 0f
+    private var panY = 0f
     private val pageIndexState = mutableIntStateOf(0)
     private val pageCountState = mutableIntStateOf(0)
 
@@ -88,8 +90,13 @@ class SimplePdfActivity : ComponentActivity() {
     private val bottomPaddingDp = 16
     private val readerThemeState = mutableStateOf("paper")
     private val progressPrefs by lazy { getSharedPreferences("pdf_progress", MODE_PRIVATE) }
+    private val documentKey: String
+        get() = (intent.data?.toString() ?: "unknown").hashCode().toString()
     private val progressKey: String
-        get() = "page_" + (intent.data?.toString() ?: "unknown").hashCode()
+        get() = "page_" + documentKey
+    private fun zoomKey(page: Int) = "zoom_" + documentKey + "_" + page
+    private fun panXKey(page: Int) = "pan_x_" + documentKey + "_" + page
+    private fun panYKey(page: Int) = "pan_y_" + documentKey + "_" + page
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -232,6 +239,7 @@ class SimplePdfActivity : ComponentActivity() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 zoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f)
                 applyImageMatrix(detector.focusX, detector.focusY, detector.scaleFactor)
+                savePageTransform()
                 return true
             }
         })
@@ -249,6 +257,18 @@ class SimplePdfActivity : ComponentActivity() {
                     }
                     else -> toggleReaderBars()
                 }
+                return true
+            }
+            override fun onScroll(
+                e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float
+            ): Boolean {
+                if (zoom <= 1.02f) return false
+                pageView.imageMatrix = Matrix(pageView.imageMatrix).apply {
+                    postTranslate(-distanceX, -distanceY)
+                }
+                panX += -distanceX / pageView.width.toFloat().coerceAtLeast(1f)
+                panY += -distanceY / pageView.height.toFloat().coerceAtLeast(1f)
+                savePageTransform()
                 return true
             }
             override fun onFling(
@@ -396,7 +416,9 @@ class SimplePdfActivity : ComponentActivity() {
         requestedPage = safeIndex
         renderGeneration++
         val generation = renderGeneration
-        zoom = 1f
+        zoom = progressPrefs.getFloat(zoomKey(safeIndex), 1f).coerceIn(1f, 4f)
+        panX = progressPrefs.getFloat(panXKey(safeIndex), 0f).coerceIn(-2f, 2f)
+        panY = progressPrefs.getFloat(panYKey(safeIndex), 0f).coerceIn(-2f, 2f)
         progressPrefs.edit().putInt(progressKey, safeIndex).apply()
         progress.visibility = View.VISIBLE
 
@@ -472,7 +494,10 @@ class SimplePdfActivity : ComponentActivity() {
     private fun displayBitmap(bitmap: Bitmap) {
         pageView.setImageBitmap(bitmap)
         pageView.post {
-            if (!destroyed) resetImageMatrix()
+            if (!destroyed) {
+                resetImageMatrix()
+                restorePageTransform()
+            }
         }
     }
 
@@ -490,6 +515,32 @@ class SimplePdfActivity : ComponentActivity() {
         pageView.imageMatrix = Matrix().apply {
             setScale(scale, scale)
             postTranslate(dx, dy)
+        }
+    }
+
+    private fun savePageTransform() {
+        if (!::pageView.isInitialized || pageView.width <= 0 || pageView.height <= 0) return
+        progressPrefs.edit()
+            .putFloat(zoomKey(currentPage), zoom.coerceIn(1f, 4f))
+            .putFloat(panXKey(currentPage), panX.coerceIn(-2f, 2f))
+            .putFloat(panYKey(currentPage), panY.coerceIn(-2f, 2f))
+            .apply()
+    }
+
+    private fun restorePageTransform() {
+        val width = pageView.width.toFloat().coerceAtLeast(1f)
+        val height = pageView.height.toFloat().coerceAtLeast(1f)
+        val savedZoom = progressPrefs.getFloat(zoomKey(currentPage), zoom).coerceIn(1f, 4f)
+        val savedPanX = progressPrefs.getFloat(panXKey(currentPage), panX).coerceIn(-2f, 2f)
+        val savedPanY = progressPrefs.getFloat(panYKey(currentPage), panY).coerceIn(-2f, 2f)
+        zoom = savedZoom
+        panX = savedPanX
+        panY = savedPanY
+        if (savedZoom > 1.001f || savedPanX != 0f || savedPanY != 0f) {
+            pageView.imageMatrix = Matrix(pageView.imageMatrix).apply {
+                postScale(savedZoom, savedZoom, width / 2f, height / 2f)
+                postTranslate(savedPanX * width, savedPanY * height)
+            }
         }
     }
 
