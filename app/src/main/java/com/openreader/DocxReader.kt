@@ -40,8 +40,7 @@ internal fun parseDocxXml(
     xml: String,
     parser: XmlPullParser = android.util.Xml.newPullParser()
 ): ReadingDocument {
-            parser
-            parser.setInput(xml.reader())
+    parser.setInput(xml.reader())
             val result = StringBuilder()
             val styles = mutableListOf<InlineStyleRange>()
             val blocks = mutableListOf<DocumentBlock>()
