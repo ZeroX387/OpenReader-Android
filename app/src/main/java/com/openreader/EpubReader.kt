@@ -289,7 +289,11 @@ internal fun readEpub(context: Context, uri: Uri): EpubDocument {
                 val chapterBytes = readEntry(chapterPath)
                 val chapter = try {
                     parseXml(chapterBytes)
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    android.util.Log.w(
+                        "OpenReaderEPUB",
+                        "XHTML parsing failed; using text fallback: ${error.javaClass.simpleName}"
+                    )
                     // Retain readable text for imperfect XHTML while marking semantics unavailable.
                     val html = chapterBytes.toString(Charsets.UTF_8)
                     val body = Regex("<body\\b[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
