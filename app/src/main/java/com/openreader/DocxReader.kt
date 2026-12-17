@@ -259,6 +259,17 @@ internal fun parseDocxXml(
                                     runUnderline = value == null || value !in setOf("0", "false", "off", "none")
                                 }
                                 "strike", "dstrike" -> if (inRunProperties) runStrike = enabledProperty()
+                                "blip" -> {
+                                    val relationshipId = attributeValue("embed")
+                                    val resource = relationshipId?.let { resourcesByRelationship[it] }
+                                    if (resource != null) {
+                                        blocks += DocumentBlock(
+                                            DocumentBlockType.IMAGE,
+                                            TextRange(result.length, result.length),
+                                            resourceId = resource.id
+                                        )
+                                    }
+                                }
                                 "t" -> inText = true
                                 "tab" -> result.append('\t')
                                 "br", "cr" -> result.append('\n')
