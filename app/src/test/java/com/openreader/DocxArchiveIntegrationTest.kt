@@ -6,6 +6,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.kxml2.io.KXmlParser
 import org.junit.Test
 
 class DocxArchiveIntegrationTest {
@@ -52,7 +53,8 @@ class DocxArchiveIntegrationTest {
         var storedImageBytes = 0
         val document = parseDocxArchive(
             ByteArrayInputStream(bytes),
-            "test://openreader/fixture.docx"
+            "test://openreader/fixture.docx",
+            parserFactory = { KXmlParser() }
         ) { sourceUri, id, mediaType, payload ->
             assertTrue(sourceUri.endsWith("fixture.docx"))
             assertTrue(id == "docx:rId1")
