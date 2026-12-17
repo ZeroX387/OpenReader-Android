@@ -237,8 +237,10 @@ class SimplePdfActivity : ComponentActivity() {
 
         scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
-                zoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f)
-                applyImageMatrix(detector.focusX, detector.focusY, detector.scaleFactor)
+                val nextZoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f)
+                val appliedFactor = nextZoom / zoom.coerceAtLeast(1f)
+                zoom = nextZoom
+                applyImageMatrix(detector.focusX, detector.focusY, appliedFactor)
                 savePageTransform()
                 return true
             }
@@ -259,18 +261,6 @@ class SimplePdfActivity : ComponentActivity() {
                 }
                 return true
             }
-            override fun onScroll(
-                e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float
-            ): Boolean {
-                if (zoom <= 1.02f) return false
-                pageView.imageMatrix = Matrix(pageView.imageMatrix).apply {
-                    postTranslate(-distanceX, -distanceY)
-                }
-                panX += -distanceX / pageView.width.toFloat().coerceAtLeast(1f)
-                panY += -distanceY / pageView.height.toFloat().coerceAtLeast(1f)
-                savePageTransform()
-                return true
-            }
             override fun onFling(
                 e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float
             ): Boolean {
@@ -287,13 +277,14 @@ class SimplePdfActivity : ComponentActivity() {
             override fun onScroll(
                 e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float
             ): Boolean {
-                if (canPanPage()) {
-                    pageView.imageMatrix = Matrix(pageView.imageMatrix).apply {
-                        postTranslate(-distanceX, -distanceY)
-                    }
-                    return true
+                if (!canPanPage()) return false
+                pageView.imageMatrix = Matrix(pageView.imageMatrix).apply {
+                    postTranslate(-distanceX, -distanceY)
                 }
-                return false
+                panX += -distanceX / pageView.width.toFloat().coerceAtLeast(1f)
+                panY += -distanceY / pageView.height.toFloat().coerceAtLeast(1f)
+                savePageTransform()
+                return true
             }
         })
 
