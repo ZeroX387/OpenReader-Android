@@ -117,4 +117,26 @@ class ReadingDocumentTest {
         assertEquals("Caption", normalized.text.substring(normalized.blocks.last().range.start, normalized.blocks.last().range.end))
     }
 
+    @Test
+    fun normalizationPreservesNonzeroImageAnchor() {
+        val document = ReadingDocument(
+            text = "Before\\n\\nAfter",
+            blocks = listOf(
+                DocumentBlock(
+                    DocumentBlockType.IMAGE,
+                    TextRange(8, 8),
+                    resourceId = "inline-image"
+                )
+            ),
+            resources = listOf(
+                DocumentResource("inline-image", "image/png", "cache/inline-image")
+            )
+        )
+
+        val normalized = normalizeReadingDocument(document)
+
+        assertEquals("Before\\nAfter", normalized.text)
+        assertEquals(TextRange(7, 7), normalized.blocks.single().range)
+    }
+
 }
