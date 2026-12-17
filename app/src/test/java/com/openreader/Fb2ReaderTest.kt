@@ -55,6 +55,7 @@ class Fb2ReaderTest {
                   <list><p>Элемент списка</p></list>
                   <epigraph><p>Цитата</p></epigraph>
                   <p>Изображение <image xlink:href="#cover"/></p>
+                  <table><tr><td>Ячейка А</td><td>Ячейка Б</td></tr></table>
                 </section>
               </body>
             </FictionBook>
@@ -69,6 +70,8 @@ class Fb2ReaderTest {
         assertTrue(document.blocks.any { it.type == DocumentBlockType.LIST_ITEM })
         assertTrue(document.blocks.any { it.type == DocumentBlockType.BLOCK_QUOTE })
         assertTrue(document.blocks.any { it.type == DocumentBlockType.IMAGE })
+        assertTrue(document.text.contains("Ячейка А\tЯчейка Б"))
+        assertTrue(document.blocks.any { it.type == DocumentBlockType.TABLE })
         assertTrue(document.styles.any { it.italic })
         assertTrue(document.styles.any { it.bold })
         assertTrue(document.styles.any { it.strikeThrough })
