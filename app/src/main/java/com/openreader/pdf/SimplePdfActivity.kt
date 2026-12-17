@@ -239,14 +239,18 @@ class SimplePdfActivity : ComponentActivity() {
 
         scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
-                val nextZoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f)
-                val appliedFactor = nextZoom / zoom.coerceAtLeast(1f)
-                zoom = nextZoom
-                if (zoom <= 1.02f) {
-                    panX = 0f
-                    panY = 0f
-                }
-                applyImageMatrix(detector.focusX, detector.focusY, appliedFactor)
+                val geometry = currentViewportGeometry() ?: return false
+                val next = PdfViewportTransform.zoomAt(
+                    PdfViewportState(zoom, panX, panY),
+                    geometry,
+                    zoom * detector.scaleFactor,
+                    detector.focusX,
+                    detector.focusY
+                )
+                zoom = next.zoom
+                panX = next.panX
+                panY = next.panY
+                applyCurrentImageMatrix()
                 savePageTransform()
                 return true
             }
@@ -283,12 +287,13 @@ class SimplePdfActivity : ComponentActivity() {
             override fun onScroll(
                 e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float
             ): Boolean {
-                if (!canPanPage()) return false
-                pageView.imageMatrix = Matrix(pageView.imageMatrix).apply {
-                    postTranslate(-distanceX, -distanceY)
-                }
-                panX += -distanceX / pageView.width.toFloat().coerceAtLeast(1f)
-                panY += -distanceY / pageView.height.toFloat().coerceAtLeast(1f)
+                val geometry = currentViewportGeometry() ?: return false
+                val current = PdfViewportState(zoom, panX, panY)
+                if (!PdfViewportTransform.canPan(current, geometry)) return false
+                val next = PdfViewportTransform.panBy(current, geometry, distanceX, distanceY)
+                panX = next.panX
+                panY = next.panY
+                applyCurrentImageMatrix()
                 savePageTransform()
                 return true
             }
@@ -414,8 +419,6 @@ class SimplePdfActivity : ComponentActivity() {
         renderGeneration++
         val generation = renderGeneration
         zoom = progressPrefs.getFloat(zoomKey(safeIndex), 1f).coerceIn(1f, 4f)
-        panX = progressPrefs.getFloat(panXKey(safeIndex), 0f).coerceIn(-2f, 2f)
-        panY = progressPrefs.getFloat(panYKey(safeIndex), 0f).coerceIn(-2f, 2f)
         progressPrefs.edit().putInt(progressKey, safeIndex).apply()
         progress.visibility = View.VISIBLE
 
@@ -517,52 +520,76 @@ class SimplePdfActivity : ComponentActivity() {
         }
     }
 
+    private fun transformVersionKey(page: Int) = "transform_v2_" + documentKey + "_" + page
+
     private fun savePageTransform() {
         if (!::pageView.isInitialized || pageView.width <= 0 || pageView.height <= 0) return
+        val safe = PdfViewportTransform.normalized(PdfViewportState(zoom, panX, panY))
+        zoom = safe.zoom
+        panX = safe.panX
+        panY = safe.panY
         progressPrefs.edit()
-            .putFloat(zoomKey(currentPage), zoom.coerceIn(1f, 4f))
-            .putFloat(panXKey(currentPage), panX.coerceIn(-2f, 2f))
-            .putFloat(panYKey(currentPage), panY.coerceIn(-2f, 2f))
+            .putFloat(zoomKey(currentPage), safe.zoom)
+            .putFloat(panXKey(currentPage), safe.panX)
+            .putFloat(panYKey(currentPage), safe.panY)
+            .putBoolean(transformVersionKey(currentPage), true)
             .apply()
     }
 
+    private fun currentViewportGeometry(): PdfViewportGeometry? {
+        val drawable = pageView.drawable ?: return null
+        val width = pageView.width.toFloat()
+        val height = pageView.height.toFloat()
+        if (width <= 0f || height <= 0f || drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) {
+            return null
+        }
+        return PdfViewportGeometry(
+            viewWidth = width,
+            viewHeight = height,
+            bitmapWidth = drawable.intrinsicWidth.toFloat(),
+            bitmapHeight = drawable.intrinsicHeight.toFloat()
+        )
+    }
+
+    private fun applyCurrentImageMatrix() {
+        val geometry = currentViewportGeometry() ?: return
+        val state = PdfViewportTransform.normalized(PdfViewportState(zoom, panX, panY))
+        val offset = PdfViewportTransform.offset(state, geometry)
+        val scale = geometry.baseScale * state.zoom
+        pageView.imageMatrix = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(offset.x, offset.y)
+        }
+    }
+
     private fun restorePageTransform() {
-        val width = pageView.width.toFloat().coerceAtLeast(1f)
-        val height = pageView.height.toFloat().coerceAtLeast(1f)
-        val savedZoom = progressPrefs.getFloat(zoomKey(currentPage), zoom).coerceIn(1f, 4f)
-        val savedPanX = progressPrefs.getFloat(panXKey(currentPage), panX).coerceIn(-2f, 2f)
-        val savedPanY = progressPrefs.getFloat(panYKey(currentPage), panY).coerceIn(-2f, 2f)
-        zoom = savedZoom
-        panX = savedPanX
-        panY = savedPanY
-        if (savedZoom > 1.001f || savedPanX != 0f || savedPanY != 0f) {
-            pageView.imageMatrix = Matrix(pageView.imageMatrix).apply {
-                postScale(savedZoom, savedZoom, width / 2f, height / 2f)
-                postTranslate(savedPanX * width, savedPanY * height)
-            }
+        val geometry = currentViewportGeometry() ?: return
+        val savedZoom = progressPrefs.getFloat(zoomKey(currentPage), 1f).coerceIn(1f, 4f)
+        val savedPanX = progressPrefs.getFloat(panXKey(currentPage), 0f)
+        val savedPanY = progressPrefs.getFloat(panYKey(currentPage), 0f)
+        val state = if (progressPrefs.getBoolean(transformVersionKey(currentPage), false)) {
+            PdfViewportTransform.normalized(PdfViewportState(savedZoom, savedPanX, savedPanY))
+        } else {
+            PdfViewportTransform.fromLegacy(savedZoom, savedPanX, savedPanY, geometry)
+        }
+        zoom = state.zoom
+        panX = state.panX
+        panY = state.panY
+        applyCurrentImageMatrix()
+        if (!progressPrefs.getBoolean(transformVersionKey(currentPage), false)) {
+            savePageTransform()
         }
     }
 
     private fun canPanPage(): Boolean {
-        if (zoom > 1.02f) return true
-        val drawable = pageView.drawable ?: return false
-        val width = pageView.width.toFloat()
-        val height = pageView.height.toFloat()
-        if (width <= 0f || height <= 0f || drawable.intrinsicWidth <= 0) return false
-        val fitScale = width / drawable.intrinsicWidth
-        return drawable.intrinsicHeight * fitScale > height + 1f
+        val geometry = currentViewportGeometry() ?: return false
+        return PdfViewportTransform.canPan(PdfViewportState(zoom, panX, panY), geometry)
     }
 
     private fun toggleReaderBars() {
         val visible = topBar.visibility != View.VISIBLE
         topBar.visibility = if (visible) View.VISIBLE else View.GONE
         bottomBar.visibility = if (visible) View.VISIBLE else View.GONE
-    }
-
-    private fun applyImageMatrix(focusX: Float, focusY: Float, factor: Float) {
-        pageView.imageMatrix = Matrix(pageView.imageMatrix).apply {
-            postScale(factor, factor, focusX, focusY)
-        }
     }
 
     private fun handlePageTouch(event: MotionEvent): Boolean {
