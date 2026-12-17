@@ -139,6 +139,7 @@ internal fun parseFb2Xml(
                         "text-author", "epigraph", "cite", "poem" ->
                             beginBlock(tag, DocumentBlockType.BLOCK_QUOTE)
                         "table" -> beginBlock(tag, DocumentBlockType.TABLE)
+                        "td", "th" -> if (body.isNotEmpty() && body.last() != '\n' && body.last() != '\t') body.append('\t')
                         "empty-line" -> body.append('\n')
                         "emphasis", "strong", "strikethrough", "a" -> {
                             val href = if (tag == "a") attribute("href") else null
@@ -206,6 +207,10 @@ internal fun parseFb2Xml(
                                 styles += InlineStyleRange(range, bold = true)
                             }
                         }
+                        if (body.isNotEmpty() && body.last() != '\n') body.append('\n')
+                    }
+                    if (tag == "tr") {
+                        if (body.isNotEmpty() && body.last() == '\t') body.setLength(body.length - 1)
                         if (body.isNotEmpty() && body.last() != '\n') body.append('\n')
                     }
                     if (tag == "list") listDepth = (listDepth - 1).coerceAtLeast(0)
