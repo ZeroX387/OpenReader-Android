@@ -116,7 +116,7 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                                     tableStarts.addLast(result.length)
                                 }
                                 "p" -> {
-                                    if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
+                                    if (result.isNotEmpty() && result.last() != '\n' && result.last() != '\t') result.append('\n')
                                     inParagraph = true
                                     paragraphStart = result.length
                                     paragraphType = DocumentBlockType.PARAGRAPH
@@ -183,12 +183,14 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
                                     inParagraph = false
                                     if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
                                 }
-                                "tc" -> if (tableDepth > 0 && result.isNotEmpty() &&
-                                    result.last() != '\t' && result.last() != '\n'
-                                ) result.append('\t')
-                                "tr" -> if (tableDepth > 0 && result.isNotEmpty() &&
-                                    result.last() != '\n'
-                                ) result.append('\n')
+                                "tc" -> if (tableDepth > 0 && result.isNotEmpty()) {
+                                    if (result.last() == '\n') result.setLength(result.length - 1)
+                                    if (result.isNotEmpty() && result.last() != '\t') result.append('\t')
+                                }
+                                "tr" -> if (tableDepth > 0 && result.isNotEmpty()) {
+                                    if (result.last() == '\t') result.setLength(result.length - 1)
+                                    if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
+                                }
                                 "tbl" -> {
                                     if (tableStarts.isNotEmpty()) {
                                         val start = tableStarts.removeLast()
