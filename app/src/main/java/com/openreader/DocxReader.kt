@@ -9,60 +9,70 @@ import java.util.zip.ZipInputStream
 internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
     val input = context.contentResolver.openInputStream(uri)
         ?: error("Не удалось открыть DOCX-файл.")
+    return input.use { source ->
+        parseDocxArchive(source, uri.toString()) { sourceUri, id, mediaType, bytes ->
+            storeEmbeddedBookResource(context, sourceUri, id, mediaType, bytes)
+        }
+    }
+}
+
+internal fun parseDocxArchive(
+    input: java.io.InputStream,
+    sourceUri: String,
+    resourceWriter: ((String, String, String, ByteArray) -> DocumentResource?)? = null
+): ReadingDocument {
     var documentXml: String? = null
     var relationshipsXml: String? = null
     val mediaEntries = linkedMapOf<String, ByteArray>()
     var totalExpanded = 0L
     var totalMediaBytes = 0L
 
-    input.use { source ->
-        ZipInputStream(source).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (entry.isDirectory) {
-                    zip.closeEntry()
-                    continue
-                }
-                val isDocument = entry.name == "word/document.xml"
-                val isRelationships = entry.name == "word/_rels/document.xml.rels"
-                val isMedia = entry.name.startsWith("word/media/") &&
-                    entry.name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp")
-                if (!isDocument && !isRelationships && !isMedia) {
-                    zip.closeEntry()
-                    continue
-                }
-
-                val perEntryLimit = when {
-                    isDocument -> 10_000_000
-                    isRelationships -> 1_000_000
-                    else -> MAX_EMBEDDED_IMAGE_BYTES
-                }
-                if (entry.size > perEntryLimit) {
-                    zip.closeEntry()
-                    continue
-                }
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = zip.read(buffer)
-                    if (count < 0) break
-                    totalExpanded += count
-                    if (totalExpanded > 35_000_000L || output.size() + count > perEntryLimit) {
-                        error("Распакованное содержимое DOCX превышает допустимый размер.")
-                    }
-                    output.write(buffer, 0, count)
-                }
-                val bytes = output.toByteArray()
-                when {
-                    isDocument -> documentXml = bytes.toString(Charsets.UTF_8)
-                    isRelationships -> relationshipsXml = bytes.toString(Charsets.UTF_8)
-                    isMedia -> {
-                        totalMediaBytes += bytes.size
-                        if (totalMediaBytes <= 20_000_000L) mediaEntries[entry.name] = bytes
-                    }
-                }
+    ZipInputStream(input).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (entry.isDirectory) {
                 zip.closeEntry()
+                continue
             }
+            val isDocument = entry.name == "word/document.xml"
+            val isRelationships = entry.name == "word/_rels/document.xml.rels"
+            val isMedia = entry.name.startsWith("word/media/") &&
+                entry.name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp")
+            if (!isDocument && !isRelationships && !isMedia) {
+                zip.closeEntry()
+                continue
+            }
+
+            val perEntryLimit = when {
+                isDocument -> 10_000_000
+                isRelationships -> 1_000_000
+                else -> MAX_EMBEDDED_IMAGE_BYTES
+            }
+            if (entry.size > perEntryLimit) {
+                zip.closeEntry()
+                continue
+            }
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = zip.read(buffer)
+                if (count < 0) break
+                totalExpanded += count
+                if (totalExpanded > 35_000_000L || output.size() + count > perEntryLimit) {
+                    error("Распакованное содержимое DOCX превышает допустимый размер.")
+                }
+                output.write(buffer, 0, count)
+            }
+            val bytes = output.toByteArray()
+            when {
+                isDocument -> documentXml = bytes.toString(Charsets.UTF_8)
+                isRelationships -> relationshipsXml = bytes.toString(Charsets.UTF_8)
+                isMedia -> {
+                    totalMediaBytes += bytes.size
+                    if (totalMediaBytes <= 20_000_000L) mediaEntries[entry.name] = bytes
+                }
+            }
+            zip.closeEntry()
         }
     }
 
@@ -77,9 +87,8 @@ internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
             "webp" -> "image/webp"
             else -> return@mapNotNull null
         }
-        storeEmbeddedBookResource(
-            context, uri.toString(), "docx:$relationshipId", mediaType, bytes
-        )?.let { relationshipId to it }
+        resourceWriter?.invoke(sourceUri, "docx:$relationshipId", mediaType, bytes)
+            ?.let { relationshipId to it }
     }.toMap()
     return parseDocxXml(xml, resourcesByRelationship = resources)
 }
