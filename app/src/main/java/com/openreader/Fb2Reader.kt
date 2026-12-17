@@ -52,8 +52,10 @@ internal fun readFb2(context: Context, uri: Uri): Fb2Document {
     return parseFb2Xml(xml)
 }
 
-internal fun parseFb2Xml(xml: String): Fb2Document {
-    val parser = android.util.Xml.newPullParser()
+internal fun parseFb2Xml(
+    xml: String,
+    parser: XmlPullParser = android.util.Xml.newPullParser()
+): Fb2Document {
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
     parser.setInput(xml.reader())
 
