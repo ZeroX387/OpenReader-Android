@@ -39,7 +39,7 @@ class DocxReaderTest {
 
         assertTrue(document.text.contains("Заголовок"))
         assertTrue(document.text.contains("Элемент списка"))
-        assertTrue(document.text.contains("Ячейка 1\\tЯчейка 2"))
+        assertTrue(document.text.contains("Ячейка 1\tЯчейка 2"))
         assertFalse(document.text.contains("Удалённый текст"))
         assertTrue(document.blocks.any { it.type == DocumentBlockType.HEADING })
         assertTrue(document.blocks.any { it.type == DocumentBlockType.LIST_ITEM })
