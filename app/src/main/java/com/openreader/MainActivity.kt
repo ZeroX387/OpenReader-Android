@@ -799,7 +799,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 val (loaded, corrected) = withContext(Dispatchers.IO) {
                     val cachedText = readCachedBookText(context, book.uri)
                     val cachedItalicRanges = readCachedItalicRanges(context, book.uri)
-                    val loaded = if (cachedText != null && cachedItalicRanges != null && book.format !in setOf("docx", "epub", "fb2", "mobi", "azw3")) {
+                    val loaded = if (cachedText != null && cachedItalicRanges != null && book.format !in setOf("doc", "docx", "epub", "fb2", "mobi", "azw3")) {
                         ReadingDocument(
                             cachedText,
                             sourceFormat = book.format,
