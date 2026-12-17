@@ -70,7 +70,7 @@ class Fb2ReaderTest {
         assertTrue(document.blocks.any { it.type == DocumentBlockType.LIST_ITEM })
         assertTrue(document.blocks.any { it.type == DocumentBlockType.BLOCK_QUOTE })
         assertTrue(document.blocks.any { it.type == DocumentBlockType.IMAGE })
-        assertTrue(document.text.contains("Ячейка А\tЯчейка Б"))
+        assertTrue(document.body.contains("Ячейка А\tЯчейка Б"))
         assertTrue(document.blocks.any { it.type == DocumentBlockType.TABLE })
         assertTrue(document.styles.any { it.italic })
         assertTrue(document.styles.any { it.bold })
