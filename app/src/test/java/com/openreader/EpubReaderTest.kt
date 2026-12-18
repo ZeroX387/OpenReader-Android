@@ -49,4 +49,11 @@ class EpubReaderTest {
             it.id == "epub:OEBPS/Images/pic.png" && it.mediaType == "image/png"
         })
     }
+
+    @Test
+    fun epubTextSignatureIsStableAndChangesWithText() {
+        val original = "Первая глава\\nВторая глава"
+        assertTrue(epubTextSignature(original) == epubTextSignature(original))
+        assertTrue(epubTextSignature(original) != epubTextSignature("Вторая глава"))
+    }
 }
