@@ -170,24 +170,14 @@ class SimplePdfActivity : ComponentActivity() {
                                         androidx.compose.material3.RadioButton(
                                             selected = !fitToPage,
                                             onClick = {
-                                                fitToPage = false
-                                                appearancePrefs.edit().putBoolean("pdf_fit_to_page", false).apply()
-                                                zoom = 1f
-                                                panX = 0f
-                                                panY = 0f
-                                                pageView.post { applyCurrentImageMatrix(); savePageTransform() }
+                                                updateFitMode(false)
                                             }
                                         )
                                         Text("По ширине")
                                         androidx.compose.material3.RadioButton(
                                             selected = fitToPage,
                                             onClick = {
-                                                fitToPage = true
-                                                appearancePrefs.edit().putBoolean("pdf_fit_to_page", true).apply()
-                                                zoom = 1f
-                                                panX = 0f
-                                                panY = 0f
-                                                pageView.post { applyCurrentImageMatrix(); savePageTransform() }
+                                                updateFitMode(true)
                                             }
                                         )
                                         Text("Целиком")
@@ -564,6 +554,24 @@ class SimplePdfActivity : ComponentActivity() {
             .putFloat(panYKey(currentPage), safe.panY)
             .putBoolean(transformVersionKey(currentPage), true)
             .apply()
+    }
+
+    private fun updateFitMode(enabled: Boolean) {
+        if (fitToPage == enabled) return
+        fitToPage = enabled
+        progressPrefs.edit().putBoolean("pdf_fit_to_page", enabled).apply()
+        val editor = progressPrefs.edit()
+        for (page in 0 until pageCount) {
+            editor.remove(zoomKey(page))
+            editor.remove(panXKey(page))
+            editor.remove(panYKey(page))
+            editor.remove(transformVersionKey(page))
+        }
+        editor.apply()
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+        pageView.post { applyCurrentImageMatrix(); savePageTransform() }
     }
 
     private fun currentViewportGeometry(): PdfViewportGeometry? {
