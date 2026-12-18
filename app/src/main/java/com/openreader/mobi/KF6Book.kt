@@ -32,10 +32,7 @@ class KF6Book(
     }
 
     fun getSectionText(section: KF6Section): String {
-        val inputStream = getTextRecordInputStream()
-        val byteArray = ByteArray(section.length)
-        inputStream.skip(section.start.toLong())
-        inputStream.read(byteArray)
+        val byteArray = readTextBytes(section.start, section.length)
         return String(byteArray, charset)
     }
 
