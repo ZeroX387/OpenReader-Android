@@ -350,7 +350,7 @@ internal fun parseEpubArchive(
                 val chapterBytes = readEntry(chapterPath)
                 val fragment = try {
                     parseEpubXhtml(
-                        chapterBytes.toString(Charsets.UTF_8),
+                        decodeXmlBytes(chapterBytes),
                         chapterPath,
                         manifestByPath
                     )
