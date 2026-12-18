@@ -66,7 +66,7 @@ internal fun parseDocxArchive(
             }
             val bytes = output.toByteArray()
             when {
-                isDocument -> documentXml = bytes.toString(Charsets.UTF_8)
+                isDocument -> documentXml = decodeXmlBytes(bytes)
                 isRelationships -> relationshipsXml = bytes.toString(Charsets.UTF_8)
                 isMedia -> {
                     totalMediaBytes += bytes.size
