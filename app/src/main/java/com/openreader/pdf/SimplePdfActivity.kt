@@ -74,6 +74,7 @@ class SimplePdfActivity : ComponentActivity() {
     private var zoom = 1f
     private var panX = 0f
     private var panY = 0f
+    private var fitToPage = false
     private val pageIndexState = mutableIntStateOf(0)
     private val pageCountState = mutableIntStateOf(0)
 
@@ -103,8 +104,9 @@ class SimplePdfActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enterImmersiveMode()
-        readerThemeState.value = getSharedPreferences("openreader", MODE_PRIVATE)
-            .getString("reader_theme", "paper") ?: "paper"
+        val appearancePrefs = getSharedPreferences("openreader", MODE_PRIVATE)
+        readerThemeState.value = appearancePrefs.getString("reader_theme", "paper") ?: "paper"
+        fitToPage = appearancePrefs.getBoolean("pdf_fit_to_page", false)
         pageBackground = pdfBackgroundFor(readerThemeState.value)
 
         val uri = intent.data ?: intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
@@ -158,9 +160,38 @@ class SimplePdfActivity : ComponentActivity() {
                     if (showAppearanceSettings) {
                         AlertDialog(
                             onDismissRequest = { showAppearanceSettings = false },
-                            title = { Text("Оформление книги") },
+                            title = { Text("Настройки PDF") },
                             text = {
                                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                                    Text("Масштаб страницы", style = MaterialTheme.typography.titleSmall)
+                                    androidx.compose.foundation.layout.Row(
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                    ) {
+                                        androidx.compose.material3.RadioButton(
+                                            selected = !fitToPage,
+                                            onClick = {
+                                                fitToPage = false
+                                                appearancePrefs.edit().putBoolean("pdf_fit_to_page", false).apply()
+                                                zoom = 1f
+                                                panX = 0f
+                                                panY = 0f
+                                                pageView.post { applyCurrentImageMatrix(); savePageTransform() }
+                                            }
+                                        )
+                                        Text("По ширине")
+                                        androidx.compose.material3.RadioButton(
+                                            selected = fitToPage,
+                                            onClick = {
+                                                fitToPage = true
+                                                appearancePrefs.edit().putBoolean("pdf_fit_to_page", true).apply()
+                                                zoom = 1f
+                                                panX = 0f
+                                                panY = 0f
+                                                pageView.post { applyCurrentImageMatrix(); savePageTransform() }
+                                            }
+                                        )
+                                        Text("Целиком")
+                                    }
                                     com.openreader.ui.ReaderAppearanceSettings(
                                         readerTheme = readerThemeState.value,
                                         fontSize = fontSize,
@@ -546,7 +577,8 @@ class SimplePdfActivity : ComponentActivity() {
             viewWidth = width,
             viewHeight = height,
             bitmapWidth = drawable.intrinsicWidth.toFloat(),
-            bitmapHeight = drawable.intrinsicHeight.toFloat()
+            bitmapHeight = drawable.intrinsicHeight.toFloat(),
+            fitToPage = fitToPage
         )
     }
 
