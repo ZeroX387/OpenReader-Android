@@ -68,6 +68,18 @@ class MobiBinaryIntegrationTest {
                 val text = kf6Book.sections.joinToString("") { kf6Book.getSectionText(it) }
                 assertTrue(text.contains("OpenReader integration fixture"))
 
+                val expectedBytes = body
+                assertEquals(
+                    String(expectedBytes, StandardCharsets.UTF_8),
+                    String(book.readTextBytes(0, expectedBytes.size), StandardCharsets.UTF_8)
+                )
+                try {
+                    book.readTextBytes(expectedBytes.size, 1)
+                    throw AssertionError("Out-of-range MOBI text reads must fail")
+                } catch (_: IllegalArgumentException) {
+                    // Expected: range is outside the decompressed text.
+                }
+
                 // Skipping exactly to EOF must not attempt to open a non-existent text record.
                 val stream = book.getTextRecordInputStream()
                 val remaining = stream.available()
