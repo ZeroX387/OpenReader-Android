@@ -98,6 +98,48 @@ abstract class MobiBook(
         return decompressor.decompress(content)
     }
 
+    /**
+     * Read an exact range from the decompressed MOBI text stream.
+     *
+     * InputStream.skip/read are permitted to process fewer bytes than requested.
+     * Treating either operation as complete can silently truncate KF6/KF8 sections
+     * and later cause malformed HTML or index errors in the import pipeline.
+     */
+    fun readTextBytes(offset: Int, length: Int): ByteArray {
+        require(offset >= 0) { "Negative MOBI text offset" }
+        require(length >= 0) { "Negative MOBI text length" }
+        val end = offset.toLong() + length.toLong()
+        val total = textRecordOffsets.lastOrNull()?.toLong() ?: 0L
+        require(end <= total) { "MOBI text range is outside the decompressed text" }
+
+        val input = getTextRecordInputStream()
+        var toSkip = offset.toLong()
+        while (toSkip > 0L) {
+            val skipped = input.skip(toSkip)
+            if (skipped > 0L) {
+                toSkip -= skipped
+            } else {
+                if (input.read() < 0) error("Unexpected end of MOBI text while seeking")
+                toSkip--
+            }
+        }
+
+        val result = ByteArray(length)
+        var read = 0
+        while (read < length) {
+            val count = input.read(result, read, length - read)
+            if (count < 0) error("Unexpected end of MOBI text while reading")
+            if (count == 0) {
+                val value = input.read()
+                if (value < 0) error("Unexpected end of MOBI text while reading")
+                result[read++] = value.toByte()
+            } else {
+                read += count
+            }
+        }
+        return result
+    }
+
     fun getTextRecordInputStream(): InputStream {
         return object : InputStream() {
             private var index = -1
