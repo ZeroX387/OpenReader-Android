@@ -30,7 +30,7 @@ class Fb2ReaderTest {
 
     @Test
     fun detectsUtf16WithoutBomFromXmlSignature() {
-        val xml = "<?xml version=\\"1.0\\" encoding=\\"UTF-16\\"?><FictionBook>Текст</FictionBook>"
+        val xml = """<?xml version="1.0" encoding="UTF-16"?><FictionBook>Текст</FictionBook>"""
         assertEquals(xml, decodeFb2Bytes(xml.toByteArray(Charsets.UTF_16LE)))
         assertEquals(xml, decodeFb2Bytes(xml.toByteArray(Charsets.UTF_16BE)))
     }
