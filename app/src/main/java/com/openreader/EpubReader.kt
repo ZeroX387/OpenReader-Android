@@ -360,7 +360,7 @@ internal fun parseEpubArchive(
                         "XHTML parsing failed; using text fallback: ${error.javaClass.simpleName}"
                     )
                     // Retain readable text for imperfect XHTML while marking semantics unavailable.
-                    val html = chapterBytes.toString(Charsets.UTF_8)
+                    val html = decodeXmlBytes(chapterBytes)
                     val body = Regex("<body\\b[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
                         .find(html)?.groupValues?.get(1) ?: html
                     val styled = Html.fromHtml(
