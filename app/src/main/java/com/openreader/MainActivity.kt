@@ -1263,6 +1263,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     }
                 }
             } catch (e: Exception) {
+                // Keep a format-level stack trace for diagnosing real-world files. Do not log
+                // the content URI or document text: those may contain private user information.
+                android.util.Log.e(
+                    "OpenReaderReader",
+                    "Failed to import " + book.format.ifBlank { "unknown" } + " document",
+                    e
+                )
                 // LaunchedEffect is cancelled when its key changes or it leaves composition.
                 // Do not turn normal cancellation into a visible file-opening error.
                 if (e is kotlinx.coroutines.CancellationException &&
