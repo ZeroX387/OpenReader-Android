@@ -48,4 +48,10 @@ class TxtReaderTest {
         val bytes = "Текст".toByteArray(Charset.forName("UTF-16LE"))
         assertEquals("Текст", decodeTxtBytes(bytes))
     }
+
+    @Test
+    fun detectsUtf16BeWithoutBom() {
+        val bytes = "Текст".toByteArray(Charset.forName("UTF-16BE"))
+        assertEquals("Текст", decodeTxtBytes(bytes))
+    }
 }
