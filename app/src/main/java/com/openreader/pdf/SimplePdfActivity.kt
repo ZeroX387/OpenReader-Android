@@ -120,6 +120,11 @@ class SimplePdfActivity : ComponentActivity() {
             scaleType = ImageView.ScaleType.MATRIX
             setBackgroundColor(pageBackground)
             setOnTouchListener { _, event -> handlePageTouch(event) }
+            addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                val sizeChanged = (right - left) != (oldRight - oldLeft) ||
+                    (bottom - top) != (oldBottom - oldTop)
+                if (sizeChanged && drawable != null) applyCurrentImageMatrix()
+            }
         }
         progress = ProgressBar(this)
         bottomBar = LinearLayout(this).apply {
