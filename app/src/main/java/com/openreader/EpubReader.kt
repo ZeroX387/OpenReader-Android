@@ -179,6 +179,12 @@ internal fun parseEpubXhtml(
     return EpubChapterContent(text.toString(), blocks, styles, resources.distinctBy { it.id })
 }
 
+internal fun epubTextSignature(text: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { byte -> "%02x".format(byte) }
+}
+
 internal data class EpubDocument(
     val title: String,
     val author: String,
