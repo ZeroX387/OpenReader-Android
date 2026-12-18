@@ -34,9 +34,19 @@ class EpubArchiveIntegrationTest {
                       <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
                         <dc:title>Integration title</dc:title><dc:creator>Integration author</dc:creator>
                       </metadata>
-                      <manifest><item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
-                      <spine><itemref idref="chapter"/></spine>
+                      <manifest>
+                        <item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/>
+                        <item id="navigation" href="Text/navigation.xhtml" media-type="application/xhtml+xml"/>
+                      </manifest>
+                      <spine>
+                        <itemref idref="navigation" linear="no"/>
+                        <itemref idref="chapter"/>
+                      </spine>
                     </package>""".trimIndent()
+                )
+                entry(
+                    "OEBPS/Text/navigation.xhtml",
+                    """<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Navigation only</h1></body></html>"""
                 )
                 entry(
                     "OEBPS/Text/chapter.xhtml",
@@ -51,6 +61,7 @@ class EpubArchiveIntegrationTest {
             assertEquals("Integration title", document.title)
             assertEquals("Integration author", document.author)
             assertTrue(document.text.contains("Integration chapter"))
+            assertTrue(!document.text.contains("Navigation only"))
             assertTrue(document.text.contains("Hello"))
             assertTrue(document.text.contains("binary archive"))
             assertTrue(document.blocks.any { it.type == DocumentBlockType.HEADING })
