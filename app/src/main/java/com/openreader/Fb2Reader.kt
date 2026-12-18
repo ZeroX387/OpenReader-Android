@@ -23,6 +23,12 @@ internal fun decodeFb2Bytes(bytes: ByteArray): String {
         when {
             bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
             bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+            // XML permits UTF-16 documents without a BOM; the first markup bytes
+            // still identify byte order (< is 0x3C in ASCII-compatible encodings).
+            bytes.size >= 4 && bytes[0] == 0x3C.toByte() && bytes[1] == 0x00.toByte() &&
+                bytes[2] == 0x3F.toByte() && bytes[3] == 0x00.toByte() -> Charsets.UTF_16LE
+            bytes.size >= 4 && bytes[0] == 0x00.toByte() && bytes[1] == 0x3C.toByte() &&
+                bytes[2] == 0x00.toByte() && bytes[3] == 0x3F.toByte() -> Charsets.UTF_16BE
             declaredEncoding != null -> java.nio.charset.Charset.forName(declaredEncoding)
             else -> Charsets.UTF_8
         }
