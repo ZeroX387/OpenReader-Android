@@ -39,6 +39,26 @@ internal fun readTxtDocument(context: Context, uri: Uri): ReadingDocument {
 
 /** Decode UTF-8 (with optional BOM), falling back to Windows-1251 for legacy Cyrillic TXT. */
 internal fun decodeTxtBytes(bytes: ByteArray): String {
+    if (bytes.isEmpty()) return ""
+    val utf16Charset = when {
+        bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
+            java.nio.charset.StandardCharsets.UTF_16LE
+        bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
+            java.nio.charset.StandardCharsets.UTF_16BE
+        bytes.size >= 4 && bytes[1] == 0.toByte() && bytes[3] == 0.toByte() ->
+            java.nio.charset.StandardCharsets.UTF_16LE
+        bytes.size >= 4 && bytes[0] == 0.toByte() && bytes[2] == 0.toByte() ->
+            java.nio.charset.StandardCharsets.UTF_16BE
+        else -> null
+    }
+    if (utf16Charset != null) {
+        val offset = if (bytes.size >= 2 &&
+            ((bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) ||
+                (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()))
+        ) 2 else 0
+        return String(bytes, offset, bytes.size - offset, utf16Charset)
+    }
+
     val offset = if (
         bytes.size >= 3 &&
         bytes[0] == 0xEF.toByte() &&
