@@ -34,7 +34,9 @@ internal fun parseEpubXhtml(
     try { factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) } catch (_: Exception) { }
     val builder = factory.newDocumentBuilder()
     builder.setEntityResolver { _, _ -> org.xml.sax.InputSource(java.io.StringReader("")) }
-    val document = builder.parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
+    // The input is already decoded to characters. Passing a byte stream with the
+    // original XML declaration could make a UTF-16 declaration reinterpret UTF-8 bytes.
+    val document = builder.parse(org.xml.sax.InputSource(java.io.StringReader(xml)))
     val bodyNodes = document.getElementsByTagNameNS("*", "body")
     val root = if (bodyNodes.length > 0) bodyNodes.item(0) else document.documentElement
 
