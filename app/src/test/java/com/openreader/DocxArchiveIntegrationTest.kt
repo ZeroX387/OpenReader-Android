@@ -94,4 +94,25 @@ class DocxArchiveIntegrationTest {
         }
     }
 
+
+    @Test
+    fun importsUtf16EncodedMainDocumentPart() {
+        val xml = """<?xml version="1.0" encoding="UTF-16"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Документ Word</w:t></w:r></w:p></w:body></w:document>"""
+        val xmlBytes = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) +
+            xml.toByteArray(Charsets.UTF_16LE)
+        val bytes = ByteArrayOutputStream().also { output ->
+            ZipOutputStream(output).use { zip ->
+                zip.putNextEntry(ZipEntry("word/document.xml"))
+                zip.write(xmlBytes)
+                zip.closeEntry()
+            }
+        }.toByteArray()
+
+        val document = parseDocxArchive(
+            ByteArrayInputStream(bytes),
+            "test://openreader/utf16.docx",
+            parserFactory = { KXmlParser() }
+        )
+        assertTrue(document.text.contains("Документ Word"))
+    }
 }
