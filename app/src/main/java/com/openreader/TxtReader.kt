@@ -40,14 +40,19 @@ internal fun readTxtDocument(context: Context, uri: Uri): ReadingDocument {
 /** Decode UTF-8 (with optional BOM), falling back to Windows-1251 for legacy Cyrillic TXT. */
 internal fun decodeTxtBytes(bytes: ByteArray): String {
     if (bytes.isEmpty()) return ""
+    val samplePairs = minOf(bytes.size / 2, 64)
+    val evenControlRatio = if (samplePairs == 0) 0f else
+        (0 until samplePairs).count { (bytes[it * 2].toInt() and 0xFF) < 0x20 }.toFloat() / samplePairs
+    val oddControlRatio = if (samplePairs == 0) 0f else
+        (0 until samplePairs).count { (bytes[it * 2 + 1].toInt() and 0xFF) < 0x20 }.toFloat() / samplePairs
     val utf16Charset = when {
         bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
             java.nio.charset.StandardCharsets.UTF_16LE
         bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
             java.nio.charset.StandardCharsets.UTF_16BE
-        bytes.size >= 4 && bytes[1] == 0.toByte() && bytes[3] == 0.toByte() ->
+        samplePairs >= 4 && oddControlRatio >= 0.75f && evenControlRatio <= 0.25f ->
             java.nio.charset.StandardCharsets.UTF_16LE
-        bytes.size >= 4 && bytes[0] == 0.toByte() && bytes[2] == 0.toByte() ->
+        samplePairs >= 4 && evenControlRatio >= 0.75f && oddControlRatio <= 0.25f ->
             java.nio.charset.StandardCharsets.UTF_16BE
         else -> null
     }
