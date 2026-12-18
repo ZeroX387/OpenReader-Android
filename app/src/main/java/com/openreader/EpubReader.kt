@@ -298,29 +298,49 @@ internal fun parseEpubArchive(
             }
 
             val container = parseXml(readEntry("META-INF/container.xml"))
-            val rootFile = elements(container, "rootfile").firstOrNull()
+            val rootFile = elements(container, "rootfile")
+                .firstOrNull { it.getAttribute("media-type") == "application/oebps-package+xml" }
                 ?.getAttribute("full-path")?.takeIf { it.isNotBlank() }
+                ?: elements(container, "rootfile").firstOrNull()
+                    ?.getAttribute("full-path")?.takeIf { it.isNotBlank() }
                 ?: error("В EPUB не найден файл описания.")
             val opf = parseXml(readEntry(rootFile))
             val title = elements(opf, "title").firstOrNull()?.textContent?.trim().orEmpty()
             val author = elements(opf, "creator").firstOrNull()?.textContent?.trim().orEmpty()
-            val manifest = elements(opf, "item").associate { item ->
+            val manifestItems = elements(opf, "item")
+            require(manifestItems.isNotEmpty()) { "В EPUB пустой manifest." }
+            require(manifestItems.all {
+                it.getAttribute("id").isNotBlank() &&
+                    it.getAttribute("href").isNotBlank() &&
+                    it.getAttribute("media-type").isNotBlank()
+            }) { "В EPUB некорректная запись manifest." }
+            val manifest = manifestItems.associate { item ->
                 item.getAttribute("id") to (item.getAttribute("href") to item.getAttribute("media-type"))
             }
             val manifestByPath = manifest.values.associate { (href, mediaType) ->
                 resolve(rootFile, href) to mediaType
             }
+            val spine = elements(opf, "spine").firstOrNull()
+                ?: error("В EPUB не найден порядок чтения (spine).")
+            val spineItems = (0 until spine.childNodes.length)
+                .mapNotNull { spine.childNodes.item(it) as? Element }
+                .filter { localName(it) == "itemref" }
+                .filter { it.getAttribute("linear").lowercase() != "no" }
+            require(spineItems.isNotEmpty()) { "В EPUB нет основных разделов для чтения." }
 
             val combined = StringBuilder()
             val blocks = mutableListOf<DocumentBlock>()
             val styles = mutableListOf<InlineStyleRange>()
             val resources = mutableListOf<DocumentResource>()
 
-            elements(opf, "itemref").forEach { ref ->
-                val href = manifest[ref.getAttribute("idref")]?.first ?: return@forEach
+            spineItems.forEach { ref ->
+                val idref = ref.getAttribute("idref")
+                val href = manifest[idref]?.first
+                    ?: error("В EPUB spine ссылается на отсутствующий manifest item: $idref")
                 val chapterPath = resolve(rootFile, href)
-                val entry = zip.getEntry(chapterPath) ?: return@forEach
-                if (entry.isDirectory) return@forEach
+                val entry = zip.getEntry(chapterPath)
+                    ?: error("В EPUB отсутствует раздел из spine: $chapterPath")
+                require(!entry.isDirectory) { "Раздел EPUB указывает на папку: $chapterPath" }
                 val chapterBytes = readEntry(chapterPath)
                 val fragment = try {
                     parseEpubXhtml(
