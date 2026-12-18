@@ -78,10 +78,13 @@ abstract class MobiBook(
     }
 
     private fun buildTextRecordOffsets() {
-        var offset = 0
+        var offset = 0L
         for (i in 0..<palmdoc.numTextRecords) {
-            offset += getTextRecord(i).size
-            textRecordOffsets.add(offset)
+            offset += getTextRecord(i).size.toLong()
+            require(offset <= Int.MAX_VALUE) {
+                "The decompressed MOBI text is too large for this reader."
+            }
+            textRecordOffsets.add(offset.toInt())
         }
     }
 
