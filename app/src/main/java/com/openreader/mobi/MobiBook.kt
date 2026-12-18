@@ -100,64 +100,45 @@ abstract class MobiBook(
 
     fun getTextRecordInputStream(): InputStream {
         return object : InputStream() {
-
             private var index = -1
             private var bis: ByteArrayInputStream = emptyByteArrayInputStream
-            private var available = textRecordOffsets.lastOrNull() ?: 0
-            private var pos = 0
+            private var remainingBytes = textRecordOffsets.lastOrNull() ?: 0
 
-            override fun read(): Int {
-                if (index >= palmdoc.numTextRecords) {
-                    return -1
-                }
-
-                if (bis.available() == 0) {
-                    if (++index >= palmdoc.numTextRecords) {
-                        return -1
-                    }
+            private fun advanceRecord(): Boolean {
+                while (bis.available() == 0) {
+                    if (++index >= palmdoc.numTextRecords) return false
                     bis = getTextRecord(index).inputStream()
                 }
+                return true
+            }
 
-                val b = bis.read()
-
-                available--
-                pos++
-
-                return b
+            override fun read(): Int {
+                if (remainingBytes <= 0 || !advanceRecord()) return -1
+                val value = bis.read()
+                if (value >= 0) remainingBytes--
+                return value
             }
 
             override fun skip(n: Long): Long {
-                if (n == 0L) return 0L
-
-                val n1 = min(available, n.toInt())
-
-                if (n1 < bis.available()) {
-                    bis.skip(n1.toLong())
-
-                    available -= n1
-                    pos += n1
-
-                    return n1.toLong()
+                if (n <= 0L || remainingBytes <= 0) return 0L
+                var left = minOf(n, remainingBytes.toLong())
+                val requested = left
+                while (left > 0L && advanceRecord()) {
+                    val skipped = bis.skip(left)
+                    if (skipped > 0L) {
+                        left -= skipped
+                        remainingBytes -= skipped.toInt()
+                    } else {
+                        // InputStream.skip is allowed to return zero even when data remains.
+                        // Consume one byte so the loop always makes progress.
+                        if (read() < 0) break
+                        left--
+                    }
                 }
-
-                val bIndex = textRecordOffsets.binarySearch(pos + n1)
-                index = abs(bIndex + 1)
-
-                bis = getTextRecord(index).inputStream()
-
-                val offset = textRecordOffsets.getOrNull(index - 1) ?: 0
-                bis.skip((pos + n1 - offset).toLong())
-
-                available -= n1
-                pos += n1
-
-                return n1.toLong()
+                return requested - left
             }
 
-            override fun available(): Int {
-                return available
-            }
-
+            override fun available(): Int = remainingBytes.coerceAtLeast(0)
         }
     }
 
