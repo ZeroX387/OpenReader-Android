@@ -1554,13 +1554,16 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer(cacheSize = 0)
                     BoxWithConstraints(Modifier.fillMaxSize()) {
-                        // Measure the exact inner text viewport after controls and page insets.
-                        // The paginator must use the same pixel bounds as the clipped Text container.
-                        var readerContentViewportSize by remember(book.uri) {
+                        // Measure the page slot after the reader bars, then subtract the exact
+                        // individually-rounded insets used by Modifier.padding below.
+                        var readerViewportSize by remember(book.uri) {
                             mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
                         }
-                        val widthPx = readerContentViewportSize.width
-                        val heightPx = readerContentViewportSize.height
+                        val horizontalInsetPx = with(density) { 32.dp.roundToPx() }
+                        val topInsetPx = with(density) { 32.dp.roundToPx() }
+                        val bottomInsetPx = with(density) { 16.dp.roundToPx() }
+                        val widthPx = (readerViewportSize.width - horizontalInsetPx * 2).coerceAtLeast(0)
+                        val heightPx = (readerViewportSize.height - topInsetPx - bottomInsetPx).coerceAtLeast(0)
                         val readerFontFamily = remember(selectedFont, customFontPath) {
                             when (selectedFont) {
                                 "merriweather" -> FontFamily(
@@ -1724,6 +1727,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().background(readerBackground)
+                                    .onSizeChanged { size ->
+                                        if (readerViewportSize != size) readerViewportSize = size
+                                    }
                                     .pointerInput(readyStarts, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(
@@ -1753,9 +1759,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         Box(
                                             Modifier.fillMaxSize()
                                                 .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
-                                                .onSizeChanged { size ->
-                                                    if (readerContentViewportSize != size) readerContentViewportSize = size
-                                                }
                                                 .graphicsLayer { clip = true }
                                         ) {
                                             Text(
