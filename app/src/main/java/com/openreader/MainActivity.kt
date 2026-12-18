@@ -1219,6 +1219,22 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val normalizedDocument = traceReaderSection("OR.normalize") {
                         normalizeReadingDocument(loaded)
                     }
+                    if (book.format == "epub") {
+                        // EPUB character offsets are valid only for the exact imported spine text.
+                        // Older builds did not store a text signature, so their saved offset cannot
+                        // be proven compatible with the current package and must start at the beginning.
+                        val hash = book.uri.hashCode()
+                        val signatureKey = "epub_text_signature_$hash"
+                        val currentSignature = epubTextSignature(normalizedDocument.text)
+                        val previousSignature = prefs.getString(signatureKey, null)
+                        if (previousSignature != currentSignature) {
+                            prefs.edit()
+                                .putInt("page_char_$hash", 0)
+                                .putInt("jump_$hash", -1)
+                                .putString(signatureKey, currentSignature)
+                                .apply()
+                        }
+                    }
                     if (normalizedDocument.text != loaded.text ||
                         normalizedDocument.italicRanges != loaded.italicRanges
                     ) {
