@@ -9,14 +9,19 @@ data class PdfViewportGeometry(
     val viewWidth: Float,
     val viewHeight: Float,
     val bitmapWidth: Float,
-    val bitmapHeight: Float
+    val bitmapHeight: Float,
+    val fitToPage: Boolean = false
 ) {
     init {
         require(viewWidth > 0f && viewHeight > 0f)
         require(bitmapWidth > 0f && bitmapHeight > 0f)
     }
 
-    val baseScale: Float get() = viewWidth / bitmapWidth
+    val baseScale: Float get() = if (fitToPage) {
+        minOf(viewWidth / bitmapWidth, viewHeight / bitmapHeight)
+    } else {
+        viewWidth / bitmapWidth
+    }
     val baseWidth: Float get() = bitmapWidth * baseScale
     val baseHeight: Float get() = bitmapHeight * baseScale
 }
@@ -44,7 +49,7 @@ object PdfViewportTransform {
         val scaledHeight = geometry.baseHeight * safe.zoom
         val overflowX = max(0f, scaledWidth - geometry.viewWidth)
         val overflowY = max(0f, scaledHeight - geometry.viewHeight)
-        val x = -safe.panX * overflowX
+        val x = if (overflowX > 0f) -safe.panX * overflowX else (geometry.viewWidth - scaledWidth) / 2f
         val y = if (overflowY > 0f) {
             -safe.panY * overflowY
         } else {
