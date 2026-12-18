@@ -172,13 +172,8 @@ class KF8Book(
         return String(skeleton, charset)
     }
 
-    private fun getRaw(offset: Int, len: Int): ByteArray {
-        val inputStream = getTextRecordInputStream()
-        val byteArray = ByteArray(len)
-        inputStream.skip(offset.toLong())
-        inputStream.read(byteArray)
-        return byteArray
-    }
+    private fun getRaw(offset: Int, len: Int): ByteArray =
+        readTextBytes(offset, len)
 
     private fun processNCX() {
         val ncx = getNCX() ?: return
