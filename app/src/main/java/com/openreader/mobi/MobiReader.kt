@@ -33,10 +33,10 @@ class MobiReader {
 
         var mobiEntryHeaders = readMobiEntryHeaders(record0)
         val mobi = mobiEntryHeaders.mobi
-        require(mobiEntryHeaders.palmDoc.encryption == 0) {
+        require(mobiEntryHeaders.palmdoc.encryption == 0) {
             "Этот MOBI/AZW-файл защищён DRM или использует неподдерживаемое шифрование."
         }
-        require(mobiEntryHeaders.palmDoc.numTextRecords > 0) {
+        require(mobiEntryHeaders.palmdoc.numTextRecords > 0) {
             "В MOBI/AZW-файле отсутствуют текстовые записи."
         }
         val exth = mobiEntryHeaders.exth
