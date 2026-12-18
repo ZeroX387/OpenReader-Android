@@ -67,6 +67,14 @@ class MobiBinaryIntegrationTest {
                 assertTrue(kf6Book.sections.size >= 2)
                 val text = kf6Book.sections.joinToString("") { kf6Book.getSectionText(it) }
                 assertTrue(text.contains("OpenReader integration fixture"))
+
+                // Skipping exactly to EOF must not attempt to open a non-existent text record.
+                val stream = book.getTextRecordInputStream()
+                val remaining = stream.available()
+                assertTrue(remaining > 0)
+                assertEquals(remaining.toLong(), stream.skip(remaining.toLong()))
+                assertEquals(-1, stream.read())
+                assertEquals(0, stream.available())
             } finally {
                 book.close()
             }
