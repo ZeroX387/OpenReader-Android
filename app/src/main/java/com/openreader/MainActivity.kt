@@ -1554,16 +1554,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer(cacheSize = 0)
                     BoxWithConstraints(Modifier.fillMaxSize()) {
-                        // Measure the page slot after the reader bars, then subtract the exact
-                        // individually-rounded insets used by Modifier.padding below.
-                        var readerViewportSize by remember(book.uri) {
+                        // Measure the exact inner viewport using the same padding modifier as
+                        // the clipped text layer. This avoids estimating its size from the outer slot.
+                        var readerContentViewportSize by remember(book.uri) {
                             mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
                         }
-                        val horizontalInsetPx = with(density) { 32.dp.roundToPx() }
-                        val topInsetPx = with(density) { 32.dp.roundToPx() }
-                        val bottomInsetPx = with(density) { 16.dp.roundToPx() }
-                        val widthPx = (readerViewportSize.width - horizontalInsetPx * 2).coerceAtLeast(0)
-                        val heightPx = (readerViewportSize.height - topInsetPx - bottomInsetPx).coerceAtLeast(0)
+                        val widthPx = readerContentViewportSize.width
+                        val heightPx = readerContentViewportSize.height
                         val readerFontFamily = remember(selectedFont, customFontPath) {
                             when (selectedFont) {
                                 "merriweather" -> FontFamily(
@@ -1727,9 +1724,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                             Box(
                                 Modifier.weight(1f).fillMaxWidth().background(readerBackground)
-                                    .onSizeChanged { size ->
-                                        if (readerViewportSize != size) readerViewportSize = size
-                                    }
                                     .pointerInput(readyStarts, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(
@@ -1753,6 +1747,15 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         }
                                     }
                             ) {
+                                // This measurement layer is always composed, including while the
+                                // loading state is visible, so pagination never waits on its own Text.
+                                Box(
+                                    Modifier.fillMaxSize()
+                                        .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
+                                        .onSizeChanged { size ->
+                                            if (readerContentViewportSize != size) readerContentViewportSize = size
+                                        }
+                                )
                                 if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
                                     // TXT, FB2 and EPUB use one continuous layout; only the clipped viewport moves.
                                     if (!book.format.equals("pdf", ignoreCase = true)) {
