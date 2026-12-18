@@ -56,4 +56,11 @@ class EpubReaderTest {
         assertTrue(epubTextSignature(original) == epubTextSignature(original))
         assertTrue(epubTextSignature(original) != epubTextSignature("Вторая глава"))
     }
+
+    @Test
+    fun parsesXhtmlAfterUtf16XmlDeclarationHasBeenDecoded() {
+        val xhtml = """<?xml version="1.0" encoding="UTF-16"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>Кириллица</p></body></html>"""
+        val chapter = parseEpubXhtml(xhtml)
+        assertTrue(chapter.text.contains("Кириллица"))
+    }
 }
