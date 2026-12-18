@@ -81,4 +81,15 @@ class PdfViewportTransformTest {
         assertEquals(0f, fit.panX, 0.0001f)
         assertTrue(fit.panY in 0f..1f)
     }
+
+    @Test
+    fun fitToPageShowsWholePortraitPageAndCentersIt() {
+        val fitGeometry = portrait.copy(fitToPage = true)
+        val offset = PdfViewportTransform.offset(PdfViewportState(), fitGeometry)
+
+        assertEquals(0f, fitGeometry.baseHeight - fitGeometry.viewHeight, 0.0001f)
+        assertEquals((fitGeometry.viewWidth - fitGeometry.baseWidth) / 2f, offset.x, 0.0001f)
+        assertEquals(0f, offset.y, 0.0001f)
+        assertTrue(!PdfViewportTransform.canPan(PdfViewportState(), fitGeometry))
+    }
 }
