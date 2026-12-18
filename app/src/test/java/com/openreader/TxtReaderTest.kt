@@ -28,4 +28,24 @@ class TxtReaderTest {
     fun emptyFileDecodesToEmptyText() {
         assertEquals("", decodeTxtBytes(byteArrayOf()))
     }
+
+    @Test
+    fun decodesUtf16LeWithBom() {
+        val bytes = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) +
+            "Текст".toByteArray(Charset.forName("UTF-16LE"))
+        assertEquals("Текст", decodeTxtBytes(bytes))
+    }
+
+    @Test
+    fun decodesUtf16BeWithBom() {
+        val bytes = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) +
+            "Текст".toByteArray(Charset.forName("UTF-16BE"))
+        assertEquals("Текст", decodeTxtBytes(bytes))
+    }
+
+    @Test
+    fun detectsUtf16LeWithoutBom() {
+        val bytes = "Текст".toByteArray(Charset.forName("UTF-16LE"))
+        assertEquals("Текст", decodeTxtBytes(bytes))
+    }
 }
