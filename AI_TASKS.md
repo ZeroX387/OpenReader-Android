@@ -14,6 +14,13 @@ Continue the existing project. Do not recreate it or restart the regression fixe
 
 ## Active handoff
 
+### Reader review on `fix/reader-pagination-and-controls-631`
+
+- The [code and tests](https://github.com/ZeroX387/OpenReader-Android/commit/c3f0da553a5aba8f653789a574c6618c03626a9b) start from `9574ae6` on the regression branch and retain its DOC diagnostics, EPUB position checks, XML decoding and PDF fit modes.
+- Changes cover text pagination, typography, the correction menu, search and contents, RTF import, EPUB handling, PDF navigation and zoom. See [current state](CURRENT_STATE.md) and the [test matrix](docs/FORMAT_REGRESSION_MATRIX.md) for the local build, emulator checks and remaining acceptance work.
+
+### Earlier handoff
+
 The accepted scope is the five tasks in the #631 regression specification. Code for several fixes is already present; real-file verification remains open. The legacy DOC parser is the most clearly unfinished implementation task.
 
 1. Check local branch, status, upstream and recent commits; fetch remote information without overwriting local changes.
