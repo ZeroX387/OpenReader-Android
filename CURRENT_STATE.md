@@ -1,0 +1,60 @@
+# OpenReader — Current State
+
+Last checked: 2026-12-26  
+Repository: https://github.com/ZeroX387/OpenReader-Android
+
+## 1. Which revision to use
+
+| Item | Confirmed value |
+|---|---|
+| Active implementation branch | `fix/reader-formats-regression-631` |
+| Last source commit | `0f39054cd4ffd1eebf146ea32a527a4569ae082e` (18 Dec) |
+| Verified candidate APK | [Build #665](https://github.com/ZeroX387/OpenReader-Android/actions/runs/50322617194) |
+| APK artifact | `OpenReader-debug`, expires 2027-01-17 unless replaced |
+| Main branch | `12dc8e098c32d464f30e158d8a2bcbac8d6912e3` (20 Dec) |
+| Main build | [#666](https://github.com/ZeroX387/OpenReader-Android/actions/runs/50602845782), NOT the regression candidate |
+
+At the time of this check, the regression branch was [43 commits ahead and 6 behind main](https://github.com/ZeroX387/OpenReader-Android/compare/main...fix/reader-formats-regression-631). Do not switch to main and assume the fixes are there. Do not merge or rebase blindly. A subsequent documentation-only commit may change the head SHA without changing the source; check ancestry and diff before starting.
+
+## 2. Build and configuration
+
+- `versionName = "0.4.19-beta"`; CI versionCode is run number + 100 (#665 = 765).
+- `applicationId = com.openreader`, minSdk 26, compileSdk/targetSdk 35, JVM 17.
+- Kotlin, Jetpack Compose, Material 3. Preserve permanent signing key and compatible upgrades.
+- Build #665: JVM unit tests, debug APK assembly, permanent-key signing and artifact upload all **success**. Versioned release publication was skipped (not a tag run).
+- This is verified against the CI job, not a fresh local build. No new physical-device or original-file testing was performed for this documentation update.
+
+## 3. User-reported regressions and status
+
+Original regression report: build #631. The user says the original sample files open in another reader; treat those samples as useful reproduction inputs, not as inherently corrupted. See `docs/BUILD_631_REGRESSION_SPEC.md` for the full five-task specification, requirements and acceptance matrix.
+
+| Format | Report from #631 | Changes present in #665 source | Remaining verification / work |
+|---|---|---|---|
+| FB2 | Crash on open | UTF-16 signature handling, XML regression test, import diagnostics | Reproduce original crash, verify real FB2, formatting and no crash on invalid input |
+| TXT | Top/bottom lines outside reading area | UTF-16 handling, actual inner viewport measurement in Compose and matching effective text style | Check bounds and no repeated/missing lines on device; font sizes, panels, orientation, progress |
+| EPUB | Wrong starting location, extra bottom line, suspicious spacing | OPF/spine ordering, linear=no handling, XML decoding, text signature for position, viewport changes | Fresh vs saved position, actual book beginning/end, chapter transitions, author spacing and pagination |
+| DOC | Some files fail, text outside bounds | Shared viewport changes; legacy DOC entry point `readLegacyDocText` remains distinct; no dedicated parser fix in the 43-commit comparison | Investigate binary DOC parser with original samples, logs and timing; verify bounds separately |
+| DOCX | Some files fail, text outside bounds | XML document/relationships decoding and integration tests, shared viewport changes | Verify real documents, tables, styles, images, errors, bounds and performance |
+| MOBI/AZW3 | MOBI crash on open | Exact decompressed ranges, boundary and DRM checks, integration tests | Test original compatible files and unsupported/malformed handling without crash |
+| PDF | Fixed-page view/settings work poorly | Fit-to-width and fit-to-page, viewport centering, transform test, recalculates image matrix on layout changes | Verify on actual PDFs: zoom, pan, controls, page navigation, rotation and saved position |
+
+No format is marked fully repaired until the relevant real-file acceptance tests pass. Green JVM tests do not establish device rendering correctness.
+
+## 4. Code entry points worth inspecting first
+
+- `app/src/main/java/com/openreader/MainActivity.kt`: routing and loading of reflow formats; `readerContentViewportSize` measurement layer, shared text style and clipped text viewport. At the baseline it uses padding 32 dp sides/top and 16 dp bottom for both measurement and rendering. Treat this as observed code, not a new design requirement; diagnose geometry before changing it.
+- `TxtReader.kt`, `Fb2Reader.kt`, `EpubReader.kt`, `DocxReader.kt`, and `XmlEncoding.kt` in the same source package; inspect actual legacy DOC implementation via `readLegacyDocText`.
+- `mobi/`: MOBI/KF6/KF8 handling; `pdf/`: `SimplePdfActivity.kt` and `PdfViewportTransform.kt`.
+- `app/src/test/java/com/openreader/`: regression and integration tests for supported parsers and PDF geometry.
+
+## 5. Verification gate
+
+- [x] Current source candidate #665: successful CI JVM tests, signed APK, uploaded artifact.
+- [ ] Install/test the candidate on the user's actual Android device without uninstalling an existing installation unnecessarily.
+- [ ] Collect original problem-file samples locally (do not commit private books/documents), device, Android version, file size, open time, expected/observed behavior, and relevant sanitized Logcat.
+- [ ] Verify each format separately, including valid, malformed and large inputs where applicable.
+- [ ] Check top/bottom clipping, duplicate/missing lines, author formatting, first and last pages, position restore, settings, rotation/backgrounding and panel toggling.
+- [ ] Verify library/full-screen behavior and saved progress, plus safe handling of unsupported files.
+- [ ] Only after a fix is implemented and verified: run tests/build against the actual commit and record remaining limitations before owner review.
+
+Historical note: in November the user reported a slow/failing DOC (~5.72 MB, ~1,600 pages) and PDF (~2.86 MB, 596 pages). These are useful reproduction clues, not proven current causes or confirmed #665 results.
