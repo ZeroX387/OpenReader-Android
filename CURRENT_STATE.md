@@ -3,6 +3,10 @@
 Last checked: 2026-12-26  
 Repository: https://github.com/ZeroX387/OpenReader-Android
 
+## Review branch `fix/legacy-doc-631` (base `4978c20`)
+
+Two failing JVM cases reproduced imprecise DOC diagnostics for ZIP input and an OLE container missing WordDocument. The parser now distinguishes these cases and encrypted Office containers without exposing POI directory listings. Five focused tests passed locally (JDK 21, Kotlin 2.1.10, POI 5.5.1), including the 27,136-byte Apache SampleDoc.doc, style normalization and synthetic containers. Encryption markers were synthetic. A read-only copy also worked before the change. No reproduction of the reported large DOC delay, device rendering or original books. The table below describes the earlier #665 baseline.
+
 ## 1. Which revision to use
 
 | Item | Confirmed value |

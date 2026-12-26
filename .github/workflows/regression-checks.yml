@@ -1,0 +1,23 @@
+name: Regression 631 checks
+on:
+  pull_request:
+    branches: [ "fix/reader-formats-regression-631" ]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+      - run: gradle testDebugUnitTest
+      - run: gradle assembleDebug
