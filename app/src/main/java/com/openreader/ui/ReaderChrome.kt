@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
@@ -92,16 +91,8 @@ fun ReaderTopBar(
                 )
                 if (onEditWord != null) {
                     Box {
-                        Column(
-                            modifier = Modifier.widthIn(min = 64.dp).heightIn(min = 48.dp)
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-                                    onCorrectionMenuChange(true)
-                                },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = null)
-                            Text(label("Исправить", "Correct"), style = MaterialTheme.typography.labelSmall)
+                        IconButton(onClick = { onCorrectionMenuChange(true) }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = label("Исправить", "Correct"))
                         }
                         DropdownMenu(
                             expanded = correctionMenuOpen,
