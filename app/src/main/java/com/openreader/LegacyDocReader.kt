@@ -4,9 +4,12 @@ import android.content.Context
 import android.net.Uri
 import org.apache.poi.hwpf.HWPFDocument
 import org.apache.poi.hwpf.extractor.WordExtractor
+import org.apache.poi.poifs.filesystem.OfficeXmlFileException
 import org.apache.poi.poifs.filesystem.POIFSFileSystem
 import java.io.File
 import java.io.FileOutputStream
+
+private class DocImportException(message: String) : IllegalArgumentException(message)
 
 internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
     val existingFile = if (uri.scheme == "file") {
@@ -26,29 +29,20 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
                         if (count < 0) break
                         total += count
                         if (total > 35_000_000L) {
-                            error("Документ DOC слишком большой (лимит 35 МБ).")
+                            throw DocImportException("Документ DOC слишком большой (лимит 35 МБ).")
                         }
                         output.write(buffer, 0, count)
                     }
                 }
-            } ?: error("Не удалось открыть DOC-файл.")
+            } ?: throw DocImportException("Не удалось открыть DOC-файл.")
         }
         return parseLegacyDocFile(inputFile)
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
-        if (e.message?.contains("лимит 35 МБ") == true ||
-            e.message?.contains("DOC-файл пуст") == true ||
-            e.message?.contains("Не удалось открыть DOC-файл") == true) throw e
-        val rootCause = generateSequence(e as Throwable?) { it.cause }.lastOrNull()
-        val detail = if (rootCause != null) {
-            " (" + rootCause.javaClass.simpleName +
-                (rootCause.message?.let { ": " + it } ?: "") + ")"
-        } else ""
-        android.util.Log.e("OpenReaderDOC", "Failed to parse legacy DOC", e)
-        throw IllegalArgumentException(
-            "Не удалось прочитать старый документ Word.$detail Возможно, файл повреждён, защищён паролем или имеет неподдерживаемую версию.",
-            e
-        )
+        if (e is DocImportException) throw e
+        // POI messages may include file paths or directory entries. MainActivity logs this error.
+        android.util.Log.e("OpenReaderDOC", "DOC import failed: ${e.javaClass.simpleName}")
+        throw DocImportException("Не удалось прочитать DOC. Проверьте доступ к файлу и формат документа.")
     } finally {
         if (existingFile == null) inputFile.delete()
     }
@@ -56,12 +50,30 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
 
 internal fun parseLegacyDocFile(inputFile: File): ReadingDocument {
     if (inputFile.length() > 35_000_000L) {
-        error("Документ DOC слишком большой (лимит 35 МБ).")
+        throw DocImportException("Документ DOC слишком большой (лимит 35 МБ).")
     }
-    require(inputFile.length() > 0L) { "DOC-файл пуст." }
+    if (inputFile.length() == 0L) throw DocImportException("DOC-файл пуст.")
 
-    val extracted = POIFSFileSystem(inputFile).use { filesystem ->
-        val document = HWPFDocument(filesystem)
+    val container = try {
+        POIFSFileSystem(inputFile, true)
+    } catch (_: OfficeXmlFileException) {
+        throw DocImportException("Вместо бинарного DOC найден ZIP-архив. Если это DOCX, импортируйте его с расширением .docx.")
+    }
+    val extracted = container.use { filesystem ->
+        val entries = filesystem.root.entryNames
+        if (entries.none { it.equals("WordDocument", ignoreCase = true) }) {
+            if ("EncryptedPackage" in entries && "EncryptionInfo" in entries) {
+                throw DocImportException("Зашифрованные документы Office не поддерживаются.")
+            }
+            throw DocImportException("В контейнере DOC отсутствует обязательный поток WordDocument.")
+        }
+        val document = try {
+            HWPFDocument(filesystem)
+        } catch (_: org.apache.poi.EncryptedDocumentException) {
+            throw DocImportException("Зашифрованные документы Office не поддерживаются.")
+        } catch (_: org.apache.poi.hwpf.OldWordFileFormatException) {
+            throw DocImportException("Документы Word до версии 97 не поддерживаются.")
+        }
         try {
             val extractor = WordExtractor(document)
             try {
@@ -93,8 +105,10 @@ internal fun parseLegacyDocFile(inputFile: File): ReadingDocument {
     }
 
     val normalized = normalizeLegacyDocReadingDocument(extracted.first, extracted.second)
-    require(normalized.text.isNotBlank()) { "В документе DOC не найден текст." }
-    require(normalized.text.length <= 5_000_000) { "В документе DOC слишком много текста для этой версии." }
+    if (normalized.text.isBlank()) throw DocImportException("В документе DOC не найден текст.")
+    if (normalized.text.length > 5_000_000) {
+        throw DocImportException("В документе DOC слишком много текста для этой версии.")
+    }
     return normalized
 }
 
