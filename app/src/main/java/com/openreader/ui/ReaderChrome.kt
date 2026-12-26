@@ -17,18 +17,26 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.FormatQuote
+import androidx.compose.material.icons.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,9 +62,13 @@ fun ReaderTopBar(
     showTextSizeControls: Boolean = true,
     showQuotesAction: Boolean = true,
     onSearch: (() -> Unit)? = null,
-    onEditWord: (() -> Unit)? = null,
-    wordEditMode: Boolean = false
+    onEditWord: ((String) -> Unit)? = null,
+    correctionMenuOpen: Boolean = false,
+    onCorrectionMenuChange: (Boolean) -> Unit = {},
+    onContents: (() -> Unit)? = null,
+    english: Boolean = false
 ) {
+    fun label(ru: String, en: String) = if (english) en else ru
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
@@ -68,7 +80,7 @@ fun ReaderTopBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад")
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = label("Назад", "Back"))
                 }
                 Text(
                     text = title,
@@ -77,24 +89,71 @@ fun ReaderTopBar(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium
                 )
-                IconButton(onClick = onBookmark) {
-                    Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Закладка")
+                if (onEditWord != null) {
+                    Box {
+                        IconButton(onClick = { onCorrectionMenuChange(true) }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = label("Исправить", "Correct"))
+                        }
+                        DropdownMenu(
+                            expanded = correctionMenuOpen,
+                            onDismissRequest = { onCorrectionMenuChange(false) }
+                        ) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                text = {
+                                    Column {
+                                        Text(label("Локальная правка", "Local correction"))
+                                        Text(label("Только выбранное место", "Selected occurrence only"),
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                },
+                                onClick = { onEditWord("local") }
+                            )
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Outlined.FindReplace, null) },
+                                text = {
+                                    Column {
+                                        Text(label("Глобальная замена", "Global replacement"))
+                                        Text(label("Все совпадения в книге", "All occurrences in the book"),
+                                            style = MaterialTheme.typography.bodySmall)
+                                    }
+                                },
+                                onClick = { onEditWord("global") }
+                            )
+                        }
+                    }
                 }
-                if (showQuotesAction) IconButton(onClick = onQuotes) {
-                    Icon(Icons.Outlined.FormatQuote, contentDescription = "Цитаты")
+                IconButton(onClick = onBookmark) {
+                    Icon(Icons.Outlined.BookmarkBorder, contentDescription = label("Закладка", "Bookmarks"))
                 }
                 if (onSearch != null) IconButton(onClick = onSearch) {
-                    Icon(Icons.Outlined.Search, contentDescription = "Поиск")
+                    Icon(Icons.Outlined.Search, contentDescription = label("Поиск", "Search"))
                 }
-                if (onEditWord != null) IconButton(onClick = onEditWord) {
-                    Icon(
-                        Icons.Outlined.Edit,
-                        contentDescription = "Исправить слово",
-                        tint = if (wordEditMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    )
+                if (onContents != null || showQuotesAction) {
+                    var menuOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = label("Ещё", "More"))
+                        }
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false }
+                        ) {
+                            if (onContents != null) androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(label("Оглавление", "Contents")) },
+                                leadingIcon = { Icon(Icons.Outlined.FormatListBulleted, null) },
+                                onClick = { menuOpen = false; onContents() }
+                            )
+                            if (showQuotesAction) androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(label("Цитаты", "Quotes")) },
+                                leadingIcon = { Icon(Icons.Outlined.FormatQuote, null) },
+                                onClick = { menuOpen = false; onQuotes() }
+                            )
+                        }
+                    }
                 }
                 IconButton(onClick = onSettings) {
-                    Icon(Icons.Outlined.Settings, contentDescription = "Настройки")
+                    Icon(Icons.Outlined.Settings, contentDescription = label("Настройки", "Settings"))
                 }
             }
             if (showTextSizeControls) {
@@ -108,10 +167,10 @@ fun ReaderTopBar(
                         TextButton(onClick = { alignmentMenuExpanded.value = true }) {
                             Text(
                                 when (textAlignment) {
-                                    "start" -> "☰ Слева"
-                                    "center" -> "☷ По центру"
-                                    "end" -> "☷ Справа"
-                                    else -> "☷ По ширине"
+                                    "start" -> label("☰ Слева", "☰ Left")
+                                    "center" -> label("☷ По центру", "☷ Center")
+                                    "end" -> label("☷ Справа", "☷ Right")
+                                    else -> label("☷ По ширине", "☷ Justify")
                                 }
                             )
                         }
@@ -120,10 +179,10 @@ fun ReaderTopBar(
                             onDismissRequest = { alignmentMenuExpanded.value = false }
                         ) {
                             listOf(
-                                "start" to "По левому краю",
-                                "center" to "По центру",
-                                "end" to "По правому краю",
-                                "justify" to "По ширине"
+                                "start" to label("По левому краю", "Left aligned"),
+                                "center" to label("По центру", "Centered"),
+                                "end" to label("По правому краю", "Right aligned"),
+                                "justify" to label("По ширине", "Justified")
                             ).forEach { (value, label) ->
                                 androidx.compose.material3.DropdownMenuItem(
                                     text = { Text(label) },
@@ -158,7 +217,8 @@ fun ReaderBottomBar(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onSelectPage: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    english: Boolean = false
 ) {
     val safeCount = pageCount.coerceAtLeast(0)
     val safeIndex = if (safeCount > 0) pageIndex.coerceIn(0, safeCount - 1) else 0
@@ -178,15 +238,15 @@ fun ReaderBottomBar(
             ) {
                 TextButton(onClick = onPrevious, enabled = safeCount > 0 && safeIndex > 0) {
                     Icon(Icons.Outlined.ChevronLeft, contentDescription = null)
-                    Text("Назад")
+                    Text(if (english) "Previous" else "Назад")
                 }
                 Text(
-                    if (safeCount > 0) "${safeIndex + 1} / $safeCount" else "Загрузка книги…",
+                    if (safeCount > 0) "${safeIndex + 1} / $safeCount" else if (english) "Loading…" else "Загрузка книги…",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(onClick = onNext, enabled = safeCount > 0 && safeIndex < safeCount - 1) {
-                    Text("Вперёд")
+                    Text(if (english) "Next" else "Вперёд")
                     Icon(Icons.Outlined.ChevronRight, contentDescription = null)
                 }
             }
@@ -221,8 +281,8 @@ fun ReaderAppearanceSettings(
     onMarginChange: (Float) -> Unit,
     hyphenationEnabled: Boolean = true,
     onHyphenationChange: (Boolean) -> Unit = {},
-    paragraphIndentEnabled: Boolean = false,
-    paragraphIndent: Float = 24f,
+    paragraphIndentEnabled: Boolean = true,
+    paragraphIndent: Float = 12f,
     onParagraphIndentEnabledChange: (Boolean) -> Unit = {},
     onParagraphIndentChange: (Float) -> Unit = {},
     showTypography: Boolean = true

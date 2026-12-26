@@ -54,6 +54,13 @@ internal fun parseLegacyDocFile(inputFile: File): ReadingDocument {
     }
     if (inputFile.length() == 0L) throw DocImportException("DOC-файл пуст.")
 
+    val header = inputFile.inputStream().use { input ->
+        val buffer = ByteArray(64)
+        val count = input.read(buffer)
+        if (count > 0) buffer.copyOf(count) else byteArrayOf()
+    }
+    if (isRtfDocument(header)) return parseRtfDocument(inputFile.readBytes())
+
     val container = try {
         POIFSFileSystem(inputFile, true)
     } catch (_: OfficeXmlFileException) {

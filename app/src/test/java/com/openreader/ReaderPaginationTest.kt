@@ -42,4 +42,26 @@ class ReaderPaginationTest {
 
         assertEquals(listOf(0), calculateReaderPageStarts(lines, 0f))
     }
+
+    @Test
+    fun visiblePageEndsBeforeTheNextLineInsteadOfShowingItPartially() {
+        val lines = listOf(
+            ReaderLineMetrics(0, 0f, 20.5f),
+            ReaderLineMetrics(8, 20.5f, 41f),
+            ReaderLineMetrics(16, 41f, 61.5f),
+            ReaderLineMetrics(24, 61.5f, 82f),
+            ReaderLineMetrics(32, 82f, 102.5f)
+        )
+        val starts = calculateReaderPageStarts(lines, 50f)
+        assertEquals(listOf(0, 16, 32), starts)
+        assertEquals(listOf(41f, 41f, 20.5f), calculateReaderPageHeights(lines, starts, 50f))
+    }
+
+    @Test
+    fun oversizedLineDoesNotExpandTheViewport() {
+        val lines = listOf(ReaderLineMetrics(0, 0f, 70f), ReaderLineMetrics(1, 70f, 90f))
+        val starts = calculateReaderPageStarts(lines, 50f)
+        assertEquals(listOf(0, 1), starts)
+        assertEquals(listOf(50f, 20f), calculateReaderPageHeights(lines, starts, 50f))
+    }
 }

@@ -1,9 +1,24 @@
 package com.openreader
 
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class EpubReaderTest {
+    @Test
+    fun readsEpub2DoctypeAndNamedEntitiesWithoutExternalFiles() {
+        val chapter = parseEpubXhtml("""<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://example.invalid/xhtml.dtd">
+            <html xmlns="http://www.w3.org/1999/xhtml"><body><p>One&nbsp;two &amp; three &mdash; four.</p></body></html>""")
+        assertTrue(chapter.text.contains("One\u00A0two & three — four."))
+    }
+
+    @Test
+    fun recoversMalformedHtmlWithEmphasisAndParagraphs() {
+        val chapter = parseLooseEpubXhtml("<html><body><p>First &nbsp;<em>italic</em><p>Second &amp; last</body></html>")
+        assertTrue(chapter.text.contains("Second & last"))
+        assertTrue(chapter.styles.any { it.italic && chapter.text.substring(it.range.start, it.range.end) == "italic" })
+        assertFalse(chapter.text.contains("<p>"))
+    }
     @Test
     fun parsesXhtmlStructureStylesLinksAndImageResources() {
         val xhtml = """

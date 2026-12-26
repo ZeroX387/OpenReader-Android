@@ -3,6 +3,12 @@
 Last checked: 2026-12-26  
 Repository: https://github.com/ZeroX387/OpenReader-Android
 
+## Reader review branch `fix/reader-pagination-and-controls-631`
+
+The [reader changes](https://github.com/ZeroX387/OpenReader-Android/commit/c3f0da553a5aba8f653789a574c6618c03626a9b) build on `9574ae6` from `fix/reader-formats-regression-631`. The text reader now overlays controls at the owner's request. Fixed-page PDF retains separate control areas. Paragraph indent and alignment share a single style range, including for quotes and paragraphs with wide word spacing.
+
+Local results for `c3f0da5` on JDK 17, SDK 35 and Gradle 8.11.1 include 90 passing tests in 22 suites and a debug APK. An isolated Android API 37 emulator opened generated EPUB, FB2 and TXT books and the bundled binary DOC fixture. See the [test matrix](docs/FORMAT_REGRESSION_MATRIX.md) for coverage. The user's original files and physical phone remain unverified.
+
 ## Review branch `fix/legacy-doc-631` (base `4978c20`)
 
 Two failing JVM cases reproduced imprecise DOC diagnostics for ZIP input and an OLE container missing WordDocument. The parser now distinguishes these cases and encrypted Office containers without exposing POI directory listings. Five focused tests passed locally (JDK 21, Kotlin 2.1.10, POI 5.5.1), including the 27,136-byte Apache SampleDoc.doc, style normalization and synthetic containers. Encryption markers were synthetic. A read-only copy also worked before the change. No reproduction of the reported large DOC delay, device rendering or original books. The table below describes the earlier #665 baseline.
