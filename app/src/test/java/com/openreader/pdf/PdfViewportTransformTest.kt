@@ -92,4 +92,21 @@ class PdfViewportTransformTest {
         assertEquals(0f, offset.y, 0.0001f)
         assertTrue(!PdfViewportTransform.canPan(PdfViewportState(), fitGeometry))
     }
+
+    @Test
+    fun fitWidthUsesAvailableSpaceWithoutChangingPageProportions() {
+        val geometry = PdfViewportGeometry(480f, 800f, 600f, 900f)
+        assertEquals(480f, geometry.baseWidth, 0.0001f)
+        assertEquals(720f, geometry.baseHeight, 0.0001f)
+        assertEquals(40f, PdfViewportTransform.offset(PdfViewportState(), geometry).y, 0.0001f)
+    }
+
+    @Test
+    fun doubleTapZoomCanReturnToFitWidth() {
+        val zoomed = PdfViewportTransform.zoomAt(PdfViewportState(), portrait, 2f, 200f, 300f)
+        val fitted = PdfViewportTransform.zoomAt(zoomed, portrait, 1f, 200f, 300f)
+        assertEquals(2f, zoomed.zoom, 0.0001f)
+        assertEquals(1f, fitted.zoom, 0.0001f)
+        assertEquals(0f, fitted.panX, 0.0001f)
+    }
 }

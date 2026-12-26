@@ -41,7 +41,7 @@ internal fun scanBookFoldersDetailed(context: Context, treeUris: Set<String>): B
 
     val supported = mapOf(
         "txt" to "txt", "fb2" to "fb2", "epub" to "epub",
-        "pdf" to "pdf", "doc" to "doc", "docx" to "docx",
+        "pdf" to "pdf", "doc" to "doc", "docx" to "docx", "rtf" to "rtf",
         "mobi" to "mobi", "prc" to "mobi", "azw" to "azw3", "azw3" to "azw3"
     )
 

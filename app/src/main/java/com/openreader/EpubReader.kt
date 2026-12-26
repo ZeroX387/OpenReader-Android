@@ -2,15 +2,130 @@ package com.openreader
 
 import android.content.Context
 import android.net.Uri
-import android.text.Html
-import android.graphics.Typeface
-import android.text.style.StyleSpan
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 import org.w3c.dom.Node
+
+private val epubNamedEntities = mapOf(
+    "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'",
+    "nbsp" to "\u00A0", "ndash" to "–", "mdash" to "—", "hellip" to "…",
+    "laquo" to "«", "raquo" to "»", "copy" to "©", "reg" to "®",
+    "lsquo" to "‘", "rsquo" to "’", "ldquo" to "“", "rdquo" to "”", "bull" to "•"
+)
+private val epubEntityPattern = Regex("&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,15});")
+private val simpleEpubDoctype = Regex("<!DOCTYPE\\s+[^>\\[]*>", RegexOption.IGNORE_CASE)
+private val epubImageAttribute = Regex("""(?:^|\s)(?:src|href|xlink:href)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+
+private fun resolveEpubRelativePath(chapterPath: String, href: String): String {
+    val clean = decodeEpubArchivePath(href.substringBefore('#').substringBefore('?'))
+    val base = chapterPath.substringBeforeLast('/', "")
+    val parts = mutableListOf<String>()
+    for (part in (if (base.isBlank()) clean else "$base/$clean").split('/')) {
+        when (part) {
+            "", "." -> Unit
+            ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
+            else -> parts.add(part)
+        }
+    }
+    return parts.joinToString("/")
+}
+
+private fun epubImageMediaType(path: String, manifest: Map<String, String>): String =
+    manifest[path] ?: when (path.substringAfterLast('.', "").lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "gif" -> "image/gif"
+        "svg" -> "image/svg+xml"
+        "webp" -> "image/webp"
+        else -> "application/octet-stream"
+    }
+
+private fun decodeEpubEntities(value: String): String = epubEntityPattern.replace(value) { match ->
+    val entity = match.groupValues[1]
+    val code = when {
+        entity.startsWith("#x") -> entity.drop(2).toIntOrNull(16)
+        entity.startsWith("#") -> entity.drop(1).toIntOrNull()
+        else -> null
+    }
+    when {
+        code != null && Character.isValidCodePoint(code) && code !in 0xD800..0xDFFF ->
+            String(Character.toChars(code))
+        else -> epubNamedEntities[entity] ?: match.value
+    }
+}
+
+/** Recover readable paragraphs and basic emphasis from imperfect chapter HTML. */
+internal fun parseLooseEpubXhtml(
+    html: String,
+    chapterPath: String = "",
+    manifestByPath: Map<String, String> = emptyMap()
+): EpubChapterContent {
+    val bodyStart = html.indexOf("<body", ignoreCase = true)
+    val start = if (bodyStart >= 0) html.indexOf('>', bodyStart).let { if (it >= 0) it + 1 else 0 } else 0
+    val bodyEnd = html.indexOf("</body", start, ignoreCase = true).let { if (it >= start) it else html.length }
+    val text = StringBuilder()
+    val styles = mutableListOf<InlineStyleRange>()
+    val headings = mutableListOf<DocumentBlock>()
+    val images = mutableListOf<DocumentBlock>()
+    val resources = mutableListOf<DocumentResource>()
+    val open = mutableListOf<Pair<String, Int>>()
+    val blockTags = setOf("p", "div", "section", "article", "li", "blockquote", "tr", "h1", "h2", "h3", "h4", "h5", "h6")
+    val styleTags = setOf("b", "strong", "i", "em", "u", "s", "del", "h1", "h2", "h3", "h4", "h5", "h6")
+    fun newline() { if (text.isNotEmpty() && text.last() != '\n') text.append('\n') }
+    var cursor = start
+    while (cursor < bodyEnd) {
+        val tagStart = html.indexOf('<', cursor).let { if (it < 0 || it >= bodyEnd) bodyEnd else it }
+        text.append(decodeEpubEntities(html.substring(cursor, tagStart)))
+        if (tagStart == bodyEnd) break
+        val tagEnd = html.indexOf('>', tagStart + 1)
+        if (tagEnd < 0 || tagEnd >= bodyEnd) break
+        val token = html.substring(tagStart + 1, tagEnd).trim()
+        val closing = token.startsWith('/')
+        val tag = token.removePrefix("/").takeWhile { it.isLetterOrDigit() }.lowercase()
+        if (!closing && tag in setOf("script", "style", "head")) {
+            val close = html.indexOf("</$tag", tagEnd + 1, ignoreCase = true)
+            cursor = if (close >= 0 && close < bodyEnd) {
+                html.indexOf('>', close).let { if (it >= 0) it + 1 else bodyEnd }
+            } else bodyEnd
+            continue
+        }
+        if (tag == "br" || tag in blockTags) newline()
+        if (!closing && tag in setOf("img", "image")) {
+            val href = epubImageAttribute.find(token)?.groupValues?.get(1)
+            if (href != null) {
+                val path = resolveEpubRelativePath(chapterPath, decodeEpubEntities(href))
+                val id = "epub:$path"
+                resources += DocumentResource(id, epubImageMediaType(path, manifestByPath), path)
+                val offset = text.length
+                text.append('\uFFFC')
+                images += DocumentBlock(DocumentBlockType.IMAGE, TextRange(offset, offset + 1), resourceId = id)
+            }
+        }
+        if (tag in styleTags) {
+            if (!closing && !token.endsWith('/') && open.size < 128) open += tag to text.length
+            if (closing) {
+                val index = open.indexOfLast { it.first == tag }
+                if (index >= 0) {
+                    val from = open.removeAt(index).second
+                    val end = text.length
+                    if (end > from) {
+                        val range = TextRange(from, end)
+                        val heading = tag.length == 2 && tag[0] == 'h' && tag[1] in '1'..'6'
+                        if (heading) headings += DocumentBlock(DocumentBlockType.HEADING, range, tag[1].digitToInt())
+                        styles += InlineStyleRange(range, bold = heading || tag in setOf("b", "strong"),
+                            italic = tag in setOf("i", "em"), underline = tag == "u", strikeThrough = tag in setOf("s", "del"))
+                    }
+                }
+            }
+        }
+        cursor = tagEnd + 1
+    }
+    val blocks = paragraphBlocks(text.toString()) + headings + images
+    return EpubChapterContent(text.toString(), blocks, styles, resources.distinctBy { it.id })
+}
 
 
 internal data class EpubChapterContent(
@@ -34,9 +149,19 @@ internal fun parseEpubXhtml(
     try { factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) } catch (_: Exception) { }
     val builder = factory.newDocumentBuilder()
     builder.setEntityResolver { _, _ -> org.xml.sax.InputSource(java.io.StringReader("")) }
+    // Common EPUB 2 chapters declare an XHTML doctype. The chapter needs no DTD
+    // to render, and HTML named entities can be represented as XML character references.
+    val normalizedXml = simpleEpubDoctype.replace(xml, "").let { source ->
+        epubEntityPattern.replace(source) { match ->
+            val entity = match.groupValues[1]
+            val value = epubNamedEntities[entity]
+            if (value != null && entity !in setOf("amp", "lt", "gt", "quot", "apos"))
+                value.codePoints().toArray().joinToString("") { "&#$it;" } else match.value
+        }
+    }
     // The input is already decoded to characters. Passing a byte stream with the
     // original XML declaration could make a UTF-16 declaration reinterpret UTF-8 bytes.
-    val document = builder.parse(org.xml.sax.InputSource(java.io.StringReader(xml)))
+    val document = builder.parse(org.xml.sax.InputSource(java.io.StringReader(normalizedXml)))
     val bodyNodes = document.getElementsByTagNameNS("*", "body")
     val root = if (bodyNodes.length > 0) bodyNodes.item(0) else document.documentElement
 
@@ -47,24 +172,6 @@ internal fun parseEpubXhtml(
 
     fun localName(element: Element): String =
         (element.localName ?: element.tagName.substringAfter(':')).lowercase()
-
-    fun resolveResource(href: String): String {
-        val clean = href.substringBefore('#').substringBefore('?')
-        val decoded = try {
-            java.net.URLDecoder.decode(clean.replace("+", "%2B"), "UTF-8")
-        } catch (_: Exception) { clean }
-        val base = chapterPath.substringBeforeLast('/', "")
-        val combined = if (base.isBlank()) decoded else "$base/$decoded"
-        val parts = mutableListOf<String>()
-        for (part in combined.split('/')) {
-            when (part) {
-                "", "." -> Unit
-                ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
-                else -> parts.add(part)
-            }
-        }
-        return parts.joinToString("/")
-    }
 
     fun listItemMarker(element: Element): String {
         val parent = element.parentNode as? Element
@@ -78,7 +185,8 @@ internal fun parseEpubXhtml(
         return "$number."
     }
 
-    fun appendNode(node: Node) {
+    fun appendNode(node: Node, depth: Int = 0) {
+        require(depth < 128) { "Слишком глубокая структура главы EPUB." }
         if (node.nodeType == Node.TEXT_NODE || node.nodeType == Node.CDATA_SECTION_NODE) {
             val value = node.nodeValue.orEmpty()
             if (value.isNotBlank() || !value.contains('\n')) text.append(value)
@@ -86,7 +194,7 @@ internal fun parseEpubXhtml(
         }
         if (node !is Element) {
             val children = node.childNodes
-            for (i in 0 until children.length) appendNode(children.item(i))
+            for (i in 0 until children.length) appendNode(children.item(i), depth + 1)
             return
         }
 
@@ -116,17 +224,9 @@ internal fun parseEpubXhtml(
                 else -> ""
             }
             if (href.isNotBlank()) {
-                val resourcePath = resolveResource(href)
+                val resourcePath = resolveEpubRelativePath(chapterPath, href)
                 val resourceId = "epub:$resourcePath"
-                val mediaType = manifestByPath[resourcePath]
-                    ?: when (resourcePath.substringAfterLast('.', "").lowercase()) {
-                        "jpg", "jpeg" -> "image/jpeg"
-                        "png" -> "image/png"
-                        "gif" -> "image/gif"
-                        "svg" -> "image/svg+xml"
-                        "webp" -> "image/webp"
-                        else -> "application/octet-stream"
-                    }
+                val mediaType = epubImageMediaType(resourcePath, manifestByPath)
                 resources += DocumentResource(resourceId, mediaType, resourcePath)
                 text.append('\uFFFC')
                 blocks += DocumentBlock(
@@ -137,7 +237,7 @@ internal fun parseEpubXhtml(
             }
         } else {
             val children = node.childNodes
-            for (i in 0 until children.length) appendNode(children.item(i))
+            for (i in 0 until children.length) appendNode(children.item(i), depth + 1)
         }
 
         val end = text.length
@@ -350,38 +450,15 @@ internal fun parseEpubArchive(
                     ?: error("В EPUB отсутствует раздел из spine: $chapterPath")
                 require(!entry.isDirectory) { "Раздел EPUB указывает на папку: $chapterPath" }
                 val chapterBytes = readEntry(chapterPath)
-                val fragment = try {
-                    parseEpubXhtml(
-                        decodeXmlBytes(chapterBytes),
-                        chapterPath,
-                        manifestByPath
-                    )
+                val chapterHtml = decodeXmlBytes(chapterBytes)
+                // A DOM for a very large chapter can consume many times its file size.
+                // Read large chapters incrementally as text and basic formatting instead.
+                val fragment = if (chapterBytes.size > 750_000) {
+                    parseLooseEpubXhtml(chapterHtml, chapterPath, manifestByPath)
+                } else try {
+                    parseEpubXhtml(chapterHtml, chapterPath, manifestByPath)
                 } catch (error: Exception) {
-                    android.util.Log.w(
-                        "OpenReaderEPUB",
-                        "XHTML parsing failed; using text fallback: ${error.javaClass.simpleName}"
-                    )
-                    // Retain readable text for imperfect XHTML while marking semantics unavailable.
-                    val html = decodeXmlBytes(chapterBytes)
-                    val body = Regex("<body\\b[^>]*>([\\s\\S]*?)</body>", RegexOption.IGNORE_CASE)
-                        .find(html)?.groupValues?.get(1) ?: html
-                    val styled = Html.fromHtml(
-                        body.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n"),
-                        Html.FROM_HTML_MODE_COMPACT
-                    )
-                    if (combined.isNotEmpty() && combined.last() != '\n') combined.append("\n\n")
-                    val offset = combined.length
-                    combined.append(styled)
-                    styled.getSpans(0, styled.length, StyleSpan::class.java)
-                        .filter { (it.style and Typeface.ITALIC) != 0 }
-                        .forEach { span ->
-                            val spanStart = styled.getSpanStart(span).coerceIn(0, styled.length)
-                            val spanEnd = styled.getSpanEnd(span).coerceIn(spanStart, styled.length)
-                            if (spanEnd > spanStart) styles += InlineStyleRange(
-                                TextRange(offset + spanStart, offset + spanEnd), italic = true
-                            )
-                        }
-                    return@forEach
+                    parseLooseEpubXhtml(chapterHtml, chapterPath, manifestByPath)
                 }
                 if (combined.isNotEmpty() && combined.last() != '\n') combined.append("\n\n")
                 val offset = combined.length

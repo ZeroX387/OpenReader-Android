@@ -31,6 +31,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -74,9 +80,10 @@ class SimplePdfActivity : ComponentActivity() {
     private var zoom = 1f
     private var panX = 0f
     private var panY = 0f
-    private var fitToPage = false
+    private var fitToPage by mutableStateOf(false)
     private val pageIndexState = mutableIntStateOf(0)
     private val pageCountState = mutableIntStateOf(0)
+    private val zoomState = mutableFloatStateOf(1f)
 
     private lateinit var pageView: ImageView
     private lateinit var progress: ProgressBar
@@ -86,10 +93,10 @@ class SimplePdfActivity : ComponentActivity() {
     private lateinit var gestureDetector: GestureDetector
 
     private var pageBackground = Color.rgb(250, 247, 240)
-    // Keep the agreed reading-area insets: 32 dp on the sides and top, 16 dp at the bottom.
-    private val horizontalPaddingDp = 32
-    private val topPaddingDp = 32
-    private val bottomPaddingDp = 16
+    // Give fixed-layout pages as much screen width as possible.
+    private val horizontalPaddingDp = 8
+    private val topPaddingDp = 8
+    private val bottomPaddingDp = 8
     private val readerThemeState = mutableStateOf("paper")
     private val progressPrefs by lazy { getSharedPreferences("pdf_progress", MODE_PRIVATE) }
     private val documentKey: String
@@ -136,7 +143,12 @@ class SimplePdfActivity : ComponentActivity() {
         topBar = ComposeView(this).apply {
             setContent {
                 var showAppearanceSettings by androidx.compose.runtime.remember { mutableStateOf(false) }
+                var showSearch by remember { mutableStateOf(false) }
+                var showBookmarks by remember { mutableStateOf(false) }
+                var bookmarks by remember { mutableStateOf(emptyList<Int>()) }
                 val appearancePrefs = getSharedPreferences("openreader", MODE_PRIVATE)
+                val language = appearancePrefs.getString("language", "system") ?: "system"
+                val english = (if (language == "system") resources.configuration.locales[0].language else language) != "ru"
                 var fontSize by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("font_size", 19f)) }
                 var readerSpacing by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_spacing", 1.5f)) }
                 var readerMargin by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_margin", 24f)) }
@@ -147,10 +159,9 @@ class SimplePdfActivity : ComponentActivity() {
                         onBack = { finish() },
                         onBookmark = {
                             val key = "bookmarks_" + progressKey
-                            val saved = progressPrefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
-                            saved.add(currentPage.toString())
-                            progressPrefs.edit().putStringSet(key, saved).apply()
-                            Toast.makeText(this@SimplePdfActivity, "Закладка на странице " + (currentPage + 1), Toast.LENGTH_SHORT).show()
+                            bookmarks = progressPrefs.getStringSet(key, emptySet()).orEmpty()
+                                .mapNotNull { it.toIntOrNull() }.filter { it in 0 until pageCount }.sorted()
+                            showBookmarks = true
                         },
                         onQuotes = {},
                         onDecreaseText = {},
@@ -158,10 +169,50 @@ class SimplePdfActivity : ComponentActivity() {
                         onIncreaseText = {},
                         showTextSizeControls = false,
                         showQuotesAction = false,
-                        onSearch = {
-                            Toast.makeText(this@SimplePdfActivity, "Поиск по тексту PDF добавим следующим этапом", Toast.LENGTH_SHORT).show()
-                        }
+                        onSearch = if (pageCountState.intValue > 0) ({ showSearch = true }) else null,
+                        english = english
                     )
+                    if (showSearch) {
+                        cachedPdfFile?.let { file ->
+                            PdfSearchDialog(this@SimplePdfActivity, file, english,
+                                onDismiss = { showSearch = false },
+                                onPage = { showSearch = false; showPage(it) })
+                        }
+                    }
+                    if (showBookmarks) {
+                        AlertDialog(
+                            onDismissRequest = { showBookmarks = false },
+                            title = { Text(if (english) "PDF bookmarks" else "Закладки PDF") },
+                            text = {
+                                Column(
+                                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (bookmarks.isEmpty()) Text(if (english) "No bookmarks yet." else "Закладок пока нет.")
+                                    bookmarks.forEach { page ->
+                                        Text(
+                                            if (english) "Page ${page + 1}" else "Страница ${page + 1}",
+                                            Modifier.fillMaxWidth().clickable {
+                                                showBookmarks = false
+                                                showPage(page)
+                                            }.padding(vertical = 10.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    val key = "bookmarks_" + progressKey
+                                    bookmarks = (bookmarks + currentPage).distinct().sorted()
+                                    progressPrefs.edit().putStringSet(key, bookmarks.map { it.toString() }.toSet()).apply()
+                                    showBookmarks = false
+                                }, enabled = pageCount > 0) {
+                                    Text(if (english) "Add current page" else "Добавить текущую страницу")
+                                }
+                            },
+                            dismissButton = { TextButton(onClick = { showBookmarks = false }) { Text(if (english) "Close" else "Закрыть") } }
+                        )
+                    }
                     if (showAppearanceSettings) {
                         AlertDialog(
                             onDismissRequest = { showAppearanceSettings = false },
@@ -215,13 +266,26 @@ class SimplePdfActivity : ComponentActivity() {
         bottomBar = ComposeView(this).apply {
             setContent {
                 MaterialTheme(colorScheme = if (appUsesDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                    com.openreader.ui.ReaderBottomBar(
-                        pageIndex = pageIndexState.intValue,
-                        pageCount = pageCountState.intValue,
-                        onPrevious = { showPage(pageIndexState.intValue - 1) },
-                        onNext = { showPage(pageIndexState.intValue + 1) },
-                        onSelectPage = { showPage(it) }
-                    )
+                    val english = (getSharedPreferences("openreader", MODE_PRIVATE).getString("language", "system")
+                        .let { if (it == "system") resources.configuration.locales[0].language else it }) != "ru"
+                    Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            TextButton(onClick = { changeZoom(zoom - 0.5f) }, enabled = zoomState.floatValue > 1f) { Text("−") }
+                            TextButton(onClick = { changeZoom(1f) }) { Text("${(zoomState.floatValue * 100).toInt()}%") }
+                            TextButton(onClick = { changeZoom(zoom + 0.5f) }, enabled = zoomState.floatValue < 4f) { Text("+") }
+                            TextButton(onClick = {
+                                if (fitToPage) updateFitMode(false) else changeZoom(1f)
+                            }) { Text(if (english) "Fit width" else "По ширине") }
+                        }
+                        com.openreader.ui.ReaderBottomBar(
+                            pageIndex = pageIndexState.intValue,
+                            pageCount = pageCountState.intValue,
+                            onPrevious = { showPage(pageIndexState.intValue - 1) },
+                            onNext = { showPage(pageIndexState.intValue + 1) },
+                            onSelectPage = { showPage(it) },
+                            english = english
+                        )
+                    }
                 }
             }
         }
@@ -282,6 +346,10 @@ class SimplePdfActivity : ComponentActivity() {
         })
         gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                changeZoom(if (zoom > 1.02f) 1f else 2f, e.x, e.y)
+                return true
+            }
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 if (zoom > 1.02f) return false
                 val width = pageView.width.toFloat().coerceAtLeast(1f)
@@ -485,7 +553,7 @@ class SimplePdfActivity : ComponentActivity() {
         if (index !in 0 until activeRenderer.pageCount) return@synchronized null
         activeRenderer.openPage(index).use { page ->
             val display = resources.displayMetrics
-            // Render only to the PDF content width, excluding the agreed 32 dp inset on both sides.
+            // Render to the available width after the page inset on both sides.
             var width = (display.widthPixels - dp(horizontalPaddingDp * 2)).coerceAtLeast(1)
             var height = (width.toDouble() * page.height / page.width).toInt().coerceAtLeast(1)
             val maxPixels = 1_800_000L
@@ -598,12 +666,29 @@ class SimplePdfActivity : ComponentActivity() {
     private fun applyCurrentImageMatrix() {
         val geometry = currentViewportGeometry() ?: return
         val state = PdfViewportTransform.normalized(PdfViewportState(zoom, panX, panY))
+        zoomState.floatValue = state.zoom
         val offset = PdfViewportTransform.offset(state, geometry)
         val scale = geometry.baseScale * state.zoom
         pageView.imageMatrix = Matrix().apply {
             setScale(scale, scale)
             postTranslate(offset.x, offset.y)
         }
+    }
+
+    private fun changeZoom(
+        requested: Float,
+        focusX: Float = pageView.width / 2f,
+        focusY: Float = pageView.height / 2f
+    ) {
+        val geometry = currentViewportGeometry() ?: return
+        val state = PdfViewportTransform.zoomAt(
+            PdfViewportState(zoom, panX, panY), geometry, requested, focusX, focusY
+        )
+        zoom = state.zoom
+        panX = state.panX
+        panY = state.panY
+        applyCurrentImageMatrix()
+        savePageTransform()
     }
 
     private fun restorePageTransform() {

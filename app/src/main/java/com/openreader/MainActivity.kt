@@ -48,8 +48,6 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DoneAll
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Star
@@ -71,6 +69,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -367,7 +367,15 @@ internal fun cleanBookText(raw: String): String {
         .replace(Regex("\\n{3,}"), "\n\n").trim()
 }
 
-private data class ReaderPageMap(val starts: List<Int>, val topOffsets: List<Float>)
+private data class ReaderPageMap(
+    val starts: List<Int>,
+    val topOffsets: List<Float>,
+    val visibleHeights: List<Float>,
+    val layoutStarts: List<Int> = emptyList(),
+    val layoutEnds: List<Int> = emptyList(),
+    val leftAlignedParagraphs: Map<Int, List<TextRange>> = emptyMap(),
+    val forceStartAlignment: Boolean = false
+)
 
 internal data class ReaderLineMetrics(
     val startOffset: Int,
@@ -404,8 +412,30 @@ internal fun calculateReaderPageStarts(
     return starts.distinct()
 }
 
-private fun createReaderPageMap(layout: TextLayoutResult, heightPx: Int): ReaderPageMap {
-    val lines = (0 until layout.lineCount).map { index ->
+/** Height of complete lines on each page. The following page owns the next line. */
+internal fun calculateReaderPageHeights(
+    lines: List<ReaderLineMetrics>,
+    starts: List<Int>,
+    pageHeightPx: Float
+): List<Float> {
+    if (lines.isEmpty()) return starts.map { 0f }
+    var line = 0
+    return starts.mapIndexed { page, start ->
+        while (line < lines.lastIndex && lines[line].startOffset < start) line++
+        val first = line
+        val nextStart = starts.getOrNull(page + 1)
+        while (line < lines.lastIndex &&
+            (nextStart == null || lines[line + 1].startOffset < nextStart)) line++
+        (lines[line].bottom - lines[first].top).coerceIn(0f, pageHeightPx.coerceAtLeast(0f))
+    }
+}
+
+private fun createReaderPageMap(
+    layout: TextLayoutResult,
+    heightPx: Int,
+    textLength: Int = Int.MAX_VALUE
+): ReaderPageMap {
+    val lines = (0 until layout.lineCount).filter { layout.getLineStart(it) < textLength }.map { index ->
         ReaderLineMetrics(
             startOffset = layout.getLineStart(index),
             top = layout.getLineTop(index),
@@ -417,7 +447,79 @@ private fun createReaderPageMap(layout: TextLayoutResult, heightPx: Int): Reader
         val safeOffset = start.coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
         layout.getLineTop(layout.getLineForOffset(safeOffset))
     }
-    return ReaderPageMap(starts, tops)
+    return ReaderPageMap(starts, tops, calculateReaderPageHeights(lines, starts, heightPx.toFloat()))
+}
+
+/** Measure bounded layouts and retain their boundaries for identical page rendering. */
+private fun createChunkedPageMap(
+    content: String,
+    italicRanges: List<TextRange>,
+    inlineStyles: List<InlineStyleRange>,
+    blocks: List<DocumentBlock>,
+    resources: List<DocumentResource>,
+    indent: Float,
+    style: TextStyle,
+    widthPx: Int,
+    heightPx: Int,
+    measurer: androidx.compose.ui.text.TextMeasurer,
+    checkCancelled: () -> Unit
+): ReaderPageMap {
+    val starts = mutableListOf<Int>()
+    val tops = mutableListOf<Float>()
+    val heights = mutableListOf<Float>()
+    val layoutStarts = mutableListOf<Int>()
+    val layoutEnds = mutableListOf<Int>()
+    val leftAlignedParagraphs = mutableMapOf<Int, List<TextRange>>()
+    for (chunk in readerLayoutChunks(content)) {
+        checkCancelled()
+        val chunkBlocks = blocks.filter { it.range.start < chunk.end && it.range.end > chunk.start }
+        val chunkStyles = inlineStyles.filter { it.range.start < chunk.end && it.range.end > chunk.start }
+        val chunkItalics = italicRanges.filter { it.start < chunk.end && it.end > chunk.start }
+        val chunkText = content.substring(chunk.start, chunk.end)
+        val annotated = styledPage(
+                chunkText, chunk.start, chunkItalics, indent,
+                startsAtParagraphBoundary = chunk.start == 0 || content[chunk.start - 1] == '\n',
+                inlineStyles = chunkStyles, semanticBlocks = chunkBlocks, imageResources = resources
+            )
+        val placeholders = bookImagePlaceholders(chunk.start, chunk.end - chunk.start, chunkBlocks)
+        val leftAligned = if (style.textAlign == TextAlign.Justify) {
+            val natural = measurer.measure(
+                text = annotated,
+                style = style.copy(textAlign = TextAlign.Start),
+                constraints = Constraints(minWidth = widthPx, maxWidth = widthPx),
+                placeholders = placeholders
+            )
+            val lines = (0 until natural.lineCount).map { line ->
+                ReaderNaturalLine(natural.getLineStart(line), natural.getLineEnd(line), natural.getLineRight(line))
+            }
+            readerLeftAlignedParagraphs(chunkText, lines, widthPx.toFloat()).map {
+                TextRange(it.start + chunk.start, it.end + chunk.start)
+            }
+        } else emptyList()
+        if (leftAligned.isNotEmpty()) leftAlignedParagraphs[chunk.start] = leftAligned
+        val finalText = if (leftAligned.isEmpty()) annotated else styledPage(
+            chunkText, chunk.start, chunkItalics, indent,
+            startsAtParagraphBoundary = chunk.start == 0 || content[chunk.start - 1] == '\n',
+            inlineStyles = chunkStyles, semanticBlocks = chunkBlocks, imageResources = resources,
+            leftAlignedParagraphs = leftAligned
+        )
+        val layout = measurer.measure(
+            text = finalText,
+            style = style,
+            constraints = Constraints(minWidth = widthPx, maxWidth = widthPx),
+            placeholders = placeholders
+        )
+        // Leave a small rounding allowance for font rasterization at the viewport edge.
+        val map = createReaderPageMap(layout, (heightPx - 2).coerceAtLeast(1), chunk.end - chunk.start)
+        starts.addAll(map.starts.map { it + chunk.start })
+        tops.addAll(map.topOffsets)
+        heights.addAll(map.visibleHeights)
+        repeat(map.starts.size) {
+            layoutStarts += chunk.start
+            layoutEnds += chunk.end
+        }
+    }
+    return ReaderPageMap(starts.ifEmpty { listOf(0) }, tops, heights, layoutStarts, layoutEnds, leftAlignedParagraphs)
 }
 
 private val closingBookPhrases = listOf(
@@ -489,7 +591,10 @@ private fun ClosingBookState(
 ) = LibraryLoadingState(message, background, foreground)
 
 // Style chapter titles without modifying the source string or saved character offsets.
-private val chapterTitlePattern = Regex("(?im)^\\s*(?:глава\\b[^\\n]{0,65}|chapter\\b[^\\n]{0,65})\\s*$")
+private val chapterTitlePattern = Regex(
+    "^[\\t ]*(?:глава|chapter)(?=[\\t .:—–\\-\\d]|$)[^\\n]{0,65}$",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
+)
 
 // A zero-width replacement for paragraph separators. Its length is identical
 // to the original newline, so saved character offsets remain unchanged.
@@ -538,7 +643,9 @@ internal fun bookImagePlaceholders(
 @Composable
 private fun rememberBookInlineContent(
     resources: List<DocumentResource>,
-    blocks: List<DocumentBlock>
+    blocks: List<DocumentBlock>,
+    visibleStart: Int,
+    visibleEnd: Int
 ): Map<String, InlineTextContent> {
     val resourcesById = resources.associateBy { it.id }
     val imageIds = blocks.asSequence()
@@ -546,36 +653,44 @@ private fun rememberBookInlineContent(
         .mapNotNull { it.resourceId }
         .distinct()
         .toList()
-    return remember(resources, imageIds) {
+    val visibleIds = blocks.asSequence()
+        .filter { it.type == DocumentBlockType.IMAGE && it.range.start < visibleEnd && it.range.end > visibleStart }
+        .mapNotNull { it.resourceId }
+        .toSet()
+    return remember(resources, imageIds, visibleIds) {
         imageIds.associateWith { imageId ->
             val resource = resourcesById[imageId]
             InlineTextContent(
                 Placeholder(12.em, 9.em, PlaceholderVerticalAlign.Center)
             ) { _ ->
-                val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
-                    initialValue = null,
-                    key1 = resource?.cacheKey
-                ) {
-                    value = resource?.let {
-                        withContext(Dispatchers.IO) { decodeBookImage(it.cacheKey) }
+                // Keep the same measured placeholder throughout the document, but decode
+                // only images on the current page. Off-page bitmaps can then be released.
+                if (imageId in visibleIds) {
+                    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+                        initialValue = null,
+                        key1 = resource?.cacheKey
+                    ) {
+                        value = resource?.let {
+                            withContext(Dispatchers.IO) { decodeBookImage(it.cacheKey) }
+                        }
                     }
-                }
-                if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap!!,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Text("▧", modifier = Modifier.fillMaxSize(), textAlign = TextAlign.Center)
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap!!,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text("▧", modifier = Modifier.fillMaxSize(), textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
     }
 }
 
-private fun styledPage(
+internal fun styledPage(
     pageText: String,
     pageStart: Int = 0,
     italicRanges: List<TextRange> = emptyList(),
@@ -583,7 +698,9 @@ private fun styledPage(
     startsAtParagraphBoundary: Boolean = true,
     inlineStyles: List<InlineStyleRange> = emptyList(),
     semanticBlocks: List<DocumentBlock> = emptyList(),
-    imageResources: List<DocumentResource> = emptyList()
+    imageResources: List<DocumentResource> = emptyList(),
+    searchHighlight: TextRange? = null,
+    leftAlignedParagraphs: List<TextRange> = emptyList()
 ) = buildAnnotatedString {
     val imageAnchors = semanticBlocks
         .filter { it.type == DocumentBlockType.IMAGE && !it.resourceId.isNullOrBlank() }
@@ -595,7 +712,10 @@ private fun styledPage(
         .distinctBy { it.first }
         .sortedBy { it.first }
 
-    val splitParagraphs = paragraphIndentSp > 0f
+    val indentedBlocks = semanticBlocks.filter {
+        it.type == DocumentBlockType.BLOCK_QUOTE || it.type == DocumentBlockType.LIST_ITEM
+    }.sortedBy { it.range.start }
+    val splitParagraphs = paragraphIndentSp > 0f || indentedBlocks.isNotEmpty() || leftAlignedParagraphs.isNotEmpty()
     val shown = if (splitParagraphs) {
         pageText.replace('\n', PARAGRAPH_TERMINATOR)
     } else {
@@ -628,6 +748,8 @@ private fun styledPage(
     // additional empty Compose paragraph at the end of every styled range.
     if (splitParagraphs) {
         var paragraphStart = 0
+        var nextBlock = 0
+        val activeBlocks = mutableListOf<DocumentBlock>()
         while (paragraphStart < pageText.length) {
             val newline = pageText.indexOf('\n', paragraphStart)
             val textEnd = if (newline >= 0) newline else pageText.length
@@ -635,11 +757,29 @@ private fun styledPage(
             val hasText = (paragraphStart until textEnd)
                 .any { !pageText[it].isWhitespace() }
             val isParagraphStart = paragraphStart > 0 || startsAtParagraphBoundary
-            val indent = if (isParagraphStart && hasText) paragraphIndentSp.sp else 0.sp
+            val documentStart = pageStart + paragraphStart
+            val documentEnd = pageStart + textEnd
+            activeBlocks.removeAll { it.range.end <= documentStart }
+            while (nextBlock < indentedBlocks.size && indentedBlocks[nextBlock].range.start < documentEnd) {
+                val block = indentedBlocks[nextBlock++]
+                if (block.range.end > documentStart) activeBlocks += block
+            }
+            val blockIndent = when {
+                activeBlocks.any { it.type == DocumentBlockType.LIST_ITEM } -> 18f
+                activeBlocks.any { it.type == DocumentBlockType.BLOCK_QUOTE } -> 14f
+                else -> 0f
+            }
+            val firstIndent = blockIndent + if (isParagraphStart && hasText) paragraphIndentSp else 0f
 
             addStyle(
                 androidx.compose.ui.text.ParagraphStyle(
-                    textIndent = androidx.compose.ui.text.style.TextIndent(firstLine = indent)
+                    textAlign = if (leftAlignedParagraphs.any {
+                        documentStart >= it.start && documentStart < it.end
+                    }) TextAlign.Start else TextAlign.Unspecified,
+                    textIndent = androidx.compose.ui.text.style.TextIndent(
+                        firstLine = firstIndent.sp,
+                        restLine = blockIndent.sp
+                    )
                 ),
                 paragraphStart,
                 paragraphEnd
@@ -687,28 +827,6 @@ private fun styledPage(
                         start,
                         end
                     )
-                    addStyle(
-                        androidx.compose.ui.text.ParagraphStyle(
-                            textIndent = androidx.compose.ui.text.style.TextIndent(
-                                firstLine = 14.sp,
-                                restLine = 14.sp
-                            )
-                        ),
-                        start,
-                        end
-                    )
-                }
-                DocumentBlockType.LIST_ITEM -> {
-                    addStyle(
-                        androidx.compose.ui.text.ParagraphStyle(
-                            textIndent = androidx.compose.ui.text.style.TextIndent(
-                                firstLine = 18.sp,
-                                restLine = 18.sp
-                            )
-                        ),
-                        start,
-                        end
-                    )
                 }
                 DocumentBlockType.TABLE -> {
                     addStyle(
@@ -746,6 +864,13 @@ private fun styledPage(
                 end
             )
         }
+    }
+    searchHighlight?.let { range ->
+        val start = (range.start - pageStart).coerceIn(0, pageText.length)
+        val end = (range.end - pageStart).coerceIn(start, pageText.length)
+        if (end > start) addStyle(
+            SpanStyle(background = androidx.compose.ui.graphics.Color(0x80FFC44D)), start, end
+        )
     }
 }
 /** Draw list markers, quote rails and table rules without changing source offsets. */
@@ -882,8 +1007,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var wordToCorrect by remember { mutableStateOf<String?>(null) }
     var correctionDraft by remember { mutableStateOf("") }
     var correctionPosition by remember { mutableIntStateOf(-1) }
-    var correctionScope by remember { mutableStateOf("global") }
-    var showCorrectionModePicker by remember { mutableStateOf(false) }
+    var correctionScope by rememberSaveable { mutableStateOf("global") }
     var historyRefresh by remember { mutableIntStateOf(0) }
     var historyScopeTab by remember { mutableStateOf("global") }
     var historyEditingBook by remember { mutableStateOf<LocalBook?>(null) }
@@ -905,7 +1029,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var collectionName by remember { mutableStateOf("") }
     var selectedCollectionName by rememberSaveable { mutableStateOf<String?>(null) }
     var currentBookUri by rememberSaveable { mutableStateOf(prefs.getString("active_book_uri", null)) }
+    var navigationMode by remember(currentBookUri) { mutableStateOf<ReaderNavigationMode?>(null) }
+    var searchHighlight by remember(currentBookUri) { mutableStateOf<TextRange?>(null) }
     var wordCorrectionEditMode by rememberSaveable(currentBookUri) { mutableStateOf(false) }
+    var showCorrectionModePicker by remember(currentBookUri) { mutableStateOf(false) }
     LaunchedEffect(libraryScrollState, currentBookUri, libraryTransitioning) {
         if (!libraryTransitioning && currentBookUri == null) {
             snapshotFlow { libraryScrollState.value }.collect { offset ->
@@ -982,8 +1109,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var paginationRevision by remember { mutableIntStateOf(0) }
     var textAlignment by remember { mutableStateOf(prefs.getString("text_alignment", "justify") ?: "justify") }
     var hyphenationEnabled by remember { mutableStateOf(prefs.getBoolean("hyphenation_enabled", true)) }
-    var paragraphIndentEnabled by remember { mutableStateOf(prefs.getBoolean("paragraph_indent_enabled", false)) }
-    var paragraphIndent by remember { mutableFloatStateOf(prefs.getFloat("paragraph_indent_sp", 24f).coerceIn(8f, 32f)) }
+    var paragraphIndentEnabled by remember { mutableStateOf(prefs.getBoolean("paragraph_indent_enabled", true)) }
+    var paragraphIndent by remember { mutableFloatStateOf(prefs.getFloat("paragraph_indent_sp", 12f).coerceIn(8f, 32f)) }
     var showSettings by remember { mutableStateOf(false) }
     var showReaderSettings by remember { mutableStateOf(false) }
     var readerTheme by remember { mutableStateOf(prefs.getString("reader_theme", "paper") ?: "paper") }
@@ -1113,6 +1240,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         currentBookUri = null
         content = ""
     }
+    BackHandler(enabled = wordCorrectionEditMode) {
+        wordCorrectionEditMode = false
+    }
 
     fun openBook(book: LocalBook) {
         savedLibraryScrollPosition = libraryScrollState.value
@@ -1148,6 +1278,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             context.startActivity(
                 android.content.Intent(context, com.openreader.pdf.SimplePdfActivity::class.java).apply {
                     data = Uri.parse(book.uri)
+                    putExtra("book_title", book.title)
                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             )
@@ -1155,9 +1286,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         } else if (loadedBookUri != book.uri) {
             try {
                 val (loaded, correctedDocument) = withContext(Dispatchers.IO) {
-                    val cachedText = readCachedBookText(context, book.uri)
-                    val cachedItalicRanges = readCachedItalicRanges(context, book.uri)
-                    val loaded = if (cachedText != null && cachedItalicRanges != null && book.format !in setOf("doc", "docx", "epub", "fb2", "mobi", "azw3")) {
+                    val usesTextCache = book.format !in setOf("doc", "rtf", "docx", "epub", "fb2", "mobi", "azw3")
+                    val cachedText = if (usesTextCache) readCachedBookText(context, book.uri) else null
+                    val cachedItalicRanges = if (usesTextCache) readCachedItalicRanges(context, book.uri) else null
+                    val loaded = if (cachedText != null && cachedItalicRanges != null) {
                         ReadingDocument(
                             cachedText,
                             sourceFormat = book.format,
@@ -1170,7 +1302,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         ReadingDocument(doc.text, doc.title, doc.author, "epub", doc.italicRanges, doc.blocks, doc.styles, doc.resources)
                     } else if (book.format == "docx") {
                         readDocxText(context, Uri.parse(book.uri))
-                    } else if (book.format == "doc") {
+                    } else if (book.format == "doc" || book.format == "rtf") {
                         readLegacyDocText(context, Uri.parse(book.uri))
                     } else if (book.format == "mobi" || book.format == "azw3") {
                         val doc = readMobiText(context, Uri.parse(book.uri))
@@ -1211,13 +1343,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         } else readTxtDocument(context, Uri.parse(book.uri))
                     }
                     val validated = traceReaderSection("OR.validate") { parsed.validated() }
-                    saveCachedBookText(context, book.uri, validated.text, validated.italicRanges)
+                    if (usesTextCache) saveCachedBookText(context, book.uri, validated.text, validated.italicRanges)
                     validated
                     }
                     // Normalize once and remap all importer-provided semantic ranges together.
                     // Corrections remain a separate text layer and do not mutate source metadata.
                     val normalizedDocument = traceReaderSection("OR.normalize") {
-                        normalizeReadingDocument(loaded)
+                        // The EPUB importer already normalizes its text and all ranges.
+                        if (book.format == "epub") loaded else normalizeReadingDocument(loaded)
                     }
                     if (book.format == "epub") {
                         // EPUB character offsets are valid only for the exact imported spine text.
@@ -1235,9 +1368,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 .apply()
                         }
                     }
-                    if (normalizedDocument.text != loaded.text ||
+                    if (usesTextCache && (normalizedDocument.text != loaded.text ||
                         normalizedDocument.italicRanges != loaded.italicRanges
-                    ) {
+                    )) {
                         saveCachedBookText(
                             context, book.uri, normalizedDocument.text, normalizedDocument.italicRanges
                         )
@@ -1278,14 +1411,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                     }
                 }
-            } catch (e: Exception) {
-                // Keep a format-level stack trace for diagnosing real-world files. Do not log
-                // the content URI or document text: those may contain private user information.
-                android.util.Log.e(
-                    "OpenReaderReader",
-                    "Failed to import " + book.format.ifBlank { "unknown" } + " document",
-                    e
-                )
+            } catch (e: Throwable) {
+                if (e !is Exception && e !is OutOfMemoryError && e !is StackOverflowError) throw e
+                if (e !is kotlinx.coroutines.CancellationException) {
+                    // Log the failure type without file names, book content or exception messages.
+                    android.util.Log.e("OpenReaderReader", "Import failed (${book.format}): ${e.javaClass.simpleName}")
+                }
                 // LaunchedEffect is cancelled when its key changes or it leaves composition.
                 // Do not turn normal cancellation into a visible file-opening error.
                 if (e is kotlinx.coroutines.CancellationException &&
@@ -1317,7 +1448,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 inlineStyles = emptyList()
                 semanticBlocks = emptyList()
                 semanticResources = emptyList()
-                error = if (e is kotlinx.coroutines.TimeoutCancellationException) "PDF загружается слишком долго. Возможно, файл большой или повреждён." else e.message ?: "Не удалось открыть книгу."
+                error = when (e) {
+                    is OutOfMemoryError -> "Не хватило памяти для открытия книги. Попробуй файл меньшего размера."
+                    is StackOverflowError -> "Не удалось прочитать структуру книги."
+                    is kotlinx.coroutines.TimeoutCancellationException -> "PDF загружается слишком долго. Возможно, файл большой или повреждён."
+                    else -> e.message ?: "Не удалось открыть книгу."
+                }
             }
         }
     }
@@ -1349,11 +1485,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 val isEpub = mime.contains("epub", true) || displayName.endsWith(".epub", ignoreCase = true)
                 val isPdf = mime.contains("pdf", true) || displayName.endsWith(".pdf", ignoreCase = true)
                 val isDocx = mime.contains("wordprocessingml", true) || displayName.endsWith(".docx", ignoreCase = true)
+                val isRtf = displayName.endsWith(".rtf", ignoreCase = true) || mime.contains("rtf", true)
                 val isDoc = mime.contains("msword", true) || displayName.endsWith(".doc", ignoreCase = true)
                 val isMobi = displayName.endsWith(".mobi", true) || displayName.endsWith(".prc", true)
                 val isAzw3 = displayName.endsWith(".azw3", true) || displayName.endsWith(".azw", true)
-                require(isFb2 || isEpub || isPdf || isDocx || isDoc || isMobi || isAzw3 || mime.startsWith("text/") || mime == "application/octet-stream" || mime.isBlank()) {
-                    "Этот формат пока не поддерживается. Сейчас доступны TXT, FB2, EPUB, PDF, DOC, DOCX, MOBI и AZW3."
+                require(isFb2 || isEpub || isPdf || isDocx || isRtf || isDoc || isMobi || isAzw3 || mime.startsWith("text/") || mime == "application/octet-stream" || mime.isBlank()) {
+                    "Этот формат пока не поддерживается. Сейчас доступны TXT, FB2, EPUB, PDF, DOC, DOCX, RTF, MOBI и AZW3."
                 }
                 val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { cursor ->
@@ -1361,7 +1498,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     } ?: "Книга TXT"
                 val existing = books.firstOrNull { it.uri == uri.toString() }
                 val proposed = existing?.title ?: name.substringBeforeLast(".").ifBlank { name }
-                val format = when { isEpub -> "epub"; isFb2 -> "fb2"; isPdf -> "pdf"; isDocx -> "docx"; isDoc -> "doc"; isMobi -> "mobi"; isAzw3 -> "azw3"; else -> "txt" }
+                val format = when { isEpub -> "epub"; isFb2 -> "fb2"; isPdf -> "pdf"; isDocx -> "docx"; isRtf -> "rtf"; isDoc -> "doc"; isMobi -> "mobi"; isAzw3 -> "azw3"; else -> "txt" }
                 val book = LocalBook(uri.toString(), proposed, format, existing?.author.orEmpty(), existing?.coverUri.orEmpty(), existing?.favorite ?: false, existing?.finished ?: false, existing?.genre.orEmpty(), existing?.collection.orEmpty(), existing?.addedAt ?: System.currentTimeMillis(), existing?.length ?: 0)
                 if (existing != null) {
                     books[books.indexOf(existing)] = book
@@ -1387,6 +1524,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         filename.endsWith(".fb2", true) || context.contentResolver.getType(externalBook)?.contains("fb2", true) == true -> "fb2"
                         filename.endsWith(".pdf", true) || context.contentResolver.getType(externalBook)?.contains("pdf", true) == true -> "pdf"
                         filename.endsWith(".docx", true) || context.contentResolver.getType(externalBook)?.contains("wordprocessingml", true) == true -> "docx"
+                        filename.endsWith(".rtf", true) || context.contentResolver.getType(externalBook)?.contains("rtf", true) == true -> "rtf"
                         filename.endsWith(".doc", true) || context.contentResolver.getType(externalBook)?.contains("msword", true) == true -> "doc"
                         filename.endsWith(".mobi", true) || filename.endsWith(".prc", true) -> "mobi"
                         filename.endsWith(".azw3", true) || filename.endsWith(".azw", true) -> "azw3"
@@ -1402,7 +1540,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                     }
                     val folder = java.io.File(context.filesDir, "imported_books").apply { mkdirs() }
-                    val suffix = when (format) { "epub" -> ".epub"; "fb2" -> ".fb2"; "pdf" -> ".pdf"; "docx" -> ".docx"; "doc" -> ".doc"; "mobi" -> ".mobi"; "azw3" -> ".azw3"; else -> ".txt" }
+                    val suffix = when (format) { "epub" -> ".epub"; "fb2" -> ".fb2"; "pdf" -> ".pdf"; "docx" -> ".docx"; "doc" -> ".doc"; "rtf" -> ".rtf"; "mobi" -> ".mobi"; "azw3" -> ".azw3"; else -> ".txt" }
                     val file = java.io.File.createTempFile("openreader_", suffix, folder)
                     try {
                         context.contentResolver.openInputStream(externalBook)?.use { source ->
@@ -1615,35 +1753,52 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         // Pagination depends only on stable layout inputs, never on the current page.
                         // This keeps page boundaries stable while moving forward or backward.
                         val indentSizeForLayout = if (paragraphIndentEnabled) paragraphIndent else 0f
-                        val pageMap by key(content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
-                            produceState<ReaderPageMap?>(initialValue = null, content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
-                                if (boundsStable && widthPx > 0 && heightPx > 0) {
-                                    value = withContext(Dispatchers.Default) {
+                        // The overlay controls never change the text viewport. Reuse
+                        // pagination through temporary height changes such as the keyboard.
+                        val paginationStyleKey = remember(
+                            content, italicRanges, inlineStyles, semanticBlocks, readerTextStyle,
+                            indentSizeForLayout, widthPx, paginationRevision, book.format
+                        ) { Any() }
+                        val pageMapCache = remember(paginationStyleKey) { linkedMapOf<Int, ReaderPageMap>() }
+                        var paginationError by remember(paginationStyleKey, heightPx) { mutableStateOf<String?>(null) }
+                        val pageMap by key(content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision, book.format) {
+                            produceState<ReaderPageMap?>(initialValue = pageMapCache[heightPx], content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
+                                if (value == null && boundsStable && widthPx > 0 && heightPx > 0) {
+                                    val measuredMap = try { withContext(Dispatchers.Default) {
+                                        val calculationContext = currentCoroutineContext()
                                         traceReaderSection("OR.paginate") {
-                                            val measured = textMeasurer.measure(
-                                                text = styledPage(
-                                                    content, 0, italicRanges, indentSizeForLayout,
-                                                    inlineStyles = inlineStyles,
-                                                    semanticBlocks = semanticBlocks,
-                                                    imageResources = semanticResources
-                                                ),
-                                                style = readerTextStyle,
-                                                constraints = Constraints(maxWidth = widthPx),
-                                                placeholders = bookImagePlaceholders(
-                                                    0, content.length, semanticBlocks
-                                                )
+                                            fun measurePages(style: TextStyle) = createChunkedPageMap(
+                                                content, italicRanges, inlineStyles, semanticBlocks,
+                                                semanticResources, indentSizeForLayout, style,
+                                                widthPx, heightPx, textMeasurer,
+                                                checkCancelled = { calculationContext.ensureActive() }
                                             )
-                                            createReaderPageMap(measured, heightPx)
+                                            try {
+                                                measurePages(readerTextStyle)
+                                            } catch (e: Exception) {
+                                                if (e is kotlinx.coroutines.CancellationException ||
+                                                    readerTextStyle.textAlign != TextAlign.Justify) throw e
+                                                android.util.Log.w("OpenReader", "Justification fallback: ${e.javaClass.simpleName}")
+                                                measurePages(readerTextStyle.copy(textAlign = TextAlign.Start))
+                                                    .copy(forceStartAlignment = true)
+                                            }
                                         }
+                                    } } catch (e: Throwable) {
+                                        if (e is kotlinx.coroutines.CancellationException) throw e
+                                        if (e !is Exception && e !is OutOfMemoryError && e !is StackOverflowError) throw e
+                                        android.util.Log.e("OpenReader", "Pagination failed: ${e.javaClass.simpleName}")
+                                        paginationError = if (e is OutOfMemoryError) {
+                                            "Не хватило памяти для отображения книги."
+                                        } else "Не удалось подготовить страницы книги."
+                                        return@produceState
                                     }
+                                    if (pageMapCache.size >= 4) pageMapCache.remove(pageMapCache.keys.first())
+                                    pageMapCache[heightPx] = measuredMap
+                                    value = measuredMap
                                 }
                             }
                         }
                         val safePosition = charPosition.coerceIn(0, content.length)
-                        val readyStarts = pageMap?.starts
-                        val paginationStyleKey = remember(
-                            content, italicRanges, inlineStyles, semanticBlocks, readerTextStyle, indentSizeForLayout, paginationRevision
-                        ) { Any() }
                         var lastReadyPageMap by remember(book.uri) { mutableStateOf<ReaderPageMap?>(null) }
                         var lastReadyStyleKey by remember(book.uri) { mutableStateOf<Any?>(null) }
                         LaunchedEffect(pageMap, paginationStyleKey) {
@@ -1657,9 +1812,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val displayStarts = displayPageMap?.starts
                         val page = (displayStarts?.indexOfLast { it <= safePosition } ?: 0).coerceAtLeast(0)
                         val pageTopPx = displayPageMap?.topOffsets?.getOrNull(page) ?: 0f
+                        val pageVisibleHeightPx = displayPageMap?.visibleHeights?.getOrNull(page) ?: heightPx.toFloat()
                         fun moveTo(index: Int) {
                             val pages = displayStarts ?: return
                             val target = index.coerceIn(0, pages.lastIndex)
+                            searchHighlight = null
                             charPosition = pages[target]
                             // Persist the current position without blocking the UI thread.
                             prefs.edit().putInt(positionKey, charPosition).apply()
@@ -1670,15 +1827,15 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 prefs.edit().putInt(positionKey, latestCharPosition.value).apply()
                             }
                         }
-                        Column(Modifier.fillMaxSize()) {
-                            if (showControls) {
+                        Box(Modifier.fillMaxSize()) {
+                            if (showControls || showCorrectionModePicker) {
                                 com.openreader.ui.ReaderTopBar(
                                     title = book.title,
                                     fontSize = fontSize,
                                     textAlignment = textAlignment,
                                     onAlignmentChange = {
                                         textAlignment = it
-                                    paginationRevision++
+                                        paginationRevision++
                                         prefs.edit().putString("text_alignment", it).apply()
                                     },
                                     onBack = {
@@ -1712,19 +1869,32 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         prefs.edit().putFloat("font_size", fontSize).apply()
                                     },
                                     onSettings = { showReaderSettings = true },
-                                    onEditWord = { showCorrectionModePicker = true },
-                                    wordEditMode = wordCorrectionEditMode,
+                                    onContents = { navigationMode = ReaderNavigationMode.CONTENTS },
+                                    onSearch = { navigationMode = ReaderNavigationMode.SEARCH },
+                                    english = englishUi,
+                                    correctionMenuOpen = showCorrectionModePicker,
+                                    onCorrectionMenuChange = { open ->
+                                        showCorrectionModePicker = open
+                                        showControls = false
+                                    },
+                                    onEditWord = { scope ->
+                                        correctionScope = scope
+                                        showCorrectionModePicker = false
+                                        wordCorrectionEditMode = true
+                                    },
                                     onIncreaseText = {
                                         fontSize = (fontSize + 1).coerceAtMost(32f)
                                         paginationRevision++
                                         prefs.edit().putFloat("font_size", fontSize).apply()
                                     },
-                                    modifier = Modifier.fillMaxWidth()
+                                    // Keep the pencil as a popup anchor while both bars are hidden.
+                                    modifier = Modifier.align(Alignment.TopCenter).zIndex(1f)
+                                        .alpha(if (showCorrectionModePicker) 0f else 1f)
                                 )
                             }
                             Box(
-                                Modifier.weight(1f).fillMaxWidth().background(readerBackground)
-                                    .pointerInput(readyStarts, page) {
+                                Modifier.fillMaxSize().background(readerBackground)
+                                    .pointerInput(displayStarts, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(
                                             onHorizontalDrag = { _, delta -> dragDistance += delta },
@@ -1735,7 +1905,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             }
                                         )
                                     }
-                                    .pointerInput(readyStarts, page, showControls, wordCorrectionEditMode) {
+                                    .pointerInput(displayStarts, page, showControls, wordCorrectionEditMode) {
                                         if (!wordCorrectionEditMode) {
                                             detectTapGestures { tap ->
                                                 when {
@@ -1757,39 +1927,65 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         }
                                 )
                                 if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
-                                    // TXT, FB2 and EPUB use one continuous layout; only the clipped viewport moves.
-                                    if (!book.format.equals("pdf", ignoreCase = true)) {
+                                    // Render the same bounded layout used for measurement. Reflowing
+                                    // a page substring can move its final line outside the viewport.
+                                    val layoutStart = displayPageMap?.layoutStarts?.getOrNull(page) ?: 0
+                                    val layoutEnd = displayPageMap?.layoutEnds?.getOrNull(page) ?: content.length
+                                    val layoutText = content.substring(layoutStart, layoutEnd)
+                                    val pageStart = displayStarts.getOrNull(page) ?: layoutStart
+                                    val pageEnd = displayStarts.getOrNull(page + 1) ?: content.length
+                                    val layoutBlocks = remember(semanticBlocks, layoutStart, layoutEnd) {
+                                        semanticBlocks.filter { it.range.start < layoutEnd && it.range.end > layoutStart }
+                                    }
+                                    val layoutStyles = remember(inlineStyles, layoutStart, layoutEnd) {
+                                        inlineStyles.filter { it.range.start < layoutEnd && it.range.end > layoutStart }
+                                    }
+                                    val layoutItalics = remember(italicRanges, layoutStart, layoutEnd) {
+                                        italicRanges.filter { it.start < layoutEnd && it.end > layoutStart }
+                                    }
                                         Box(
                                             Modifier.fillMaxSize()
                                                 .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
-                                                .graphicsLayer { clip = true }
                                         ) {
+                                            Box(
+                                                Modifier.fillMaxWidth()
+                                                    .height(with(density) {
+                                                        (kotlin.math.ceil(pageVisibleHeightPx).toInt() + 2).coerceAtLeast(1).toDp()
+                                                    })
+                                                    .graphicsLayer { clip = true }
+                                            ) {
                                             Text(
                                                 styledPage(
-                                                    content, 0, italicRanges, indentSizeForLayout,
-                                                    inlineStyles = inlineStyles,
-                                                    semanticBlocks = semanticBlocks,
-                                                    imageResources = semanticResources
+                                                    layoutText, layoutStart, layoutItalics, indentSizeForLayout,
+                                                    startsAtParagraphBoundary = layoutStart == 0 || content[layoutStart - 1] == '\n',
+                                                    inlineStyles = layoutStyles,
+                                                    semanticBlocks = layoutBlocks,
+                                                    imageResources = semanticResources,
+                                                    searchHighlight = searchHighlight,
+                                                    leftAlignedParagraphs = displayPageMap?.leftAlignedParagraphs?.get(layoutStart).orEmpty()
                                                 ),
-                                                inlineContent = rememberBookInlineContent(semanticResources, semanticBlocks),
+                                                inlineContent = rememberBookInlineContent(
+                                                    semanticResources, layoutBlocks, pageStart, pageEnd
+                                                ),
                                                 color = readerInk,
-                                                style = readerTextStyle,
+                                                style = if (displayPageMap?.forceStartAlignment == true)
+                                                    readerTextStyle.copy(textAlign = TextAlign.Start) else readerTextStyle,
                                                 onTextLayout = { pageTextLayout = it },
                                                 modifier = Modifier.fillMaxWidth()
-                                                    .wrapContentHeight(unbounded = true)
+                                                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
                                                     .drawSemanticDecorations(
-                                                        pageTextLayout, content, semanticBlocks,
-                                                        pageStart = 0, verticalOffsetPx = pageTopPx, ink = readerInk
+                                                        pageTextLayout, layoutText, layoutBlocks,
+                                                        pageStart = layoutStart, verticalOffsetPx = pageTopPx, ink = readerInk
                                                     )
                                                     .graphicsLayer { translationY = -pageTopPx }
                                                     .pointerInput(wordCorrectionEditMode, page, pageTopPx) {
                                                         if (wordCorrectionEditMode) {
                                                             detectTapGestures { tap ->
                                                                 val offset = pageTextLayout?.getOffsetForPosition(tap)
-                                                                val selected = offset?.let { wordAt(content, it) }
+                                                                val selected = offset?.let { wordAt(layoutText, it) }
                                                                 if (selected != null) {
                                                                     wordToCorrect = selected
-                                                                    correctionPosition = offset ?: 0
+                                                                    correctionPosition = layoutStart + (offset ?: 0)
                                                                     correctionDraft = ""
                                                                     wordCorrectionEditMode = false
                                                                 }
@@ -1797,49 +1993,15 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                         }
                                                     }
                                             )
+                                            }
                                         }
-                                    } else {
-                                        // Other formats retain the existing page renderer.
-                                        val pageStart = (displayStarts.getOrNull(page) ?: 0).coerceIn(0, content.length)
-                                        val pageEnd = (displayStarts.getOrNull(page + 1) ?: content.length).coerceIn(pageStart, content.length)
-                                        val pageText = content.substring(pageStart, pageEnd)
-                                        Text(
-                                            styledPage(
-                                                pageText,
-                                                pageStart,
-                                                italicRanges,
-                                                indentSizeForLayout,
-                                                startsAtParagraphBoundary = pageStart == 0 || content.getOrNull(pageStart - 1) == '\n',
-                                                inlineStyles = inlineStyles,
-                                                semanticBlocks = semanticBlocks,
-                                                imageResources = semanticResources
-                                            ),
-                                            inlineContent = rememberBookInlineContent(semanticResources, semanticBlocks),
-                                            color = readerInk,
-                                            style = readerTextStyle,
-                                            onTextLayout = { pageTextLayout = it },
-                                            modifier = Modifier.fillMaxSize()
-                                                .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
-                                                .drawSemanticDecorations(
-                                                    pageTextLayout, pageText, semanticBlocks,
-                                                    pageStart = pageStart, ink = readerInk
-                                                )
-                                                .pointerInput(wordCorrectionEditMode, pageText) {
-                                                    if (wordCorrectionEditMode) {
-                                                        detectTapGestures { tap ->
-                                                            val offset = pageTextLayout?.getOffsetForPosition(tap)
-                                                            val selected = offset?.let { wordAt(pageText, it) }
-                                                            if (selected != null) {
-                                                                wordToCorrect = selected
-                                                                correctionPosition = pageStart + (offset ?: 0)
-                                                                correctionDraft = ""
-                                                                wordCorrectionEditMode = false
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                        )
-                                    }
+                                } else if (paginationError != null) {
+                                    Text(
+                                        paginationError.orEmpty(),
+                                        color = readerInk,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                                    )
                                 } else {
                                     ReaderLoadingState(openingMessage, readerBackground, readerInk)
                                 }
@@ -1850,9 +2012,26 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     pageCount = if (loadedBookUri == book.uri && content.isNotEmpty()) (displayStarts?.size ?: 1) else 0,
                                     onPrevious = { moveTo(page - 1) },
                                     onNext = { moveTo(page + 1) },
-                                    onSelectPage = { moveTo(it) }
+                                    onSelectPage = { moveTo(it) },
+                                    english = englishUi,
+                                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
                                 )
                             }
+                        }
+                        navigationMode?.let { mode ->
+                            ReaderNavigationDialog(
+                                mode = mode,
+                                text = content,
+                                blocks = semanticBlocks,
+                                english = englishUi,
+                                onDismiss = { navigationMode = null },
+                                onNavigate = { offset, highlight ->
+                                    charPosition = offset.coerceIn(0, content.length)
+                                    searchHighlight = highlight
+                                    prefs.edit().putInt(positionKey, charPosition).apply()
+                                    navigationMode = null
+                                }
+                            )
                         }
 
                     }
@@ -1873,7 +2052,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         )
                         if (selectedTab == 0) {
                             Button(onClick = { picker.launch(arrayOf("*/*")) }) {
-                                Text("+ Добавить TXT / FB2 / EPUB / PDF / DOCX / MOBI / AZW3")
+                                Text("+ Добавить книгу")
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { folderPicker.launch(null) }) {
@@ -1942,7 +2121,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             if (scanMessage.isNotBlank()) {
                                 Text(scanMessage, style = MaterialTheme.typography.bodySmall)
                             }
-                            Text("TXT, FB2, EPUB, PDF, DOCX, MOBI и AZW3: текстовое постраничное чтение.", style = MaterialTheme.typography.bodySmall)
+                            Text("TXT, FB2, EPUB, PDF, DOC, DOCX, RTF, MOBI и AZW3", style = MaterialTheme.typography.bodySmall)
                             if (booksLoaded && books.isEmpty()) {
                                 Text("Книг пока нет. Нажмите кнопку выше, чтобы добавить книгу.")
                             }
@@ -2343,52 +2522,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     collectionTarget = null
                 }) { Text("Сохранить") } },
                 dismissButton = { TextButton(onClick = { collectionTarget = null }) { Text("Отмена") } }
-            )
-        }
-        if (showCorrectionModePicker && currentBook != null) {
-            AlertDialog(
-                onDismissRequest = { showCorrectionModePicker = false },
-                title = { Text("Режим исправления") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = {
-                                correctionScope = "local"
-                                wordCorrectionEditMode = true
-                                showCorrectionModePicker = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Edit, contentDescription = null)
-                                Spacer(Modifier.width(10.dp))
-                                Column(horizontalAlignment = Alignment.Start) {
-                                    Text("Локальная правка")
-                                    Text("Только выбранное место", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                        TextButton(
-                            onClick = {
-                                correctionScope = "global"
-                                wordCorrectionEditMode = true
-                                showCorrectionModePicker = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.FindReplace, contentDescription = null)
-                                Spacer(Modifier.width(10.dp))
-                                Column(horizontalAlignment = Alignment.Start) {
-                                    Text("Глобальная замена")
-                                    Text("Все совпадения в книге", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {},
-                dismissButton = { TextButton(onClick = { showCorrectionModePicker = false }) { Text("Отмена") } }
             )
         }
         if (wordToCorrect != null && currentBook != null) {
