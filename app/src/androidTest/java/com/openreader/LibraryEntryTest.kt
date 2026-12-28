@@ -122,7 +122,7 @@ class LibraryEntryTest {
             }
             pdf.outputStream().use { doc.writeTo(it) }
         } finally { doc.close() }
-        context.getSharedPreferences("shared_books", 0).edit().putString("pdf-fixture", pdf.path).commit()
+        context.getSharedPreferences("shared_books", 0).edit().putString("pdf-fixture", pdf.canonicalPath).commit()
         val pdfUri = Uri.parse("content://${context.packageName}.bookshare/pdf-fixture")
         context.contentResolver.openInputStream(pdfUri)!!.use { assertEquals(37, it.read()) }
         val pages = context.getSharedPreferences("pdf_progress", 0)
@@ -138,8 +138,7 @@ class LibraryEntryTest {
                     ui.waitUntil(20000) {
                         var ready = false
                         scenario.onActivity { activity ->
-                            val visible = SimplePdfActivity::class.java.getDeclaredField("displayedPage")
-                                .apply { isAccessible = true }.getInt(activity)
+                            val visible = activity.displayedPage
                             ready = activity.hasWindowFocus() && visible >= 0
                             state = "page=$visible focus=${activity.hasWindowFocus()} progress=${pages.all} uri=${activity.intent.data}"
                         }

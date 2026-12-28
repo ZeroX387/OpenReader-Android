@@ -69,7 +69,8 @@ class SimplePdfActivity : ComponentActivity() {
     private var showAppearanceSettings by mutableStateOf(false)
     private var showSearch by mutableStateOf(false)
     private var showBookmarks by mutableStateOf(false)
-    private var displayedPage = -1
+    internal var displayedPage = -1
+        private set
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         readerKeys.dispatch(this, event) { delta ->
