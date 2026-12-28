@@ -19,11 +19,10 @@ import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.*
-import org.json.JSONObject
 
 @Composable
 internal fun BookDetails(
-    book: LocalBook, onBack: () -> Unit, onRead: (Boolean) -> Unit,
+    book: LocalBook, onBack: () -> Unit, onRead: () -> Unit,
     update: ((LocalBook) -> LocalBook) -> Unit, collection: () -> Unit,
     chooseCover: () -> Unit, notes: () -> Unit, remove: () -> Unit
 ) {
@@ -52,7 +51,7 @@ internal fun BookDetails(
                     }
                     Text(if (editor) "Сведения" else if (document) "О документе" else "О книге",
                         Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (!editor) Button(onClick = { onRead(false) }) { Text("Читать") }
+                    if (!editor) Button(onClick = onRead) { Text("Читать") }
                 }
                 if (editor) BookEditor(book) { change ->
                     update(change)
@@ -85,14 +84,9 @@ internal fun BookDetails(
                     Text("Заметка / отзыв", style = MaterialTheme.typography.titleMedium)
                     Text(book.review.ifBlank { "Пока нет заметки" })
                     FilledTonalButton(onClick = { editor = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Изменить сведения и найти обложку")
+                        Text("Изменить сведения и обложку")
                     }
                     HorizontalDivider()
-                    Text("Мини-помощник", style = MaterialTheme.typography.titleMedium)
-                    Text("Сведения и обложки ищутся только по запросу. Анализ текста работает на устройстве.",
-                        style = MaterialTheme.typography.bodySmall)
-                    if (book.format != "pdf") OutlinedButton(onClick = { onRead(true) }) { Text("Проверить главы и текст") }
-                    else Text("В PDF доступен поиск сведений. Анализ глав требует текстовой книги.")
                     Row {
                         TextButton(onClick = { update { it.copy(favorite = !it.favorite) } }) {
                             Text(if (book.favorite) "★ В избранном" else "☆ В избранное")
@@ -134,9 +128,6 @@ private fun BookEditor(book: LocalBook, save: ((LocalBook) -> LocalBook) -> Unit
     }
     var error by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
-    val hints by produceState<BookHints?>(null, book.uri) {
-        value = withContext(Dispatchers.IO) { readHints(context, book) }
-    }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(title, { title = it }, label = { Text("Название") }, modifier = Modifier.fillMaxWidth())
@@ -176,122 +167,5 @@ private fun BookEditor(book: LocalBook, save: ((LocalBook) -> LocalBook) -> Unit
             }
         }) { Text("Сохранить на устройстве") }
         if (error.isNotBlank()) Text(error)
-        HorizontalDivider()
-        Text("Мини-помощник", style = MaterialTheme.typography.titleMedium)
-        val local = hints
-        if (local == null) LinearProgressIndicator() else {
-            if (local.title.isNotBlank() || local.author.isNotBlank() || local.series.isNotBlank()) {
-                Text("Предположение по файлу · " + listOf(local.title, local.author, local.series, local.number)
-                    .filter { it.isNotBlank() }.joinToString(" · "))
-                TextButton(onClick = {
-                    title = local.title.ifBlank { title }
-                    author = local.author.ifBlank { author }
-                    series = local.series.ifBlank { series }
-                    number = local.number.ifBlank { number }
-                }) { Text("Подставить в форму") }
-            }
-            CatalogPanel(local, title, author) { match, bitmap ->
-                title = match.title
-                author = match.author.ifBlank { author }
-                if (match.series.isNotBlank() && match.series != series) {
-                    series = match.series
-                    number = ""
-                }
-                cover = bitmap
-                error = "Проверьте выбранные данные выше и нажмите «Сохранить на устройстве»."
-            }
-        }
-    }
-}
-
-@Composable
-private fun CatalogPanel(
-    hints: BookHints, title: String, author: String, select: (CatalogMatch, Bitmap?) -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    var isbn by remember { mutableStateOf(hints.isbn) }
-    Text("Open Library не ищет по фрагменту текста. Проверьте поля запроса. Книга остаётся на устройстве.")
-    var submitted by remember { mutableStateOf(BookHints()) }
-    var queryTitle by remember { mutableStateOf(hints.title) }
-    var queryAuthor by remember { mutableStateOf(hints.author) }
-    var matches by remember { mutableStateOf(emptyList<CatalogMatch>()) }
-    var status by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    Text("Open Library получит только ISBN или указанные ниже название и автора. Для обложек и серий запрашиваются идентификаторы каталога.")
-    OutlinedTextField(isbn, { isbn = it.trim() }, label = { Text("ISBN без дефисов (если известен)") }, singleLine = true)
-    if (isbn.isBlank()) {
-        OutlinedTextField(queryTitle, { queryTitle = it }, label = { Text("Отправить название") }, singleLine = true)
-        OutlinedTextField(queryAuthor, { queryAuthor = it }, label = { Text("Отправить автора (необязательно)") }, singleLine = true)
-        TextButton(onClick = { queryTitle = searchField(title); queryAuthor = searchField(author) }) { Text("Взять из формы") }
-    }
-    val query = runCatching { catalogQuery(isbn, queryTitle, queryAuthor) }.getOrNull()
-    if (query == null) Text("Проверьте ISBN или введите название без пути к файлу.")
-    Button(enabled = query != null && !busy, onClick = {
-        val request = query ?: return@Button
-        submitted = BookHints(queryTitle.trim(), queryAuthor.trim(), isbn = isbn)
-        busy = true
-        matches = emptyList()
-        status = "Поиск…"
-        scope.launch {
-            try {
-                matches = withContext(Dispatchers.IO) { catalogRequest { searchCatalog(request, ::catalogBytes) } }
-                status = if (matches.isEmpty()) "Совпадений нет. Можно заполнить сведения вручную."
-                    else "Возможные совпадения. Выбор заполнит форму, проверьте её перед сохранением."
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                status = "Каталог недоступен. Ручное редактирование работает без сети."
-            } finally { busy = false }
-        }
-    }) { Text("Найти сведения") }
-    if (status.isNotBlank()) Text(status)
-    matches.forEach { match ->
-        key(match) {
-            val bitmap by produceState<Bitmap?>(null, match.cover) {
-                match.cover?.let { id ->
-                    value = withContext(Dispatchers.IO) {
-                        catalogRequest { runCatching {
-                            decodeThumbnail(catalogBytes("https://covers.openlibrary.org/b/id/$id-M.jpg?default=false"))
-                        }.getOrNull() }
-                    }
-                }
-            }
-            var editionSeries by remember { mutableStateOf(match.series) }
-            var checking by remember { mutableStateOf(false) }
-            var checked by remember { mutableStateOf(false) }
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    bitmap?.let { Image(it.asImageBitmap(), "Обложка Open Library", Modifier.height(125.dp)) }
-                    Text(match.title, style = MaterialTheme.typography.titleMedium)
-                    Text(match.author.ifBlank { "Автор не указан" })
-                    Text(when {
-                        submitted.isbn.isNotBlank() -> "Кандидат по ISBN · проверьте издание"
-                        submitted.title.equals(match.title, true) && submitted.author.isNotBlank() &&
-                            submitted.author.equals(match.author, true) -> "Совпали название и автор"
-                        submitted.title.equals(match.title, true) -> "Совпало название · проверьте автора"
-                        else -> "Низкая уверенность · проверьте вручную"
-                    })
-                    Text(match.source, style = MaterialTheme.typography.bodySmall)
-                    if (editionSeries.isNotBlank()) Text("Серия: $editionSeries")
-                    else if (match.edition.isNotBlank() && !checked) {
-                        TextButton(enabled = !checking, onClick = {
-                            checking = true
-                            scope.launch {
-                                editionSeries = withContext(Dispatchers.IO) {
-                                    catalogRequest { runCatching {
-                                        val bytes = catalogBytes("https://openlibrary.org/books/${match.edition}.json")
-                                        JSONObject(String(bytes, Charsets.UTF_8)).optJSONArray("series")?.optString(0).orEmpty().take(120)
-                                    }.getOrDefault("") }
-                                }
-                                checked = true
-                                checking = false
-                            }
-                        }) { Text(if (checking) "Проверяю…" else "Проверить серию издания") }
-                    } else Text("Нет сведений о серии")
-                    TextButton(onClick = { select(match.copy(series = editionSeries), bitmap) }) {
-                        Text(if (bitmap == null) "Выбрать сведения" else "Выбрать с обложкой")
-                    }
-                }
-            }
-        }
     }
 }

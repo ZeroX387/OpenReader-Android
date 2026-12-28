@@ -32,6 +32,7 @@ internal enum class ReaderNavigationMode { CONTENTS, SEARCH }
 internal fun ReaderNavigationDialog(
     mode: ReaderNavigationMode,
     text: String,
+    restoreHidden: (() -> Unit)?,
     report: Structure?, position: Int, hide: (ReaderChapter) -> Unit,
     english: Boolean,
     onDismiss: () -> Unit,
@@ -104,6 +105,11 @@ internal fun ReaderNavigationDialog(
                         }
                     }
                 }
+            }
+        },
+        dismissButton = {
+            if (mode == ReaderNavigationMode.CONTENTS && restoreHidden != null) {
+                TextButton(onClick = restoreHidden) { Text(label("Вернуть скрытые главы", "Restore hidden chapters")) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(label("Закрыть", "Close")) } }

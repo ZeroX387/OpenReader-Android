@@ -73,7 +73,6 @@ fun ReaderTopBar(
     correctionMenuOpen: Boolean = false,
     onCorrectionMenuChange: (Boolean) -> Unit = {},
     onContents: (() -> Unit)? = null,
-    onAssistant: (() -> Unit)? = null,
     english: Boolean = false
 ) {
     fun label(ru: String, en: String) = if (english) en else ru
@@ -140,7 +139,7 @@ fun ReaderTopBar(
                 if (onContents != null) IconButton(onClick = onContents) {
                     Icon(Icons.Outlined.FormatListBulleted, contentDescription = label("Оглавление", "Contents"))
                 }
-                if (onAssistant != null || showQuotesAction) {
+                if (showQuotesAction) {
                     var menuOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -150,11 +149,7 @@ fun ReaderTopBar(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false }
                         ) {
-                            if (onAssistant != null) androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(label("Мини-помощник", "Mini assistant")) },
-                                onClick = { menuOpen = false; onAssistant() }
-                            )
-                            if (showQuotesAction) androidx.compose.material3.DropdownMenuItem(
+                            androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(label("Цитаты", "Quotes")) },
                                 leadingIcon = { Icon(Icons.Outlined.FormatQuote, null) },
                                 onClick = { menuOpen = false; onQuotes() }

@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672" ]
 
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
       - run: gradle assembleDebug
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672'
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'feature/offline-chapters-673'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -35,6 +35,12 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/checkout@v7
+        if: github.head_ref == 'feature/offline-chapters-673'
+        with:
+          ref: 002cb63f969882e66bd8c58c4651de93146c1801
+          path: previous673
+          persist-credentials: false
       - name: Test library entry on a clean Android 30 emulator
         run: |
           set -eu
@@ -64,3 +70,18 @@ jobs:
           }
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
+
+          if [ -d previous673 ]; then
+            # Both builds use the runner's debug keystore. Never load signing secrets in PR jobs.
+            GITHUB_RUN_NUMBER=673 gradle -p previous673 assembleDebug
+            GITHUB_RUN_NUMBER=674 gradle assembleDebug assembleDebugAndroidTest
+            adb install -r previous673/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            upgrade_check() {
+              adb shell am instrument -w -e phase "$1" -e class com.openreader.UpgradeTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$1.txt"
+              grep -F 'OK (1 test)' "$RUNNER_TEMP/$1.txt"
+            }
+            upgrade_check before
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            upgrade_check after
+          fi

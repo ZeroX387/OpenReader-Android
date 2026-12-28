@@ -978,7 +978,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         mutableStateOf((prefs.getStringSet("book_folders", emptySet()) ?: emptySet()).toSet())
     }
     var detailsUri by rememberSaveable { mutableStateOf<String?>(null) }
-    var assistantUri by rememberSaveable { mutableStateOf<String?>(null) }
     var visibleBooks by rememberSaveable { mutableIntStateOf(40) }
     var scanMessage by remember { mutableStateOf("") }
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.coerceAtLeast(320)
@@ -1267,7 +1266,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     LaunchedEffect(currentBookUri) {
         if (currentBookUri.isNullOrBlank()) {
             prefs.edit().remove("active_book_uri").apply()
-            assistantUri = null
         } else {
             prefs.edit().putString("active_book_uri", currentBookUri).apply()
         }
@@ -1412,6 +1410,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     saveBooks(context, books)
                 }
                 loadedBookUri = book.uri
+                // A confirmed pre-674 title must survive another EPUB/FB2 import.
                 if (!book.manual && !context.getSharedPreferences("content_matches", 0)
                         .contains("undo_" + structureKey(book.uri)) && (book.format == "fb2" || book.format == "epub")) {
                     val sourceName = nameHintDisplayName(context, Uri.parse(book.uri)).substringBeforeLast(".")
@@ -1690,17 +1689,15 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     }
                     val sourceBlocks = semanticBlocks
                     val indexKey = remember(book.uri) { "toc_" + structureKey(book.uri) }
-                    var revision by remember(indexKey) { mutableIntStateOf(0) }
-                    var styled by remember(indexKey) { mutableStateOf(prefs.getBoolean(indexKey, true)) }
                     var hidden by remember(indexKey, content) {
                         mutableStateOf(prefs.getStringSet(indexKey + "_hidden", emptySet()).orEmpty().toSet())
                     }
-                    val index by key(book.uri, content, sourceBlocks, revision) {
+                    val index by key(book.uri, content, sourceBlocks) {
                         produceState<Structure?>(null, loadedBookUri) {
                             if (loadedBookUri == book.uri && content.isNotEmpty()) {
                                 val source = content
                                 value = withContext(Dispatchers.IO) {
-                                    savedStructure(java.io.File(context.filesDir, "structure"), book.uri, source, sourceBlocks, revision > 0)
+                                    savedStructure(java.io.File(context.filesDir, "structure"), book.uri, source, sourceBlocks)
                                 }
                             }
                         }
@@ -1708,8 +1705,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val report = remember(index, hidden) {
                         index?.let { data -> data.copy(chapters = data.chapters.filterNot { "${it.offset}:${it.title}" in hidden }) }
                     }
-                    val semanticBlocks = remember(sourceBlocks, report, styled) {
-                        if (styled && report != null) decoratedBlocks(content, sourceBlocks, report) else sourceBlocks
+                    // Preserve the existing inline contents layout, including the legacy opt-out.
+                    val semanticBlocks = remember(sourceBlocks, index) {
+                        index?.takeIf { prefs.getBoolean(indexKey, true) }
+                            ?.let { inlineContents(sourceBlocks, it.entries) } ?: sourceBlocks
                     }
                     val positionKey = "page_char_" + book.uri.hashCode()
                     var charPosition by rememberSaveable(book.uri) {
@@ -1875,7 +1874,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         content.isEmpty() || pageMap?.starts !== starts ||
                                         wordCorrectionEditMode || showCorrectionModePicker || wordToCorrect != null ||
                                         showReaderSettings || showSettings || showWhatsNew || quoteEditor ||
-                                        navigationMode != null || notesBook != null || assistantUri != null ||
+                                        navigationMode != null || notesBook != null ||
                                         availableUpdate != null || error != null
                                     ) return@turn false
                                     // Read live state even for two presses before the next composition.
@@ -1933,7 +1932,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         prefs.edit().putFloat("font_size", fontSize).apply()
                                     },
                                     onSettings = { showReaderSettings = true },
-                                    onAssistant = { assistantUri = book.uri; showControls = false },
                                     onContents = { navigationMode = ReaderNavigationMode.CONTENTS },
                                     onSearch = { navigationMode = ReaderNavigationMode.SEARCH },
                                     english = englishUi,
@@ -2095,45 +2093,16 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 )
                             }
                         }
-                        if (assistantUri == book.uri && loadedBookUri == book.uri && displayStarts != null) {
-                            AssistantDialog(book, content, { selected ->
-                                val i = books.indexOfFirst { it.uri == selected.uri }
-                                if (i >= 0 && !books[i].manual) {
-                                    books[i] = books[i].copy(title = selected.title, author = selected.author,
-                                        coverUri = selected.coverUri, manual = selected.manual)
-                                    saveBooks(context, books)
-                                }
-                            }, report, styled,
-                                dismiss = { assistantUri = null },
-                                details = {
-                                    assistantUri = null
-                                    detailsUri = book.uri
-                                    currentBookUri = null
-                                    content = ""
-                                },
-                                toggleStyle = {
-                                    styled = !styled
-                                    prefs.edit().putBoolean(indexKey, styled).apply()
-                                },
-                                rebuild = {
-                                    hidden = emptySet()
-                                    prefs.edit().remove(indexKey + "_hidden").apply()
-                                    revision++
-                                },
-                                suggest = { suggestion ->
-                                    assistantUri = null
-                                    correctionScope = "local"
-                                    correctionPosition = suggestion.offset
-                                    wordToCorrect = suggestion.original
-                                    correctionDraft = suggestion.replacement
-                                })
-                        }
                         navigationMode?.let { mode ->
                             ReaderNavigationDialog(
                                 mode = mode,
                                 text = content,
                                 report = report,
                                 position = safePosition,
+                                restoreHidden = if (hidden.isEmpty()) null else ({
+                                    hidden = emptySet()
+                                    prefs.edit().remove(indexKey + "_hidden").apply()
+                                }),
                                 hide = { chapter ->
                                     hidden = hidden + "${chapter.offset}:${chapter.title}"
                                     prefs.edit().putStringSet(indexKey + "_hidden", hidden).apply()
@@ -2546,9 +2515,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         books.firstOrNull { it.uri == detailsUri && currentBookUri == null }?.let { target ->
             key(target.uri) {
                 BookDetails(target, onBack = { detailsUri = null },
-                    onRead = { assist ->
+                    onRead = {
                         detailsUri = null
-                        assistantUri = if (assist) target.uri else null
                         openBook(target)
                     },
                     update = { transform ->

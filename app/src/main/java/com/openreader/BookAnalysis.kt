@@ -1,10 +1,6 @@
 package com.openreader
 
-internal data class Suggestion(val offset: Int, val original: String, val replacement: String)
-internal data class Structure(
-    val chapters: List<ReaderChapter>, val skipped: Int,
-    val suggestions: List<Suggestion>, val uncertain: Boolean, val entries: List<ReaderChapter> = emptyList()
-)
+internal data class Structure(val chapters: List<ReaderChapter>, val entries: List<ReaderChapter>)
 
 private val headingLine = Regex(
     """^[ \t]*((?:глава|часть|подглава|раздел|chapter|part|section)[ \t]+(?:\d+(?:\.\d+)*|[ivxlcdm]+|один|два|три|первая|вторая|третья)(?:(?![\p{L}\p{N}])|(?<=\d)(?=\p{L}))[^\n]{0,90})[ \t]*$""",
@@ -12,9 +8,6 @@ private val headingLine = Regex(
 )
 private val contentsLabel = Regex("""(?m)^[ \t]*(оглавление|содержание|contents|table of contents)[ \t]*$""", RegexOption.IGNORE_CASE)
 private val pageLeader = Regex("""(?:\.{2,}|…+|\s{2,})\s*\d+\s*$""")
-private val numberLabel = Regex("""^(глава|часть|chapter|part)\s+(\d+)\b""", RegexOption.IGNORE_CASE)
-private val spacing = Regex("""(?<![\p{L}\p{N}_])\p{L}{2,30}(?: {2,5}|\u00ad)\p{L}{2,30}(?![\p{L}\p{N}_])""")
-
 internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
     val declared = blocks.filter { it.type == DocumentBlockType.HEADING }
     val headings = if (declared.isEmpty()) emptyList() else readerChapters(text, declared)
@@ -78,12 +71,7 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
     }
     entries.sortBy { it.offset }
     val retained = navigation.toList()
-    val numbers = retained.mapNotNull { numberLabel.find(it.title)?.groupValues?.get(2)?.toIntOrNull() }
-    val sequential = numbers.zipWithNext().any { (a, b) -> b == a + 1 }
-    val suggestions = spacing.findAll(text).take(30).map {
-        Suggestion(it.range.first, it.value, it.value.replace("\u00ad", "").replace(Regex(" +"), " "))
-    }.toList()
-    return Structure(retained, candidates.size - retained.size, suggestions, headings.isEmpty() && !sequential, entries)
+    return Structure(retained, entries)
 }
 
 internal val chapterPrefix = Regex("""^(?:глава|часть|подглава|раздел|chapter|part|section) +\d+(?:\.\d+)*""", RegexOption.IGNORE_CASE)

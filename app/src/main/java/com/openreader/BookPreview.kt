@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import java.io.File
 import java.io.InputStream
-import java.util.zip.ZipInputStream
 
 internal fun InputStream.prefix(limit: Int): ByteArray {
     val data = ByteArray(limit)
@@ -54,80 +53,3 @@ internal fun previewSize(context: Context, uri: Uri): Long? = runCatching {
         if (it.moveToFirst() && !it.isNull(0)) it.getLong(0).takeIf { size -> size >= 0 } else null
     }
 }.getOrNull()
-
-// Preview only. Never decompress an entire book to populate a metadata form.
-internal fun readHints(context: Context, book: LocalBook): BookHints {
-    val uri = Uri.parse(book.uri)
-    var sample = ""
-    var metadata = BookHints()
-    runCatching {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            when (book.format) {
-                "txt" -> sample = decodeTxtBytes(input.prefix(32768))
-                "fb2" -> {
-                    val xml = decodeXmlBytes(input.prefix(65536))
-                    metadata = metadataHints(xml.substringBefore("<body"))
-                    sample = previewLines(xml.substringAfter("<body", "").substringAfter('>', ""))
-                }
-                "pdf" -> {
-                    // Only simple XMP. No attempt to OCR pages or read an entire PDF.
-                    val xml = String(input.prefix(131072), Charsets.UTF_8)
-                    fun xmp(name: String) = xml.substringAfter("<dc:$name>", "")
-                        .substringBefore("</dc:$name>").substringAfter("<rdf:li", "")
-                        .substringAfter('>', "").substringBefore('<').take(125)
-                    metadata = BookHints(xmp("title"), xmp("creator"))
-                }
-                "mobi", "azw3" -> {
-                    val head = input.prefix(80)
-                    if (head.size >= 68 && String(head, 60, 8, Charsets.US_ASCII) == "BOOKMOBI") {
-                        val name = String(head, 0, 32, Charsets.UTF_8).substringBefore('\u0000')
-                        if ('\uFFFD' !in name) metadata = BookHints(title = name.replace('_', ' '))
-                    }
-                }
-                "epub", "docx", "doc" -> {
-                    ZipInputStream(input.buffered()).use { zip ->
-                        var budget = 768 * 1024
-                        for (i in 0..63) {
-                            val entry = zip.nextEntry ?: break
-                            val bytes = zip.prefix(minOf(budget, 131072))
-                            if (entry.name.endsWith(".opf", true) || entry.name == "docProps/core.xml") {
-                                metadata = metadataHints(decodeXmlBytes(bytes))
-                            } else if (sample.isBlank() && (entry.name == "word/document.xml" ||
-                                    entry.name.endsWith(".xhtml", true) || entry.name.endsWith(".html", true))) {
-                                val xml = decodeXmlBytes(bytes)
-                                sample = previewLines(xml.substringAfter("<body", xml).substringAfter('>', xml))
-                            }
-                            if (metadata.title.isNotBlank() && (metadata.isbn.isNotBlank() || sample.isNotBlank())) break
-                            budget -= bytes.size
-                            if (budget <= 0 || bytes.size == 131072) break
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return inferHints(book, ReaderSessionCache.get(book.uri)?.take(32768) ?: sample, metadata)
-}
-
-internal fun metadataHints(xml: String): BookHints {
-    fun value(tag: String): String {
-        val raw = Regex("""<(?:[\w.-]+:)?(?:$tag)\b[^>]*>([^<]{1,250})</""", RegexOption.IGNORE_CASE)
-            .find(xml)?.groupValues?.get(1).orEmpty()
-        return raw.trim().replace("&amp;", "&")
-    }
-    val sequence = Regex("""<(?:\w+:)?sequence\b[^>]*>""").find(xml)?.value.orEmpty()
-    fun attribute(source: String, name: String) = Regex("""\b$name\s*=\s*["']([^"']+)["']""")
-        .find(source)?.groupValues?.get(1).orEmpty()
-    fun calibre(field: String) = Regex("""<meta\b[^>]*>""").findAll(xml)
-        .firstOrNull { attribute(it.value, "name") == "calibre:$field" }
-        ?.let { attribute(it.value, "content") }.orEmpty()
-    return BookHints(value("book-title|title"), value("creator").ifBlank {
-        listOf(value("first-name"), value("middle-name"), value("last-name")).filter { it.isNotBlank() }.joinToString(" ")
-    }, attribute(sequence, "name").ifBlank { calibre("series") },
-        attribute(sequence, "number").ifBlank { calibre("series_index") },
-        value("isbn").ifBlank { value("identifier") })
-}
-
-private fun previewLines(xml: String): String = xml.take(32768)
-    .replace(Regex("<[^>]{1,1024}>"), "\n")
-    .replace("&amp;", "&").replace("&nbsp;", " ")
