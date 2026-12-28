@@ -52,6 +52,18 @@ class SmartLibraryTest {
         assertTrue(analyzeBook("Обычная фраза.", emptyList()).uncertain)
     }
 
+    @Test fun keepsSemanticHeadingsAndDoesNotMoveProgressForSuggestions() {
+        val text = "Введение\nПроверка  текста\nЭпилог"
+        val blocks = listOf(
+            DocumentBlock(DocumentBlockType.HEADING, TextRange(0, 8), 1),
+            DocumentBlock(DocumentBlockType.HEADING, TextRange(text.indexOf("Эпилог"), text.length), 2)
+        )
+        val result = analyzeBook(text, blocks)
+        assertEquals(listOf("Введение", "Эпилог"), result.chapters.map { it.title })
+        assertEquals(text.indexOf("Эпилог"), result.chapters.last().offset)
+        assertEquals("Проверка текста", result.suggestions.single().replacement)
+    }
+
     @Test fun metadataAndRequestMinimization() {
         val book = LocalBook("file:///private/123.epub", "123")
         assertEquals("", inferHints(book, "", BookHints()).title)

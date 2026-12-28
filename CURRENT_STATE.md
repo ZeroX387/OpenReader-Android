@@ -76,3 +76,11 @@ This branch keeps those text insets and changes EPUB inter-block whitespace, lar
 XHTML processing, DOCX detection under .doc, PDF controls and correction handling.
 The original books were unavailable. The generic DOC failure and PDF page margins
 remain unidentified. See [test notes](docs/FEEDBACK_669.md). No device acceptance yet.
+
+## Smart library candidate (PR #7)
+
+The [review branch](https://github.com/ZeroX387/OpenReader-Android/pull/7)
+starts at PR #6 head `5e480c2` (signed #670). Both stages are present. This
+candidate has no dependency on merging #5 or #6. See [smart library checks,
+permissions and limitations](docs/SMART_LIBRARY.md). Device acceptance and
+a permanently signed build of the combined changes are separate gates.

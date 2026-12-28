@@ -1258,6 +1258,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     LaunchedEffect(currentBookUri) {
         if (currentBookUri.isNullOrBlank()) {
             prefs.edit().remove("active_book_uri").apply()
+            assistantUri = null
         } else {
             prefs.edit().putString("active_book_uri", currentBookUri).apply()
         }
@@ -1499,7 +1500,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     } ?: "Книга TXT"
                 val roots = sharedVolumes(context)
                 val identity = bookIdentity(uri.toString(), roots)
-                val existing = books.firstOrNull { bookIdentity(it.uri, roots) == identity }
+                val broadAccess = hasSharedAccess(context)
+                val existing = books.firstOrNull { it.uri == uri.toString() } ?: books.firstOrNull {
+                    bookIdentity(it.uri, roots) == identity && (broadAccess || !it.uri.startsWith("file:"))
+                }
                 val proposed = existing?.title ?: name.substringBeforeLast(".").ifBlank { name }
                 val format = when { isEpub -> "epub"; isFb2 -> "fb2"; isPdf -> "pdf"; isDocx -> "docx"; isRtf -> "rtf"; isDoc -> "doc"; isMobi -> "mobi"; isAzw3 -> "azw3"; else -> "txt" }
                 val book = existing ?: LocalBook(uri.toString(), proposed, format, addedAt = System.currentTimeMillis())
@@ -2370,11 +2374,17 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                            val allCorrections = books.flatMap { sourceBook ->
-                                loadWordCorrections(context, sourceBook.uri).map { correction ->
-                                    sourceBook to correction
+                            val sources = books.toList()
+                            val allCorrections by produceState<List<Pair<LocalBook, WordCorrection>>>(
+                                emptyList(), sources, historyRefresh
+                            ) {
+                                value = withContext(Dispatchers.IO) {
+                                    sources.flatMap { sourceBook ->
+                                        ensureActive()
+                                        loadWordCorrections(context, sourceBook.uri).map { sourceBook to it }
+                                    }
                                 }
-                            }.also { historyRefresh }
+                            }
                             val visibleCorrections = allCorrections.filter { it.second.scope == historyScopeTab }
                             TabRow(selectedTabIndex = if (historyScopeTab == "local") 0 else 1) {
                                 Tab(
@@ -2441,7 +2451,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 ReaderSessionCache.clear()
                                                 if (correction.scope != "local") {
                                                     removeCollectionGlobalCorrection(context, sourceBook.collection, correction.original)
-                                                    ReaderSessionCache.clear()
                                                 }
                                                 historyRefresh++
                                             }) { Text("Удалить") }

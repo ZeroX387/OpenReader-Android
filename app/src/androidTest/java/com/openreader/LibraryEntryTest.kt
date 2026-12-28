@@ -33,10 +33,15 @@ class LibraryEntryTest {
             ui.onNodeWithContentDescription("В избранное").performScrollTo().performClick()
             ui.onNodeWithContentDescription("Убрать из избранного").assertExists()
             ui.onNodeWithText("О книге").assertDoesNotExist()
-            ui.onNodeWithContentDescription("Меню книги").performClick()
+            ui.onNodeWithContentDescription("Добавить в коллекцию").performScrollTo().performClick()
+            ui.onNodeWithText("Название коллекции").assertExists()
+            ui.onNodeWithText("О книге").assertDoesNotExist()
+            ui.onNodeWithText("Отмена").performClick()
+            ui.onNodeWithContentDescription("Меню книги").performScrollTo().performClick()
             ui.onNodeWithText("Изменить название и автора").assertExists()
             ui.onNodeWithText("О книге").assertDoesNotExist()
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            ui.waitUntil(10000) { ui.onAllNodesWithText("Изменить название и автора").fetchSemanticsNodes().isEmpty() }
             ui.onNodeWithText("Fixture", useUnmergedTree = true).performScrollTo().performTouchInput { click() }
             await(hasText("О книге"))
             ui.onNodeWithText("Читать").assertExists()

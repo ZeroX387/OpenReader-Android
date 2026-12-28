@@ -119,6 +119,9 @@ internal fun scanBookFoldersDetailed(
         try {
             val treeUri = Uri.parse(raw)
             val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+            if (rootId.substringAfter(':').lowercase().let { path ->
+                listOf("android/data", "android/obb", "android/sandbox").any { path == it || path.startsWith("$it/") }
+            }) return@forEach
             walk(treeUri, rootId, 0)
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error

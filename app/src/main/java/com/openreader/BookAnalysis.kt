@@ -10,9 +10,9 @@ private val headingLine = Regex(
     """^[ \t]*((?:глава|часть|chapter|part)[ \t]+(?:\d+|[ivxlcdm]+)\b[^\n]{0,90})[ \t]*$""",
     setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE)
 )
-private val contentsLabel = Regex("""(?im)^\s*(оглавление|содержание|contents|table of contents)\s*$""")
+private val contentsLabel = Regex("""(?m)^[ \t]*(оглавление|содержание|contents|table of contents)[ \t]*$""", RegexOption.IGNORE_CASE)
 private val pageLeader = Regex("""(?:\.{2,}|…+|\s{2,})\s*\d+\s*$""")
-private val numberLabel = Regex("""(?i)^(глава|часть|chapter|part)\s+(\d+)\b""")
+private val numberLabel = Regex("""^(глава|часть|chapter|part)\s+(\d+)\b""", RegexOption.IGNORE_CASE)
 private val spacing = Regex("""(?<![\p{L}\p{N}_])\p{L}{2,30}(?: {2,5}|\u00ad)\p{L}{2,30}(?![\p{L}\p{N}_])""")
 
 internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
@@ -23,14 +23,13 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
     }.toList()
     val candidates = (headings + inferred).distinctBy { it.offset }.sortedBy { it.offset }
     val labels = contentsLabel.findAll(text).take(50).map { it.range.last }.toList()
+    val lastHeading = candidates.associate { it.title.lowercase() to it.offset }
     val retained = candidates.filterIndexed { index, chapter ->
         val title = chapter.title
         val nearLabel = labels.any { chapter.offset - it in 1..1800 }
         val next = candidates.getOrNull(index + 1)?.offset ?: text.length
         val shortGap = next - chapter.offset - title.length < 45
-        val repeated = nearLabel && candidates.drop(index + 1).any {
-            it.title.equals(title, true) && it.offset - chapter.offset > title.length
-        }
+        val repeated = nearLabel && lastHeading.getValue(title.lowercase()) > chapter.offset
         !pageLeader.containsMatchIn(title) && !contentsLabel.matches(title) &&
             !(nearLabel && (repeated || shortGap && index < candidates.lastIndex))
     }
