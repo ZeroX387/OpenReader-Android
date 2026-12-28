@@ -12,32 +12,21 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AssistantDialog(
-    text: String, blocks: List<DocumentBlock>, dismiss: () -> Unit,
-    navigate: (Int) -> Unit, suggest: (Suggestion) -> Unit
+    report: Structure?, styled: Boolean, dismiss: () -> Unit,
+    toggleStyle: () -> Unit, rebuild: () -> Unit, suggest: (Suggestion) -> Unit
 ) {
-    val report by produceState<Structure?>(null, text, blocks) {
-        value = withContext(Dispatchers.Default) { analyzeBook(text, blocks) }
-    }
     var edits by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = dismiss, title = { Text("Мини-помощник") }, text = {
         Column {
             val data = report
             if (data == null) LinearProgressIndicator()
             else {
-                Text("Анализ на устройстве. Проверьте результат перед применением.", style = MaterialTheme.typography.bodySmall)
-                Row {
-                    TextButton(onClick = { edits = false }) { Text("Главы · ${data.chapters.size}") }
-                    TextButton(onClick = { edits = true }) { Text("Правки · ${data.suggestions.size}") }
+                TextButton(onClick = toggleStyle) {
+                    Text(if (styled) "Сбросить оформление" else "Оформить заголовки и содержание")
                 }
-                if (!edits) {
-                    if (data.uncertain) Text("Надёжную последовательность глав определить не удалось.")
-                    if (data.skipped > 0) Text("Пропущены вероятные строки оглавления: ${data.skipped}")
-                    LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                        items(data.chapters, key = { it.offset }) { chapter ->
-                            TextButton(onClick = { navigate(chapter.offset) }) { Text(chapter.title) }
-                        }
-                    }
-                } else {
+                TextButton(onClick = rebuild) { Text("Пересчитать и вернуть скрытые главы") }
+                TextButton(onClick = { edits = !edits }) { Text("Правки · ${data.suggestions.size}") }
+                if (edits) {
                     Text("Первые 30 возможных лишних пробелов и мягких переносов. Подтверждение — через карандаш. Отмена сохранённой правки — в истории.", style = MaterialTheme.typography.bodySmall)
                     if (data.suggestions.isEmpty()) Text("Подозрительных мест не найдено.")
                     LazyColumn(Modifier.heightIn(max = 300.dp)) {

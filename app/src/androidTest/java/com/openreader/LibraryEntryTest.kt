@@ -23,7 +23,8 @@ class LibraryEntryTest {
         val prefs = context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
         org.junit.Assume.assumeTrue(prefs.all.isEmpty())
         val file = File(context.filesDir, "fixture.txt")
-        file.writeText("Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц.".repeat(170))
+        val intro = "Содержание\nГлава 1Берег\nАри\nГлава 2 Море\nРг\n"
+        file.writeText(intro + "Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц.".repeat(170))
         val uri = Uri.fromFile(file).toString()
         val key = "page_char_" + uri.hashCode()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -111,6 +112,10 @@ class LibraryEntryTest {
             closeSettings()
             press(KeyEvent.KEYCODE_PAGE_DOWN)
             assertEquals(second, prefs.getInt(key, -1))
+            ui.onNodeWithContentDescription("Оглавление").performClick()
+            ui.onNodeWithText("Глава 2").performClick()
+            assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
+            ui.onNodeWithTag("readingArea").assertIsDisplayed()
         }
         val pdf = File(context.filesDir, "keys.pdf")
         val doc = PdfDocument()
