@@ -23,7 +23,7 @@ class LibraryEntryTest {
         val prefs = context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
         org.junit.Assume.assumeTrue(prefs.all.isEmpty())
         val file = File(context.filesDir, "fixture.txt")
-        val intro = "Содержание\nГлава 1Берег\nАри\nГлава 2 Море\nРг\n"
+        val intro = "Содержание\nГлава 1Берег далёкого моря и очень длинное название первой главы\nАри\nГлава 2 Море\nРг\n"
         file.writeText(intro + "Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц.".repeat(170))
         val uri = Uri.fromFile(file).toString()
         val key = "page_char_" + uri.hashCode()
@@ -54,6 +54,16 @@ class LibraryEntryTest {
             ui.onNodeWithText("‹ Назад").performClick()
             ui.onNodeWithTag("readCover").performScrollTo().performTouchInput { click() }
             await(hasText("Начало текста.", substring = true))
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            ui.onNodeWithText("Начало текста.", substring = true)
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val row = layout.getLineForOffset(intro.indexOf("Глава 1"))
+            val continuation = layout.getLineForOffset(intro.indexOf("первой главы"))
+            assertTrue(row > 0 && continuation > row)
+            assertTrue(layout.getLineLeft(continuation) > layout.getLineLeft(row))
+            assertTrue(layout.getLineForOffset(intro.indexOf("Ари")) > continuation)
+            assertFalse(layout.didOverflowWidth)
             assertEquals(uri, prefs.getString("active_book_uri", null))
             assertEquals(12, prefs.getInt(key, -1))
             fun press(code: Int) {

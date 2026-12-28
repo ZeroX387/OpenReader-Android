@@ -7,17 +7,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AssistantDialog(
     report: Structure?, styled: Boolean, dismiss: () -> Unit,
-    toggleStyle: () -> Unit, rebuild: () -> Unit, suggest: (Suggestion) -> Unit
+    details: () -> Unit, toggleStyle: () -> Unit, rebuild: () -> Unit, suggest: (Suggestion) -> Unit
 ) {
     var edits by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = dismiss, title = { Text("Мини-помощник") }, text = {
         Column {
+            TextButton(onClick = details) { Text("О книге · найти сведения и обложку") }
             val data = report
             if (data == null) LinearProgressIndicator()
             else {

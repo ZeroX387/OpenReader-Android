@@ -2097,6 +2097,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         if (assistantUri == book.uri && loadedBookUri == book.uri && displayStarts != null) {
                             AssistantDialog(report, styled,
                                 dismiss = { assistantUri = null },
+                                details = {
+                                    assistantUri = null
+                                    detailsUri = book.uri
+                                    currentBookUri = null
+                                    content = ""
+                                },
                                 toggleStyle = {
                                     styled = !styled
                                     prefs.edit().putBoolean(indexKey, styled).apply()

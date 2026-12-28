@@ -57,7 +57,16 @@ internal fun decoratedBlocks(text: String, original: List<DocumentBlock>, data: 
         DocumentBlock(if (it.level == 0) DocumentBlockType.HEADING else DocumentBlockType.PARAGRAPH,
             TextRange(it.offset, it.offset + it.title.length), it.level, marker = "contents")
     }
-    return original + entries + data.chapters.filterNot { it.offset in known }.map {
+    val additions = (entries + data.chapters.filterNot { it.offset in known }.map {
         DocumentBlock(DocumentBlockType.HEADING, TextRange(it.offset, (it.offset + it.title.length).coerceAtMost(text.length)), it.level)
+    }).associateBy { it.range }
+    if (additions.isEmpty()) return original
+    // Replace only equivalent plain paragraph ranges. Keeping the original order
+    // allows ReaderBlockIndex to retain binary search on long plain-text books.
+    val remaining = additions.toMutableMap()
+    val merged = original.map { block ->
+        if (block.type == DocumentBlockType.PARAGRAPH && block.marker == null)
+            remaining.remove(block.range) ?: block else block
     }
+    return if (remaining.isEmpty()) merged else (merged + remaining.values).sortedBy { it.range.start }
 }

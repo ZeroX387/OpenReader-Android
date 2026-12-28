@@ -7,7 +7,7 @@ internal data class Structure(
 )
 
 private val headingLine = Regex(
-    """^[ \t]*((?:глава|часть|подглава|раздел|chapter|part|section)[ \t]+(?:\d+(?:\.\d+)*|[ivxlcdm]+|один|два|три|первая|вторая|третья)(?:\b|(?<=\d)(?=\p{L}))[^\n]{0,90})[ \t]*$""",
+    """^[ \t]*((?:глава|часть|подглава|раздел|chapter|part|section)[ \t]+(?:\d+(?:\.\d+)*|[ivxlcdm]+|один|два|три|первая|вторая|третья)(?:(?![\p{L}\p{N}])|(?<=\d)(?=\p{L}))[^\n]{0,90})[ \t]*$""",
     setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE)
 )
 private val contentsLabel = Regex("""(?m)^[ \t]*(оглавление|содержание|contents|table of contents)[ \t]*$""", RegexOption.IGNORE_CASE)
@@ -20,7 +20,7 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
     val headings = if (declared.isEmpty()) emptyList() else readerChapters(text, declared)
     val part = Regex("^(часть|part) ", RegexOption.IGNORE_CASE)
     val nested = Regex("""^(подглава|section|раздел) |^\S+ +\d+\.\d""", RegexOption.IGNORE_CASE)
-    val hasParts = Regex("(?im)^(часть|part) +").containsMatchIn(text)
+    val hasParts = Regex("(?m)^(часть|part) +", RegexOption.IGNORE_CASE).containsMatchIn(text)
     val inferred = headingLine.findAll(text).take(4000).map {
         val name = it.groupValues[1].trim()
         val level = when {
@@ -33,23 +33,24 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
     }.toList()
     val candidates = (headings + inferred).distinctBy { it.offset }.sortedBy { it.offset }
     val labels = contentsLabel.findAll(text).take(50).map { it.range.last }.toList()
-    val number = chapterPrefix
-    fun identity(title: String) = (number.find(title)?.value ?: title).lowercase()
-    val lastHeading = candidates.associate { identity(it.title) to it.offset }
+    fun identity(title: String) = (chapterPrefix.find(title)?.value ?: title).lowercase()
     val entries = contentsLabel.findAll(text).take(50).map {
         ReaderChapter(it.value.trim(), it.range.first, 0)
     }.toMutableList()
     val actual = headings.map { it.offset }.toSet()
     val prose = Regex("""^\S+\s+(?:\d+(?:\.\d+)*|[IVXLCDMivxlcdm]+|\p{L}+)\s+\p{Ll}""")
-    val retained = candidates.filterIndexed { index, chapter ->
+    val plausible = candidates.filter { it.offset in actual || !prose.containsMatchIn(it.title) }
+    val lastHeading = plausible.associate { identity(it.title) to it.offset }
+    val retained = plausible.filterIndexed { index, chapter ->
         val title = chapter.title
-        val nearLabel = labels.any { chapter.offset - it in 1..1800 }
-        val next = candidates.getOrNull(index + 1)?.offset ?: text.length
+        val nearLabel = labels.any { chapter.offset - it in 1..4000 }
+        val next = plausible.getOrNull(index + 1)?.offset ?: text.length
         val shortGap = next - chapter.offset - title.length < 45
-        val repeated = (nearLabel || shortGap) && lastHeading.getValue(identity(title)) > chapter.offset
-        if (nearLabel && (repeated || pageLeader.containsMatchIn(title))) entries += chapter
-        !pageLeader.containsMatchIn(title) && !contentsLabel.matches(title) &&
-            !repeated && (chapter.offset in actual || !prose.containsMatchIn(title))
+        val repeated = (nearLabel || shortGap && chapter.offset !in actual) &&
+            lastHeading.getValue(identity(title)) > chapter.offset
+        val leader = pageLeader.containsMatchIn(title)
+        if (nearLabel && (repeated || leader)) entries += chapter
+        !leader && !contentsLabel.matches(title) && !repeated
     }
     val numbers = retained.mapNotNull { numberLabel.find(it.title)?.groupValues?.get(2)?.toIntOrNull() }
     val sequential = numbers.zipWithNext().any { (a, b) -> b == a + 1 }
@@ -59,4 +60,4 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
     return Structure(retained, candidates.size - retained.size, suggestions, headings.isEmpty() && !sequential, entries)
 }
 
-internal val chapterPrefix = Regex("""(?i)^(?:глава|часть|подглава|раздел|chapter|part|section) +\d+(?:\.\d+)*""")
+internal val chapterPrefix = Regex("""^(?:глава|часть|подглава|раздел|chapter|part|section) +\d+(?:\.\d+)*""", RegexOption.IGNORE_CASE)
