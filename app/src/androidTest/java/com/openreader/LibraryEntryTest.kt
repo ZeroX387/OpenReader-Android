@@ -50,6 +50,11 @@ class LibraryEntryTest {
             ui.onNodeWithText("Fixture", useUnmergedTree = true).performScrollTo().performTouchInput { click() }
             await(hasText("О книге"))
             ui.onNodeWithText("Читать").assertExists()
+            ui.onNodeWithText("Мини-помощник").assertDoesNotExist()
+            ui.onNodeWithText("Изменить сведения и обложку").performScrollTo().performClick()
+            ui.onNodeWithText("Выбрать свою обложку").assertExists()
+            ui.onNodeWithText("Найти сведения").assertDoesNotExist()
+            ui.onNodeWithText("Отмена").performClick()
             assertEquals(12, prefs.getInt(key, -1))
             ui.onNodeWithText("‹ Назад").performClick()
             ui.onNodeWithTag("readCover").performScrollTo().performTouchInput { click() }
@@ -139,11 +144,10 @@ class LibraryEntryTest {
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
             ui.onNodeWithTag("readingArea").assertIsDisplayed()
             ui.onNodeWithContentDescription("Ещё").performClick()
-            ui.onNodeWithText("Мини-помощник").performClick()
-            ui.onNodeWithText("Определить по тексту").performClick()
-            await(hasText("Разрешить поиск и автоопределение один раз"))
-            ui.onNodeWithText("Закрыть").performClick()
-            ui.onNodeWithText("Закрыть").performClick()
+            ui.onNodeWithText("Цитаты").assertExists()
+            ui.onNodeWithText("Мини-помощник").assertDoesNotExist()
+            ui.onNodeWithText("Определить по тексту").assertDoesNotExist()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
         }
         val pdf = File(context.filesDir, "keys.pdf")

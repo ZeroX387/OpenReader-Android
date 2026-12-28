@@ -16,7 +16,7 @@ class StructureTest {
             assertEquals(text.lastIndexOf("Глава 1"), data.chapters.first().offset)
             assertEquals(listOf("Содержание", "Глава 1Берег", "Глава 2 Море"), data.entries.map { it.title })
             val styled = styledPage(text, paragraphIndentSp = 12f,
-                semanticBlocks = decoratedBlocks(text, paragraphBlocks(text), data))
+                semanticBlocks = inlineContents(paragraphBlocks(text), data.entries))
             assertEquals(text.length, styled.length)
             assertEquals(TextAlign.Center, styled.paragraphStyles.first().item.textAlign)
             assertEquals(18.sp, styled.paragraphStyles[1].item.textIndent?.restLine)
@@ -27,17 +27,5 @@ class StructureTest {
             assertEquals(listOf(1,2,3), analyzeBook("Часть I\nГлава один\nПодглава 1.1\nДа!", emptyList()).chapters.map { it.level })
             assertEquals("Слова  здесь\n***", normalizeBookText("Слова  здесь\n\n\n***", emptyList()).text)
         } finally { dir.deleteRecursively() }
-    }
-
-    @Test fun titlePageAndOfflineFailure() {
-        val book = LocalBook("file:///private/book.txt", "scan")
-        val sample = "Лев Толстой\nВойна и мир\nГлава 1\nСекретное продолжение."
-        val hints = inferHints(book, sample, BookHints())
-        assertEquals("Лев Толстой", hints.author)
-        assertEquals("Война и мир", hints.title)
-        assertEquals("Мой выбор", inferHints(book.copy(manual = true, title = "Мой выбор"), sample, BookHints()).title)
-        assertThrows(java.io.IOException::class.java) {
-            searchCatalog(catalogQuery("", hints.title, hints.author)) { throw java.io.IOException() }
-        }
     }
 }

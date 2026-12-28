@@ -1,10 +1,6 @@
 package com.openreader
 
-internal data class Suggestion(val offset: Int, val original: String, val replacement: String)
-internal data class Structure(
-    val chapters: List<ReaderChapter>, val skipped: Int,
-    val suggestions: List<Suggestion>, val uncertain: Boolean, val entries: List<ReaderChapter> = emptyList()
-)
+internal data class Structure(val chapters: List<ReaderChapter>, val entries: List<ReaderChapter>)
 
 private val headingLine = Regex(
     """^[ \t]*((?:глава|часть|подглава|раздел|chapter|part|section)[ \t]+(?:\d+(?:\.\d+)*|[ivxlcdm]+|один|два|три|первая|вторая|третья)(?:(?![\p{L}\p{N}])|(?<=\d)(?=\p{L}))[^\n]{0,90})[ \t]*$""",
@@ -12,8 +8,47 @@ private val headingLine = Regex(
 )
 private val contentsLabel = Regex("""(?m)^[ \t]*(оглавление|содержание|contents|table of contents)[ \t]*$""", RegexOption.IGNORE_CASE)
 private val pageLeader = Regex("""(?:\.{2,}|…+|\s{2,})\s*\d+\s*$""")
-private val numberLabel = Regex("""^(глава|часть|chapter|part)\s+(\d+)\b""", RegexOption.IGNORE_CASE)
-private val spacing = Regex("""(?<![\p{L}\p{N}_])\p{L}{2,30}(?: {2,5}|\u00ad)\p{L}{2,30}(?![\p{L}\p{N}_])""")
+
+private val numberedChapter = Regex("""^(?:глава|chapter)\s+(\d{1,8})(?![.\d])""", RegexOption.IGNORE_CASE)
+private val prefaceHeading = Regex(
+    """^(?:nota\s+bene|предисловие(?:\s+(?:переводчика|автора|редактора))?|от переводчика|preface|translator['’]s (?:note|preface))[\s.:!]*$""",
+    RegexOption.IGNORE_CASE
+)
+
+/** A consecutive run of empty headings may end immediately before unmarked front matter. */
+private fun listTails(text: String, chapters: List<ReaderChapter>): Set<Int> {
+    val numbers = chapters.map { numberedChapter.find(it.title)?.groupValues?.get(1)?.toIntOrNull() }
+    val lengths = chapters.mapIndexed { i, chapter ->
+        val end = chapters.getOrNull(i + 1)?.offset ?: text.length
+        val start = text.indexOf('\n', chapter.offset)
+        if (start < 0 || start >= end) 0 else {
+            var first = start + 1
+            while (first < end && text[first].isWhitespace()) first++
+            end - first
+        }
+    }
+    val samples = lengths.indices.filter { i ->
+        val number = numbers[i] ?: return@filter false
+        lengths[i] > 0 && !pageLeader.containsMatchIn(chapters[i].title) &&
+            (numbers.getOrNull(i - 1) == number - 1 || numbers.getOrNull(i + 1) == number + 1)
+    }.map { lengths[it] }.sorted()
+    val median = samples.takeIf { it.size >= 3 }?.get(samples.size / 2)
+    var run = 1
+    val tails = mutableSetOf<Int>()
+    for (i in 1 until chapters.size) {
+        val number = numbers[i]
+        run = if (number != null && numbers[i - 1] == number - 1 && lengths[i - 1] == 0) run + 1 else 1
+        if (number == null || run < 3 || lengths[i] == 0) continue
+        val start = text.indexOf('\n', chapters[i].offset) + 1
+        val end = minOf(chapters.getOrNull(i + 1)?.offset ?: text.length, start + 2048)
+        val intro = text.substring(start, end).lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(5).toList()
+        val reset = numbers.getOrNull(i + 1)?.let { it < number } == true
+        val briefNote = median != null && lengths[i] < median / 3 &&
+            intro.any { "https://" in it || "http://" in it }
+        if (intro.take(2).any(prefaceHeading::matches) || (reset && briefNote)) tails += i
+    }
+    return tails
+}
 
 internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
     val declared = blocks.filter { it.type == DocumentBlockType.HEADING }
@@ -51,6 +86,7 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
         } else section to id
     }
     val lastHeading = plausible.indices.associate { keys[it] to plausible[it].offset }
+    val tails = listTails(text, plausible)
     val navigation = ArrayDeque<ReaderChapter>()
     val pageSuffix = Regex("""\s+\d{1,5}$""")
     val numberedRow = Regex("""^(?:\d+|[IVXLCDM]+)[.)]\s+""")
@@ -72,18 +108,13 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
         val leader = pageLeader.containsMatchIn(title) ||
             (pageSuffix.containsMatchIn(title) && chapterPrefix.find(title)?.value != title && (dense || nearLabel))
         val parent = next != null && navigation.firstOrNull() == next && next.level > chapter.level
-        val listing = leader || contentsLabel.matches(title) || repeated && dense && (nearLabel || chapter.offset !in actual)
+        val listing = index in tails || leader || contentsLabel.matches(title) || repeated && dense && (nearLabel || chapter.offset !in actual)
         if (!listing && (lines.isNotEmpty() || parent)) navigation.addFirst(chapter)
-        else if (!contentsLabel.matches(title) && (nearLabel || leader || repeated)) entries += chapter
+        else if (!contentsLabel.matches(title) && (nearLabel || leader || repeated || index in tails)) entries += chapter
     }
     entries.sortBy { it.offset }
     val retained = navigation.toList()
-    val numbers = retained.mapNotNull { numberLabel.find(it.title)?.groupValues?.get(2)?.toIntOrNull() }
-    val sequential = numbers.zipWithNext().any { (a, b) -> b == a + 1 }
-    val suggestions = spacing.findAll(text).take(30).map {
-        Suggestion(it.range.first, it.value, it.value.replace("\u00ad", "").replace(Regex(" +"), " "))
-    }.toList()
-    return Structure(retained, candidates.size - retained.size, suggestions, headings.isEmpty() && !sequential, entries)
+    return Structure(retained, entries)
 }
 
 internal val chapterPrefix = Regex("""^(?:глава|часть|подглава|раздел|chapter|part|section) +\d+(?:\.\d+)*""", RegexOption.IGNORE_CASE)
