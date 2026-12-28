@@ -127,6 +127,11 @@ private fun BookEditor(book: LocalBook, save: ((LocalBook) -> LocalBook) -> Unit
     var number by remember { mutableStateOf(book.number) }
     var review by remember { mutableStateOf(book.review) }
     var cover by remember { mutableStateOf<Bitmap?>(null) }
+    val pickCover = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) scope.launch { cover = withContext(Dispatchers.IO) { safeCover(context, uri.toString()) } }
+    }
     var error by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     val hints by produceState<BookHints?>(null, book.uri) {
@@ -141,6 +146,7 @@ private fun BookEditor(book: LocalBook, save: ((LocalBook) -> LocalBook) -> Unit
             OutlinedTextField(number, { number = it }, Modifier.weight(1f), label = { Text("Номер") })
         }
         OutlinedTextField(review, { review = it }, label = { Text("Заметка / отзыв") }, modifier = Modifier.fillMaxWidth())
+        TextButton(onClick = { pickCover.launch("image/*") }) { Text("Выбрать свою обложку") }
         cover?.let {
             Image(it.asImageBitmap(), "Выбранная обложка", Modifier.height(128.dp))
             TextButton(onClick = { cover = null }) { Text("Оставить прежнюю обложку") }
@@ -154,7 +160,7 @@ private fun BookEditor(book: LocalBook, save: ((LocalBook) -> LocalBook) -> Unit
                 try {
                     val local = withContext(Dispatchers.IO) {
                         selected?.let {
-                            val folder = File(context.cacheDir, "selected_covers").apply { mkdirs() }
+                            val folder = File(context.filesDir, "selected_covers").apply { mkdirs() }
                             val file = File.createTempFile("cover_", ".jpg", folder)
                             file.outputStream().use { out -> check(it.compress(Bitmap.CompressFormat.JPEG, 90, out)) }
                             Uri.fromFile(file).toString()
@@ -204,6 +210,8 @@ private fun CatalogPanel(
 ) {
     val scope = rememberCoroutineScope()
     var isbn by remember { mutableStateOf(hints.isbn) }
+    Text("Open Library не ищет по фрагменту текста. Проверьте поля запроса. Книга остаётся на устройстве.")
+    var submitted by remember { mutableStateOf(BookHints()) }
     var queryTitle by remember { mutableStateOf(hints.title) }
     var queryAuthor by remember { mutableStateOf(hints.author) }
     var matches by remember { mutableStateOf(emptyList<CatalogMatch>()) }
@@ -220,6 +228,7 @@ private fun CatalogPanel(
     if (query == null) Text("Проверьте ISBN или введите название без пути к файлу.")
     Button(enabled = query != null && !busy, onClick = {
         val request = query ?: return@Button
+        submitted = BookHints(queryTitle.trim(), queryAuthor.trim(), isbn = isbn)
         busy = true
         matches = emptyList()
         status = "Поиск…"
@@ -254,6 +263,13 @@ private fun CatalogPanel(
                     bitmap?.let { Image(it.asImageBitmap(), "Обложка Open Library", Modifier.height(125.dp)) }
                     Text(match.title, style = MaterialTheme.typography.titleMedium)
                     Text(match.author.ifBlank { "Автор не указан" })
+                    Text(when {
+                        submitted.isbn.isNotBlank() -> "Кандидат по ISBN · проверьте издание"
+                        submitted.title.equals(match.title, true) && submitted.author.isNotBlank() &&
+                            submitted.author.equals(match.author, true) -> "Совпали название и автор"
+                        submitted.title.equals(match.title, true) -> "Совпало название · проверьте автора"
+                        else -> "Низкая уверенность · проверьте вручную"
+                    })
                     Text(match.source, style = MaterialTheme.typography.bodySmall)
                     if (editionSeries.isNotBlank()) Text("Серия: $editionSeries")
                     else if (match.edition.isNotBlank() && !checked) {

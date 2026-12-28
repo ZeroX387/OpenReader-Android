@@ -41,14 +41,19 @@ internal fun inferHints(book: LocalBook, sample: String, metadata: BookHints): B
             !it.contains(Regex("[.!?:…]")) && !it.startsWith("ISBN", true) &&
             !it.startsWith("Глава", true) && !it.startsWith("Chapter", true)
     }.orEmpty()
+    val person = Regex("""\p{Lu}\p{Ll}{1,24}(?: +\p{Lu}\p{Ll}{1,24}){1,2}""")
+    val second = lines.getOrNull(1).orEmpty()
+    val titlePage = person.matches(heading) && second.length in 3..70 &&
+        second.none { it in ".!?:…" } && !second.startsWith("Глава", true) &&
+        !second.startsWith("Chapter", true) && !second.startsWith("ISBN", true)
     val name = searchField(book.title).replace('_', ' ')
     val split = name.split(Regex(" +[-—–] +"), limit = 2)
     fun first(vararg values: String) = values.firstNotNullOfOrNull {
         searchField(it).takeIf(String::isNotEmpty)
     }.orEmpty()
     return BookHints(
-        first(if (book.manual) book.title else "", metadata.title, field("название|title"), split.last(), heading),
-        first(book.author, metadata.author, field("автор|author"), if (split.size == 2) split.first() else ""),
+        first(if (book.manual) book.title else "", metadata.title, field("название|title"), if (titlePage) second else heading, split.last()),
+        first(book.author, metadata.author, field("автор|author"), if (titlePage) heading else "", if (split.size == 2) split.first() else ""),
         first(book.series, metadata.series, field("серия|series")),
         book.number.ifBlank { metadata.number },
         isbnFrom(metadata.isbn).ifBlank { isbnFrom(lines.filter { it.contains("isbn", true) }.joinToString(" ")) }

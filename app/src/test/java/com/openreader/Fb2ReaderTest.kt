@@ -74,6 +74,7 @@ class Fb2ReaderTest {
         assertEquals("Иван Автор", document.authors)
         assertEquals("Краткая аннотация", document.annotation)
         assertTrue(document.blocks.any { it.type == DocumentBlockType.HEADING })
+        assertTrue(analyzeBook(document.body, document.blocks).chapters.isNotEmpty())
         assertTrue(document.blocks.any { it.type == DocumentBlockType.LIST_ITEM })
         assertTrue(document.blocks.any { it.type == DocumentBlockType.BLOCK_QUOTE })
         assertTrue(document.blocks.any { it.type == DocumentBlockType.IMAGE && it.range.end == it.range.start + 1 })

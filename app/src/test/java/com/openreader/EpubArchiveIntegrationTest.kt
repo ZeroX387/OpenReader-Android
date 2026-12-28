@@ -36,7 +36,7 @@ class EpubArchiveIntegrationTest {
                       </metadata>
                       <manifest>
                         <item id="chapter" href="Text/chapter.xhtml" media-type="application/xhtml+xml"/>
-                        <item id="navigation" href="Text/navigation.xhtml" media-type="application/xhtml+xml"/>
+                        <item id="navigation" properties="nav" href="Text/navigation.xhtml" media-type="application/xhtml+xml"/>
                       </manifest>
                       <spine>
                         <itemref idref="navigation" linear="no"/>
@@ -46,7 +46,7 @@ class EpubArchiveIntegrationTest {
                 )
                 entry(
                     "OEBPS/Text/navigation.xhtml",
-                    """<html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Navigation only</h1></body></html>"""
+                    """<html xmlns="http://www.w3.org/1999/xhtml"><body><nav role="doc-toc"><a href="chapter.xhtml">Field notes</a></nav><h1>Navigation only</h1></body></html>"""
                 )
                 entry(
                     "OEBPS/Text/chapter.xhtml",
@@ -54,7 +54,7 @@ class EpubArchiveIntegrationTest {
                     <html xmlns="http://www.w3.org/1999/xhtml"><body>
                       <h1>Integration chapter</h1><p>Hello <strong>binary archive</strong>.</p>
                       <ol><li>First</li></ol><blockquote>Quote</blockquote>
-                      <p><a href="#note">Note</a></p><p id="note">${"more text ".repeat(76000)}</p>
+                      <p>Field notes</p><p><a href="#note">Note</a></p><p id="note">${"more text ".repeat(76000)}</p>
                     </body></html>""".trimIndent()
                 )
             }
@@ -62,6 +62,7 @@ class EpubArchiveIntegrationTest {
             val document = parseEpubArchive(file, "test://openreader/fixture.epub")
             assertEquals("Integration title", document.title)
             assertEquals("Integration author", document.author)
+            assertTrue(analyzeBook(document.text, document.blocks).chapters.any { it.title == "Field notes" })
             assertTrue(document.text.contains("Integration chapter"))
             assertTrue(!document.text.contains("Navigation only"))
             assertTrue(document.text.contains("Hello"))

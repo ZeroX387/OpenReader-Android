@@ -137,7 +137,10 @@ fun ReaderTopBar(
                 if (onSearch != null) IconButton(onClick = onSearch) {
                     Icon(Icons.Outlined.Search, contentDescription = label("Поиск", "Search"))
                 }
-                if (onContents != null || showQuotesAction) {
+                if (onContents != null) IconButton(onClick = onContents) {
+                    Icon(Icons.Outlined.FormatListBulleted, contentDescription = label("Оглавление", "Contents"))
+                }
+                if (onAssistant != null || showQuotesAction) {
                     var menuOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -150,11 +153,6 @@ fun ReaderTopBar(
                             if (onAssistant != null) androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(label("Мини-помощник", "Mini assistant")) },
                                 onClick = { menuOpen = false; onAssistant() }
-                            )
-                            if (onContents != null) androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(label("Оглавление", "Contents")) },
-                                leadingIcon = { Icon(Icons.Outlined.FormatListBulleted, null) },
-                                onClick = { menuOpen = false; onContents() }
                             )
                             if (showQuotesAction) androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(label("Цитаты", "Quotes")) },

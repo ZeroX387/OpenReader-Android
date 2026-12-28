@@ -23,7 +23,8 @@ class LibraryEntryTest {
         val prefs = context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
         org.junit.Assume.assumeTrue(prefs.all.isEmpty())
         val file = File(context.filesDir, "fixture.txt")
-        file.writeText("Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц.".repeat(170))
+        val intro = "Содержание\nГлава 1Берег далёкого моря и очень длинное название первой главы\nАри\nГлава 2 Море\nРг\n"
+        file.writeText(intro + "Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц.".repeat(170))
         val uri = Uri.fromFile(file).toString()
         val key = "page_char_" + uri.hashCode()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -53,6 +54,28 @@ class LibraryEntryTest {
             ui.onNodeWithText("‹ Назад").performClick()
             ui.onNodeWithTag("readCover").performScrollTo().performTouchInput { click() }
             await(hasText("Начало текста.", substring = true))
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            ui.waitUntil(15000) {
+                layouts.clear()
+                if (ui.onAllNodesWithText("Начало текста.", substring = true).fetchSemanticsNodes().isEmpty()) false
+                else {
+                    ui.onNodeWithText("Начало текста.", substring = true)
+                        .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                    layouts.single().layoutInput.text.paragraphStyles.any {
+                        it.start == intro.indexOf("Глава 1") && it.item.textIndent?.restLine?.value == 18f
+                    }
+                }
+            }
+            val layout = layouts.single()
+            val row = layout.getLineForOffset(intro.indexOf("Глава 1"))
+            val continuation = layout.getLineForOffset(intro.indexOf("первой главы"))
+            assertTrue(row > 0 && continuation > row)
+            // Android line bounds can include the leading margin. Compare actual glyph boxes.
+            fun glyphLeft(line: Int) = layout.getBoundingBox(layout.getLineStart(line)).left
+            assertTrue("first=${glyphLeft(row)} wrapped=${glyphLeft(continuation)}",
+                glyphLeft(continuation) > glyphLeft(row))
+            assertTrue(layout.getLineForOffset(intro.indexOf("Ари")) > continuation)
+            assertFalse(layout.didOverflowWidth)
             assertEquals(uri, prefs.getString("active_book_uri", null))
             assertEquals(12, prefs.getInt(key, -1))
             fun press(code: Int) {
@@ -111,6 +134,10 @@ class LibraryEntryTest {
             closeSettings()
             press(KeyEvent.KEYCODE_PAGE_DOWN)
             assertEquals(second, prefs.getInt(key, -1))
+            ui.onNodeWithContentDescription("Оглавление").performClick()
+            ui.onNodeWithText("● Глава 2").performClick()
+            assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
+            ui.onNodeWithTag("readingArea").assertIsDisplayed()
         }
         val pdf = File(context.filesDir, "keys.pdf")
         val doc = PdfDocument()

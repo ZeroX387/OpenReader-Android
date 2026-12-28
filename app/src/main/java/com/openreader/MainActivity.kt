@@ -129,7 +129,7 @@ internal val coverBitmapCache: android.util.LruCache<String, android.graphics.Bi
     override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
 }
 
-private object ReaderSessionCache {
+internal object ReaderSessionCache {
     @Volatile private var cachedUri: String? = null
     @Volatile private var cachedText: String = ""
     @Volatile private var cachedItalicRanges: List<TextRange> = emptyList()
@@ -589,12 +589,6 @@ private fun ClosingBookState(
     foreground: androidx.compose.ui.graphics.Color
 ) = LibraryLoadingState(message, background, foreground)
 
-// Style chapter titles without modifying the source string or saved character offsets.
-private val chapterTitlePattern = Regex(
-    "^[\\t ]*(?:глава|chapter)(?=[\\t .:—–\\-\\d]|$)[^\\n]{0,65}$",
-    setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)
-)
-
 // A zero-width replacement for paragraph separators. Its length is identical
 // to the original newline, so saved character offsets remain unchanged.
 private const val PARAGRAPH_TERMINATOR = '\u200B'
@@ -714,7 +708,7 @@ internal fun styledPage(
     val indentedBlocks = semanticBlocks.filter {
         it.type == DocumentBlockType.BLOCK_QUOTE || it.type == DocumentBlockType.LIST_ITEM
     }.sortedBy { it.range.start }
-    val splitParagraphs = paragraphIndentSp > 0f || indentedBlocks.isNotEmpty() || leftAlignedParagraphs.isNotEmpty()
+    val splitParagraphs = semanticBlocks.any { it.marker == "contents" } || paragraphIndentSp > 0f || indentedBlocks.isNotEmpty() || leftAlignedParagraphs.isNotEmpty()
     val shown = if (splitParagraphs) {
         pageText.replace('\n', PARAGRAPH_TERMINATOR)
     } else {
@@ -732,15 +726,20 @@ internal fun styledPage(
         append(shown.substring(cursor, end))
     }
 
-    var cursor = 0
-    chapterTitlePattern.findAll(pageText).forEach { match ->
-        appendDisplayRange(cursor, match.range.first)
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-            appendDisplayRange(match.range.first, match.range.last + 1)
+    appendDisplayRange(0, shown.length)
+    val entries = semanticBlocks.filter { it.marker == "contents" }.associateBy { it.range.start }
+    for (block in semanticBlocks) {
+        if (block.marker != "contents" && block.type != DocumentBlockType.HEADING) continue
+        val start = block.range.start - pageStart
+        val end = (block.range.end - pageStart).coerceAtMost(pageText.length)
+        if (start !in pageText.indices || end <= start) continue
+        val label = chapterPrefix.find(pageText.substring(start, end)) ?: continue
+        val boundary = start + label.value.length
+        addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, boundary)
+        if (boundary < end && pageText[boundary].isLetter()) {
+            addStyle(SpanStyle(letterSpacing = 0.44f.em), boundary - 1, boundary)
         }
-        cursor = match.range.last + 1
     }
-    appendDisplayRange(cursor, shown.length)
 
     // Each original paragraph gets its own ParagraphStyle range. The newline
     // is represented by a zero-width character inside that range, avoiding an
@@ -763,21 +762,25 @@ internal fun styledPage(
                 val block = indentedBlocks[nextBlock++]
                 if (block.range.end > documentStart) activeBlocks += block
             }
+            val entry = entries[documentStart]
             val blockIndent = when {
+                entry != null -> (entry.level - 1).coerceIn(0, 3) * 10f
                 activeBlocks.any { it.type == DocumentBlockType.LIST_ITEM } -> 18f
                 activeBlocks.any { it.type == DocumentBlockType.BLOCK_QUOTE } -> 14f
                 else -> 0f
             }
-            val firstIndent = blockIndent + if (isParagraphStart && hasText) paragraphIndentSp else 0f
+            val firstIndent = blockIndent + if (entry == null && isParagraphStart && hasText) paragraphIndentSp else 0f
 
             addStyle(
                 androidx.compose.ui.text.ParagraphStyle(
-                    textAlign = if (leftAlignedParagraphs.any {
+                    textAlign = if (entry != null) {
+                        if (entry.level == 0) TextAlign.Center else TextAlign.Start
+                    } else if (leftAlignedParagraphs.any {
                         documentStart >= it.start && documentStart < it.end
                     }) TextAlign.Start else TextAlign.Unspecified,
                     textIndent = androidx.compose.ui.text.style.TextIndent(
                         firstLine = firstIndent.sp,
-                        restLine = blockIndent.sp
+                        restLine = (blockIndent + if (entry != null && entry.level > 0) 18f else 0f).sp
                     )
                 ),
                 paragraphStart,
@@ -1684,6 +1687,29 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             prefs.edit().putLong("lastRead_" + book.uri.hashCode(), System.currentTimeMillis()).apply()
                         }
                     }
+                    val sourceBlocks = semanticBlocks
+                    val indexKey = remember(book.uri) { "toc_" + structureKey(book.uri) }
+                    var revision by remember(indexKey) { mutableIntStateOf(0) }
+                    var styled by remember(indexKey) { mutableStateOf(prefs.getBoolean(indexKey, true)) }
+                    var hidden by remember(indexKey, content) {
+                        mutableStateOf(prefs.getStringSet(indexKey + "_hidden", emptySet()).orEmpty().toSet())
+                    }
+                    val index by key(book.uri, content, sourceBlocks, revision) {
+                        produceState<Structure?>(null, loadedBookUri) {
+                            if (loadedBookUri == book.uri && content.isNotEmpty()) {
+                                val source = content
+                                value = withContext(Dispatchers.IO) {
+                                    savedStructure(java.io.File(context.filesDir, "structure"), book.uri, source, sourceBlocks, revision > 0)
+                                }
+                            }
+                        }
+                    }
+                    val report = remember(index, hidden) {
+                        index?.let { data -> data.copy(chapters = data.chapters.filterNot { "${it.offset}:${it.title}" in hidden }) }
+                    }
+                    val semanticBlocks = remember(sourceBlocks, report, styled) {
+                        if (styled && report != null) decoratedBlocks(content, sourceBlocks, report) else sourceBlocks
+                    }
                     val positionKey = "page_char_" + book.uri.hashCode()
                     var charPosition by rememberSaveable(book.uri) {
                         mutableIntStateOf(
@@ -2069,12 +2095,22 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         if (assistantUri == book.uri && loadedBookUri == book.uri && displayStarts != null) {
-                            AssistantDialog(content, semanticBlocks,
+                            AssistantDialog(report, styled,
                                 dismiss = { assistantUri = null },
-                                navigate = { offset ->
-                                    charPosition = offset.coerceIn(0, content.length)
-                                    prefs.edit().putInt(positionKey, charPosition).apply()
+                                details = {
                                     assistantUri = null
+                                    detailsUri = book.uri
+                                    currentBookUri = null
+                                    content = ""
+                                },
+                                toggleStyle = {
+                                    styled = !styled
+                                    prefs.edit().putBoolean(indexKey, styled).apply()
+                                },
+                                rebuild = {
+                                    hidden = emptySet()
+                                    prefs.edit().remove(indexKey + "_hidden").apply()
+                                    revision++
                                 },
                                 suggest = { suggestion ->
                                     assistantUri = null
@@ -2088,7 +2124,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             ReaderNavigationDialog(
                                 mode = mode,
                                 text = content,
-                                blocks = semanticBlocks,
+                                report = report,
+                                position = safePosition,
+                                hide = { chapter ->
+                                    hidden = hidden + "${chapter.offset}:${chapter.title}"
+                                    prefs.edit().putStringSet(indexKey + "_hidden", hidden).apply()
+                                },
                                 english = englishUi,
                                 onDismiss = { navigationMode = null },
                                 onNavigate = { offset, highlight ->

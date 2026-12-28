@@ -32,18 +32,15 @@ internal enum class ReaderNavigationMode { CONTENTS, SEARCH }
 internal fun ReaderNavigationDialog(
     mode: ReaderNavigationMode,
     text: String,
-    blocks: List<DocumentBlock>,
+    report: Structure?, position: Int, hide: (ReaderChapter) -> Unit,
     english: Boolean,
     onDismiss: () -> Unit,
     onNavigate: (Int, TextRange?) -> Unit
 ) {
     fun label(ru: String, en: String) = if (english) en else ru
     var query by rememberSaveable(mode) { mutableStateOf("") }
-    val chapters by produceState(emptyList<ReaderChapter>(), mode, text, blocks) {
-        if (mode == ReaderNavigationMode.CONTENTS) {
-            value = withContext(Dispatchers.Default) { readerChapters(text, blocks) }
-        }
-    }
+    val chapters = report?.chapters.orEmpty()
+    val current = chapters.lastOrNull { it.offset <= position }
     val search by produceState("" to emptyList<ReaderSearchResult>(), mode, text, query) {
         value = "" to emptyList()
         if (mode == ReaderNavigationMode.SEARCH && query.isNotBlank()) {
@@ -69,6 +66,7 @@ internal fun ReaderNavigationDialog(
                     )
                 }
                 when {
+                    mode == ReaderNavigationMode.CONTENTS && report == null -> Text(label("Анализ…", "Analyzing…"))
                     mode == ReaderNavigationMode.CONTENTS && chapters.isEmpty() ->
                         Text(label("Заголовки не найдены.", "No headings found."))
                     mode == ReaderNavigationMode.CONTENTS -> LazyColumn(
@@ -76,11 +74,14 @@ internal fun ReaderNavigationDialog(
                     ) {
                         items(chapters, key = { it.offset }) { chapter ->
                             Text(
-                                chapter.title,
+                                (if (chapter == current) "● " else "") + chapter.title.replace(Regex("""(?<=\d)(?=\p{L})"""), " "),
                                 Modifier.fillMaxWidth().clickable { onNavigate(chapter.offset, null) }
                                     .padding(start = ((chapter.level - 1) * 8).dp, top = 10.dp, bottom = 10.dp),
                                 style = MaterialTheme.typography.bodyLarge
                             )
+                            if (chapter == current) TextButton(onClick = { hide(chapter) }) {
+                                Text(label("Скрыть эту главу", "Hide this chapter"))
+                            }
                         }
                     }
                     query.isBlank() -> Text(label("Введите текст для поиска.", "Enter text to search."))

@@ -457,6 +457,39 @@ internal fun parseEpubArchive(
             val styles = mutableListOf<InlineStyleRange>()
             val resources = mutableListOf<DocumentResource>()
 
+            // A navigation label is safe to style only at a matching standalone
+            // line in its declared spine file. Never substitute a nearby paragraph.
+            val navigation = mutableMapOf<String, MutableMap<String, Int>>()
+            for (item in manifestItems.filter {
+                "nav" in it.getAttribute("properties").split(" ") ||
+                    it.getAttribute("media-type") == "application/x-dtbncx+xml"
+            }.take(2)) {
+                try {
+                    val path = resolve(rootFile, item.getAttribute("href"))
+                    val xml = decodeXmlBytes(readEntry(path, 1_000_000))
+                    val doc = parseXml(simpleEpubDoctype.replace(xml, "").toByteArray())
+                    val ncx = path.endsWith(".ncx", true)
+                    for (link in elements(doc, if (ncx) "content" else "a").take(4000)) {
+                        val href = link.getAttribute(if (ncx) "src" else "href")
+                        if (href.isBlank() || ':' in href) continue
+                        val label = if (ncx) (link.parentNode as? Element)
+                            ?.getElementsByTagNameNS("*", "navLabel")?.item(0)?.textContent else link.textContent
+                        val name = label.orEmpty().trim()
+                        if (name.length !in 1..120) continue
+                        var parent = link.parentNode
+                        var depth = 0
+                        var toc = ncx
+                        while (parent is Element) {
+                            val tag = localName(parent)
+                            if (tag == "li" || tag == "navpoint") depth++
+                            if (tag == "nav" && (parent.getAttribute("epub:type") == "toc" ||
+                                    parent.getAttribute("role") == "doc-toc")) toc = true
+                            parent = parent.parentNode
+                        }
+                        if (toc) navigation.getOrPut(resolve(path, href)) { mutableMapOf() }[name] = depth.coerceIn(1, 6)
+                    }
+                } catch (_: Exception) { /* Optional TOC must not prevent spine reading. */ }
+            }
             spineItems.forEach { ref ->
                 val idref = ref.getAttribute("idref")
                 val href = manifest[idref]?.first
@@ -476,6 +509,20 @@ internal fun parseEpubArchive(
                 if (combined.isNotEmpty() && combined.last() != '\n') combined.append("\n\n")
                 val offset = combined.length
                 combined.append(fragment.text)
+                navigation[chapterPath]?.let { names ->
+                    val matches = mutableMapOf<String, Int>()
+                    var start = 0
+                    for (line in fragment.text.lineSequence()) {
+                        val name = line.trim()
+                        if (name in names) matches[name] = if (name in matches) -1 else start + line.indexOf(name)
+                        start += line.length + 1
+                    }
+                    for ((name, at) in matches) {
+                        if (at < 0 || fragment.blocks.any { it.type == DocumentBlockType.HEADING && it.range.start == at }) continue
+                        blocks += DocumentBlock(DocumentBlockType.HEADING,
+                            TextRange(offset + at, offset + at + name.length), names.getValue(name))
+                    }
+                }
                 fragment.blocks.forEach { block ->
                     blocks += block.copy(
                         range = TextRange(block.range.start + offset, block.range.end + offset)

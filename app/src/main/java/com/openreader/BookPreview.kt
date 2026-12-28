@@ -106,7 +106,7 @@ internal fun readHints(context: Context, book: LocalBook): BookHints {
             }
         }
     }
-    return inferHints(book, sample, metadata)
+    return inferHints(book, ReaderSessionCache.get(book.uri)?.take(32768) ?: sample, metadata)
 }
 
 internal fun metadataHints(xml: String): BookHints {
