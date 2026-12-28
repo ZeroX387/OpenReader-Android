@@ -48,10 +48,15 @@ class UpgradeTest {
             assertTrue(index.isFile)
             assertEquals("v3", version())
         }
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ui.waitUntil(30000) {
                 index.isFile && version() == (if (phase == "before") "v3" else "v4") &&
-                    ui.onAllNodesWithTag("readingArea").fetchSemanticsNodes().isNotEmpty()
+                    ui.onAllNodesWithText("Глава 1133", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            ui.waitUntil(10000) {
+                var ready = false
+                scenario.onActivity { ready = it.hasWindowFocus() && it.pageTurn != null }
+                ready
             }
             val books = decodeBooks(prefs.getString("books", null)!!)
             val saved = books.first { it.uri == uri }
@@ -66,14 +71,15 @@ class UpgradeTest {
             assertEquals(12, prefs.getInt(key, -1))
             assertEquals("[12]", prefs.getString("bookmarks_$hash", null))
             assertTrue(prefs.getBoolean("reader_page_keys", false))
+            ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            ui.waitUntil(10000) {
+                ui.onAllNodesWithContentDescription("Оглавление").fetchSemanticsNodes().isNotEmpty()
+            }
+            ui.onNodeWithContentDescription("Оглавление").performClick()
             if (phase == "before") {
-                ui.onNodeWithTag("readingArea").performTouchInput { click() }
-                ui.onNodeWithContentDescription("Оглавление").performClick()
                 ui.waitUntil(10000) { ui.onAllNodesWithText("Глава 1150").fetchSemanticsNodes().isNotEmpty() }
                 ui.onNodeWithText("Глава 1150").assertExists()
             } else {
-                ui.onNodeWithTag("readingArea").performTouchInput { click() }
-                ui.onNodeWithContentDescription("Оглавление").performClick()
                 ui.waitUntil(10000) { ui.onAllNodesWithText("Глава 947").fetchSemanticsNodes().isNotEmpty() }
                 ui.onNode(hasText("Глава 1150", substring = true) and hasAnyAncestor(isDialog())).assertDoesNotExist()
                 ui.onNodeWithText("Глава 947").performClick()
