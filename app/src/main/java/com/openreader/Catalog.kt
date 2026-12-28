@@ -75,8 +75,10 @@ internal fun catalogQuery(isbn: String, title: String, author: String): String {
     return "title=" + encode(title.trim()) + if (author.isBlank()) "" else "&author=" + encode(author.trim())
 }
 
+internal fun catalogUrl(query: String) = "https://openlibrary.org/search.json?$query&fields=key,title,author_name,cover_i,cover_edition_key,series,editions,editions.key&limit=5"
+
 internal fun searchCatalog(query: String, get: (String) -> ByteArray): List<CatalogMatch> {
-    val url = "https://openlibrary.org/search.json?$query&fields=key,title,author_name,cover_i,cover_edition_key,series,editions,editions.key&limit=5"
+    val url = catalogUrl(query)
     val docs = JSONObject(String(get(url), Charsets.UTF_8)).getJSONArray("docs")
     return (0 until minOf(5, docs.length())).mapNotNull { index ->
         val doc = docs.optJSONObject(index) ?: return@mapNotNull null

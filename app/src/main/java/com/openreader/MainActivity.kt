@@ -1412,7 +1412,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     saveBooks(context, books)
                 }
                 loadedBookUri = book.uri
-                if (!book.manual && (book.format == "fb2" || book.format == "epub")) {
+                if (!book.manual && !context.getSharedPreferences("content_matches", 0)
+                        .contains("undo_" + structureKey(book.uri)) && (book.format == "fb2" || book.format == "epub")) {
                     val sourceName = nameHintDisplayName(context, Uri.parse(book.uri)).substringBeforeLast(".")
                     if (book.title == sourceName || book.title.startsWith("openreader_") || book.author.isBlank()) {
                         val index = books.indexOfFirst { it.uri == book.uri }
@@ -1613,7 +1614,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             try {
                 context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 val index = books.indexOfFirst { it.uri == target }
-                if (index >= 0) { books[index] = books[index].copy(coverUri = uri.toString()); saveBooks(context, books) }
+                if (index >= 0) { books[index] = books[index].copy(coverUri = uri.toString(), manual = true); saveBooks(context, books) }
             } catch (e: Exception) { error = e.message ?: "Не удалось выбрать обложку." }
         }
         coverTargetUri = null
@@ -2095,7 +2096,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         if (assistantUri == book.uri && loadedBookUri == book.uri && displayStarts != null) {
-                            AssistantDialog(report, styled,
+                            AssistantDialog(book, content, { selected ->
+                                val i = books.indexOfFirst { it.uri == selected.uri }
+                                if (i >= 0 && !books[i].manual) {
+                                    books[i] = books[i].copy(title = selected.title, author = selected.author,
+                                        coverUri = selected.coverUri, manual = selected.manual)
+                                    saveBooks(context, books)
+                                }
+                            }, report, styled,
                                 dismiss = { assistantUri = null },
                                 details = {
                                     assistantUri = null

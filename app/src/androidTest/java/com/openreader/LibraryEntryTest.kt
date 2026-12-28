@@ -24,7 +24,7 @@ class LibraryEntryTest {
         org.junit.Assume.assumeTrue(prefs.all.isEmpty())
         val file = File(context.filesDir, "fixture.txt")
         val intro = "Содержание\nГлава 1Берег далёкого моря и очень длинное название первой главы\nАри\nГлава 2 Море\nРг\n"
-        file.writeText(intro + "Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц.".repeat(170))
+        file.writeText(intro + "Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц в электронной книге.".repeat(170))
         val uri = Uri.fromFile(file).toString()
         val key = "page_char_" + uri.hashCode()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -138,6 +138,13 @@ class LibraryEntryTest {
             ui.onNodeWithText("● Глава 2").performClick()
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
             ui.onNodeWithTag("readingArea").assertIsDisplayed()
+            ui.onNodeWithContentDescription("Ещё").performClick()
+            ui.onNodeWithText("Мини-помощник").performClick()
+            ui.onNodeWithText("Определить по тексту").performClick()
+            await(hasText("Разрешить поиск и автоопределение один раз"))
+            ui.onNodeWithText("Закрыть").performClick()
+            ui.onNodeWithText("Закрыть").performClick()
+            assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
         }
         val pdf = File(context.filesDir, "keys.pdf")
         val doc = PdfDocument()

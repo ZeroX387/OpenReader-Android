@@ -24,7 +24,7 @@ class StructureTest {
             assertTrue(styled.spanStyles.any { it.end == text.indexOf("Берег") && it.start == it.end - 1 })
             assertEquals(data, savedStructure(dir, "book", text, emptyList()) { error("cache miss") })
             assertTrue(savedStructure(dir, "book", "Глава 2 была короткой.", emptyList()).chapters.isEmpty())
-            assertEquals(listOf(1,2,3), analyzeBook("Часть I\nГлава один\nПодглава 1.1", emptyList()).chapters.map { it.level })
+            assertEquals(listOf(1,2,3), analyzeBook("Часть I\nГлава один\nПодглава 1.1\nДа!", emptyList()).chapters.map { it.level })
             assertEquals("Слова  здесь\n***", normalizeBookText("Слова  здесь\n\n\n***", emptyList()).text)
         } finally { dir.deleteRecursively() }
     }

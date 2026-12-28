@@ -10,12 +10,19 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun AssistantDialog(
+    book: LocalBook, text: String, update: (LocalBook) -> Unit,
     report: Structure?, styled: Boolean, dismiss: () -> Unit,
     details: () -> Unit, toggleStyle: () -> Unit, rebuild: () -> Unit, suggest: (Suggestion) -> Unit
 ) {
+    var search by remember(book.uri) { mutableStateOf(false) }
+    if (search) {
+        ContentSearchDialog(book, text, { search = false }, update)
+        return
+    }
     var edits by remember { mutableStateOf(false) }
     AlertDialog(onDismissRequest = dismiss, title = { Text("Мини-помощник") }, text = {
         Column {
+            TextButton(onClick = { search = true }) { Text("Определить по тексту") }
             TextButton(onClick = details) { Text("О книге · найти сведения и обложку") }
             val data = report
             if (data == null) LinearProgressIndicator()
