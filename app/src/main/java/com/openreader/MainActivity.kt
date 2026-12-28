@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
@@ -2188,7 +2189,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 label = "coverFade"
                                             )
                                             Box(
-                                                Modifier.width(96.dp).height(136.dp)
+                                                Modifier.width(96.dp).height(136.dp).testTag("readCover")
                                                     .clickable(onClickLabel = "Читать") { openBook(book) }
                                                     .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(6.dp)),
                                                 contentAlignment = Alignment.Center
