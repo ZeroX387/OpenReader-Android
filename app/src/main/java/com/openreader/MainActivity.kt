@@ -118,9 +118,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class LocalBook(val uri: String, val title: String, val format: String = "txt", val author: String = "", val coverUri: String = "", val favorite: Boolean = false, val finished: Boolean = false, val genre: String = "", val collection: String = "", val addedAt: Long = 0L, val length: Int = 0)
-
-private val coverBitmapCache = object : android.util.LruCache<String, android.graphics.Bitmap>(12 * 1024 * 1024) {
+internal val coverBitmapCache: android.util.LruCache<String, android.graphics.Bitmap> = object : android.util.LruCache<String, android.graphics.Bitmap>(12 * 1024 * 1024) {
     override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
 }
 
@@ -240,11 +238,7 @@ private fun loadBooks(context: Context): List<LocalBook> {
     val prefs = context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
     val saved = prefs.getString("books", "[]") ?: "[]"
     return try {
-        val array = org.json.JSONArray(saved)
-        (0 until array.length()).map { index ->
-            val obj = array.getJSONObject(index)
-            LocalBook(obj.getString("uri"), obj.getString("title"), obj.optString("format", "txt"), obj.optString("author", ""), obj.optString("coverUri", ""), obj.optBoolean("favorite"), obj.optBoolean("finished"), obj.optString("genre", ""), obj.optString("collection", ""), obj.optLong("addedAt"), obj.optInt("length"))
-        }
+        decodeBooks(saved)
     } catch (_: Exception) { emptyList() }
 }
 
@@ -258,12 +252,8 @@ private fun suggestedTitle(raw: String, fallback: String): String {
 }
 
 private fun saveBooks(context: Context, books: List<LocalBook>) {
-    val array = org.json.JSONArray()
-    books.forEach { book ->
-        array.put(org.json.JSONObject().put("uri", book.uri).put("title", book.title).put("format", book.format).put("author", book.author).put("coverUri", book.coverUri).put("favorite", book.favorite).put("finished", book.finished).put("genre", book.genre).put("collection", book.collection).put("addedAt", book.addedAt).put("length", book.length))
-    }
     context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
-        .edit().putString("books", array.toString()).apply()
+        .edit().putString("books", encodeBooks(books)).apply()
 }
 
 private fun nameHintDisplayName(context: Context, uri: Uri): String {
@@ -977,7 +967,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var scanFolders by remember {
         mutableStateOf((prefs.getStringSet("book_folders", emptySet()) ?: emptySet()).toSet())
     }
-    var scanningFolders by remember { mutableStateOf(false) }
+    var detailsUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var assistantUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var visibleBooks by rememberSaveable { mutableIntStateOf(40) }
     var scanMessage by remember { mutableStateOf("") }
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.coerceAtLeast(320)
     val defaultReaderMargin = 8f
@@ -1014,6 +1006,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var historyScopeTab by remember { mutableStateOf("global") }
     var historyEditingBook by remember { mutableStateOf<LocalBook?>(null) }
     var historyEditingOriginal by remember { mutableStateOf("") }
+    var historyPosition by remember { mutableIntStateOf(-1) }
     var historyEditingScope by remember { mutableStateOf("global") }
     var historyDraft by remember { mutableStateOf("") }
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -1408,12 +1401,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     saveBooks(context, books)
                 }
                 loadedBookUri = book.uri
-                if (book.format == "fb2" || book.format == "epub") {
+                if (!book.manual && (book.format == "fb2" || book.format == "epub")) {
                     val sourceName = nameHintDisplayName(context, Uri.parse(book.uri)).substringBeforeLast(".")
                     if (book.title == sourceName || book.title.startsWith("openreader_") || book.author.isBlank()) {
                         val index = books.indexOfFirst { it.uri == book.uri }
                         if (index >= 0) {
-                            books[index] = book.copy(title = if ((book.title == sourceName || book.title.startsWith("openreader_")) && loaded.title.isNotBlank()) loaded.title else book.title, author = loaded.author.ifBlank { book.author })
+                            books[index] = books[index].copy(title = if ((book.title == sourceName || book.title.startsWith("openreader_")) && loaded.title.isNotBlank()) loaded.title else book.title, author = loaded.author.ifBlank { book.author })
                             saveBooks(context, books)
                         }
                     }
@@ -1503,10 +1496,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     ?.use { cursor ->
                         if (cursor.moveToFirst()) cursor.getString(0) else null
                     } ?: "Книга TXT"
-                val existing = books.firstOrNull { it.uri == uri.toString() }
+                val roots = sharedVolumes(context)
+                val identity = bookIdentity(uri.toString(), roots)
+                val existing = books.firstOrNull { bookIdentity(it.uri, roots) == identity }
                 val proposed = existing?.title ?: name.substringBeforeLast(".").ifBlank { name }
                 val format = when { isEpub -> "epub"; isFb2 -> "fb2"; isPdf -> "pdf"; isDocx -> "docx"; isRtf -> "rtf"; isDoc -> "doc"; isMobi -> "mobi"; isAzw3 -> "azw3"; else -> "txt" }
-                val book = LocalBook(uri.toString(), proposed, format, existing?.author.orEmpty(), existing?.coverUri.orEmpty(), existing?.favorite ?: false, existing?.finished ?: false, existing?.genre.orEmpty(), existing?.collection.orEmpty(), existing?.addedAt ?: System.currentTimeMillis(), existing?.length ?: 0)
+                val book = existing ?: LocalBook(uri.toString(), proposed, format, addedAt = System.currentTimeMillis())
                 if (existing != null) {
                     books[books.indexOf(existing)] = book
                     saveBooks(context, books)
@@ -1673,6 +1668,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             Column(Modifier.fillMaxSize()) {
                 if (currentBook != null) {
                     val book = currentBook!!
+                    LaunchedEffect(loadedBookUri, book.uri) {
+                        if (loadedBookUri == book.uri && content.isNotEmpty()) {
+                            prefs.edit().putLong("lastRead_" + book.uri.hashCode(), System.currentTimeMillis()).apply()
+                        }
+                    }
                     val positionKey = "page_char_" + book.uri.hashCode()
                     var charPosition by rememberSaveable(book.uri) {
                         mutableIntStateOf(
@@ -1876,6 +1876,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         prefs.edit().putFloat("font_size", fontSize).apply()
                                     },
                                     onSettings = { showReaderSettings = true },
+                                    onAssistant = { assistantUri = book.uri; showControls = false },
                                     onContents = { navigationMode = ReaderNavigationMode.CONTENTS },
                                     onSearch = { navigationMode = ReaderNavigationMode.SEARCH },
                                     english = englishUi,
@@ -2037,6 +2038,22 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 )
                             }
                         }
+                        if (assistantUri == book.uri && loadedBookUri == book.uri && displayStarts != null) {
+                            AssistantDialog(content, semanticBlocks,
+                                dismiss = { assistantUri = null },
+                                navigate = { offset ->
+                                    charPosition = offset.coerceIn(0, content.length)
+                                    prefs.edit().putInt(positionKey, charPosition).apply()
+                                    assistantUri = null
+                                },
+                                suggest = { suggestion ->
+                                    assistantUri = null
+                                    correctionScope = "local"
+                                    correctionPosition = suggestion.offset
+                                    wordToCorrect = suggestion.original
+                                    correctionDraft = suggestion.replacement
+                                })
+                        }
                         navigationMode?.let { mode ->
                             ReaderNavigationDialog(
                                 mode = mode,
@@ -2073,73 +2090,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             Button(onClick = { picker.launch(arrayOf("*/*")) }) {
                                 Text("+ Добавить книгу")
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { folderPicker.launch(null) }) {
-                                    Text("+ Выбрать папку")
-                                }
-                                Button(
-                                    onClick = {
-                                        if (scanFolders.isEmpty()) {
-                                            scanMessage = "Сначала выберите папку для сканирования."
-                                        } else if (!scanningFolders) {
-                                            libraryScope.launch {
-                                                scanningFolders = true
-                                                scanMessage = "Ищем книги…"
-                                                try {
-                                                    val scanResult = withContext(Dispatchers.IO) {
-                                                        scanBookFoldersDetailed(context, scanFolders)
-                                                    }
-                                                    val discovered = scanResult.books
-                                                    var added = 0
-                                                    discovered.forEach { item ->
-                                                        val scannedUri = Uri.parse(item.uri)
-                                                        val existingIndex = books.indexOfFirst { existing ->
-                                                            if (existing.uri == item.uri) true else try {
-                                                                val existingUri = Uri.parse(existing.uri)
-                                                                existingUri.authority == scannedUri.authority &&
-                                                                    android.provider.DocumentsContract.getDocumentId(existingUri) ==
-                                                                    android.provider.DocumentsContract.getDocumentId(scannedUri)
-                                                            } catch (_: Exception) {
-                                                                false
-                                                            }
-                                                        }
-                                                        if (existingIndex < 0) {
-                                                            books.add(
-                                                                LocalBook(
-                                                                    uri = item.uri,
-                                                                    title = item.title,
-                                                                    format = item.format,
-                                                                    addedAt = System.currentTimeMillis()
-                                                                )
-                                                            )
-                                                            added++
-                                                        }
-                                                    }
-                                                    if (added > 0) saveBooks(context, books)
-                                                    val scanWarnings = describeScanWarnings(scanResult)
-                                                    scanMessage = buildString {
-                                                        append("Найдено: ${discovered.size}. Добавлено новых: $added.")
-                                                        if (scanWarnings.isNotEmpty()) append(" Предупреждение: ${scanWarnings.joinToString("; ")}.")
-                                                    }
-                                                } catch (e: Exception) {
-                                                    scanMessage = e.message ?: "Не удалось просканировать папки."
-                                                } finally {
-                                                    scanningFolders = false
-                                                }
-                                            }
-                                        }
-                                    },
-                                    enabled = !scanningFolders && scanFolders.isNotEmpty()
-                                ) {
-                                    Text(if (scanningFolders) "Сканирование…" else "Сканировать")
-                                }
-                            }
-                            if (scanFolders.isNotEmpty()) {
-                                Text("Папок для поиска: ${scanFolders.size}", style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (scanMessage.isNotBlank()) {
-                                Text(scanMessage, style = MaterialTheme.typography.bodySmall)
-                            }
+                            ScanControls(scanFolders, books, { folderPicker.launch(null) }, scanMessage) { scanMessage = it }
                             Text("TXT, FB2, EPUB, PDF, DOC, DOCX, RTF, MOBI и AZW3", style = MaterialTheme.typography.bodySmall)
                             if (booksLoaded && books.isEmpty()) {
                                 Text("Книг пока нет. Нажмите кнопку выше, чтобы добавить книгу.")
@@ -2213,15 +2164,17 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     }
                                 }
                             }
-                            sortedBooks.filter { (selectedTab == 0 && !it.finished) || (selectedTab == 1 && it.favorite) || (selectedTab == 3 && it.finished) || (selectedTab == 2 && selectedCollectionName != null && it.collection == selectedCollectionName) }.forEach { book ->
-                                Card(onClick = { openBook(book) }, modifier = Modifier.fillMaxWidth()) {
+                            val listed = sortedBooks.filter { (selectedTab == 0 && !it.finished) || (selectedTab == 1 && it.favorite) || (selectedTab == 3 && it.finished) || (selectedTab == 2 && selectedCollectionName != null && it.collection == selectedCollectionName) }
+                            listed.take(visibleBooks).forEach { book ->
+                                key(book.uri) {
+                                Card(onClick = { detailsUri = book.uri }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp)) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                             val cover by produceState<android.graphics.Bitmap?>(initialValue = null, book.uri, book.format, book.coverUri) {
                                                 val cacheKey = book.coverUri.ifBlank { book.uri }
                                                 value = coverBitmapCache.get(cacheKey) ?: withContext(Dispatchers.IO) {
                                                     val decoded = if (book.coverUri.isNotBlank()) {
-                                                        try { context.contentResolver.openInputStream(Uri.parse(book.coverUri))?.use { android.graphics.BitmapFactory.decodeStream(it) } } catch (_: Exception) { null }
+                                                        safeCover(context, book.coverUri)
                                                     } else if (book.format == "fb2") {
                                                         loadFb2Cover(context, Uri.parse(book.uri))
                                                     } else null
@@ -2236,6 +2189,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             )
                                             Box(
                                                 Modifier.width(96.dp).height(136.dp)
+                                                    .clickable(onClickLabel = "Читать") { openBook(book) }
                                                     .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(6.dp)),
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -2257,7 +2211,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                  if (book.collection.isNotBlank()) {
                                                      Text("Коллекция: ${book.collection}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                                  }
-                                                val percent = if (book.finished) 100 else if (book.length > 0) (prefs.getInt("page_char_" + book.uri.hashCode(), 0).toLong() * 100 / book.length).toInt().coerceIn(0, 99) else 0
+                                                val percent = bookPercent(context, book) ?: 0
                                                 LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                                                 Text("Прочитано: $percent%", style = MaterialTheme.typography.bodySmall)
                                                 Row(
@@ -2324,6 +2278,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         }
                                     }
                                 }
+                                }
+                            }
+                            if (listed.size > visibleBooks) {
+                                TextButton(onClick = { visibleBooks += 40 }) { Text("Показать ещё · осталось ${listed.size - visibleBooks}") }
                             }
                         }
                         if (selectedTab == 4) {
@@ -2472,12 +2430,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 historyEditingBook = sourceBook
                                                 historyEditingOriginal = correction.original
                                                 historyEditingScope = correction.scope
+                                                historyPosition = correction.position
                                                 historyDraft = correction.replacement
                                             }) { Text("Изменить") }
                                             TextButton(onClick = {
                                                 val remaining = loadWordCorrections(context, sourceBook.uri)
-                                                    .filterNot { it.scope == correction.scope && it.original.equals(correction.original, ignoreCase = true) }
+                                                    .filterNot { it == correction }
                                                 saveWordCorrections(context, sourceBook.uri, remaining)
+                                                ReaderSessionCache.clear()
                                                 if (correction.scope != "local") {
                                                     removeCollectionGlobalCorrection(context, sourceBook.collection, correction.original)
                                                     ReaderSessionCache.clear()
@@ -2498,6 +2458,27 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             }
             }
         }
+        }
+        books.firstOrNull { it.uri == detailsUri && currentBookUri == null }?.let { target ->
+            key(target.uri) {
+                BookDetails(target, onBack = { detailsUri = null },
+                    onRead = { assist ->
+                        detailsUri = null
+                        assistantUri = if (assist) target.uri else null
+                        openBook(target)
+                    },
+                    update = { transform ->
+                        val index = books.indexOfFirst { it.uri == target.uri }
+                        if (index >= 0) {
+                            books[index] = transform(books[index])
+                            saveBooks(context, books)
+                        }
+                    },
+                    collection = { collectionTarget = target; collectionName = target.collection },
+                    chooseCover = { coverTargetUri = target.uri; coverPicker.launch(arrayOf("image/*")) },
+                    notes = { notesBook = target; notesMode = "Закладки" },
+                    remove = { bookToRemove = target })
+            }
         }
         if (collectionDialog) {
             AlertDialog(
@@ -2690,12 +2671,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         onClick = {
                             val current = loadWordCorrections(context, targetBook.uri)
                             val updated = current.map { item ->
-                                if (item.scope == historyEditingScope &&
+                                if (item.scope == historyEditingScope && (item.scope != "local" || item.position == historyPosition) &&
                                     item.original.equals(historyEditingOriginal, ignoreCase = true))
                                     item.copy(replacement = historyDraft.trim())
                                 else item
                             }
                             saveWordCorrections(context, targetBook.uri, updated)
+                            ReaderSessionCache.clear()
                             if (historyEditingScope != "local") {
                                 saveGlobalCorrectionToCollection(
                                     context, targetBook.collection,
@@ -2811,7 +2793,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 confirmButton = {
                     TextButton(onClick = {
                         books.removeAll { it.uri == target.uri }
-                        deleteWordCorrections(context, target.uri)
+                        detailsUri = null
                         saveBooks(context, books)
                         if (currentBookUri == target.uri) currentBookUri = null
                         bookToRemove = null
@@ -2983,7 +2965,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val newTitle = editedTitle.trim()
                         if (original != null && newTitle.isNotEmpty()) {
                             val index = books.indexOfFirst { it.uri == original.uri }
-                            if (index >= 0) books[index] = original.copy(title = newTitle, author = editedAuthor.trim())
+                            if (index >= 0) books[index] = books[index].copy(title = newTitle, author = editedAuthor.trim(), manual = true)
                             // The selected book is derived from the updated library list.
                             saveBooks(context, books)
                             editingBook = null

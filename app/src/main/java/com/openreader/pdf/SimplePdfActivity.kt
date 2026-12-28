@@ -508,7 +508,8 @@ class SimplePdfActivity : ComponentActivity() {
         renderGeneration++
         val generation = renderGeneration
         zoom = progressPrefs.getFloat(zoomKey(safeIndex), 1f).coerceIn(1f, 4f)
-        progressPrefs.edit().putInt(progressKey, safeIndex).apply()
+        progressPrefs.edit().putInt(progressKey, safeIndex).putInt("pages_" + documentKey, pageCount).apply()
+        getSharedPreferences("openreader", MODE_PRIVATE).edit().putLong("lastRead_" + documentKey, System.currentTimeMillis()).apply()
         progress.visibility = View.VISIBLE
 
         val cached = pageCache.get(safeIndex)

@@ -66,6 +66,7 @@ fun ReaderTopBar(
     correctionMenuOpen: Boolean = false,
     onCorrectionMenuChange: (Boolean) -> Unit = {},
     onContents: (() -> Unit)? = null,
+    onAssistant: (() -> Unit)? = null,
     english: Boolean = false
 ) {
     fun label(ru: String, en: String) = if (english) en else ru
@@ -139,6 +140,10 @@ fun ReaderTopBar(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false }
                         ) {
+                            if (onAssistant != null) androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(label("Мини-помощник", "Mini assistant")) },
+                                onClick = { menuOpen = false; onAssistant() }
+                            )
                             if (onContents != null) androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(label("Оглавление", "Contents")) },
                                 leadingIcon = { Icon(Icons.Outlined.FormatListBulleted, null) },
