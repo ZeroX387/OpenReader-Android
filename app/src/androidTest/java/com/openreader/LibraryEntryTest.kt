@@ -124,6 +124,7 @@ class LibraryEntryTest {
         } finally { doc.close() }
         context.getSharedPreferences("shared_books", 0).edit().putString("pdf-fixture", pdf.path).commit()
         val pdfUri = Uri.parse("content://${context.packageName}.bookshare/pdf-fixture")
+        context.contentResolver.openInputStream(pdfUri)!!.use { assertEquals(37, it.read()) }
         val pages = context.getSharedPreferences("pdf_progress", 0)
         val pageKey = "page_" + pdfUri.toString().hashCode()
         val intent = Intent(context, SimplePdfActivity::class.java).apply {
@@ -132,13 +133,26 @@ class LibraryEntryTest {
         }
         ActivityScenario.launch<SimplePdfActivity>(intent).use { scenario ->
             fun turn(code: Int, expected: Int) {
-                ui.waitUntil(15000) {
-                    var handled = false
-                    scenario.onActivity { activity ->
-                        handled = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-                        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                var state = ""
+                try {
+                    ui.waitUntil(20000) {
+                        var ready = false
+                        scenario.onActivity { activity ->
+                            val visible = SimplePdfActivity::class.java.getDeclaredField("displayedPage")
+                                .apply { isAccessible = true }.getInt(activity)
+                            ready = activity.hasWindowFocus() && visible >= 0
+                            state = "page=$visible focus=${activity.hasWindowFocus()} progress=${pages.all} uri=${activity.intent.data}"
+                        }
+                        ready
                     }
-                    handled && pages.getInt(pageKey, -1) == expected
+                } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                    throw AssertionError(state, timeout)
+                }
+                scenario.onActivity { activity ->
+                    val handled = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                    assertTrue("$state enabled=${prefs.getBoolean(PAGE_KEYS, false)} editor=${activity.currentFocus?.onCheckIsTextEditor()}", handled)
+                    assertEquals(state, expected, pages.getInt(pageKey, -1))
                 }
             }
             turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
