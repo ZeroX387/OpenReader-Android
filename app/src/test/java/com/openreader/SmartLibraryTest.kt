@@ -53,10 +53,10 @@ class SmartLibraryTest {
     }
 
     @Test fun keepsSemanticHeadingsAndDoesNotMoveProgressForSuggestions() {
-        val text = "Введение\nПроверка  текста\nЭпилог"
+        val text = "Введение\nПроверка  текста\nЭпилог\nКонец."
         val blocks = listOf(
             DocumentBlock(DocumentBlockType.HEADING, TextRange(0, 8), 1),
-            DocumentBlock(DocumentBlockType.HEADING, TextRange(text.indexOf("Эпилог"), text.length), 2)
+            DocumentBlock(DocumentBlockType.HEADING, TextRange(text.indexOf("Эпилог"), text.indexOf("\nКонец")), 2)
         )
         val result = analyzeBook(text, blocks)
         assertEquals(listOf("Введение", "Эпилог"), result.chapters.map { it.title })

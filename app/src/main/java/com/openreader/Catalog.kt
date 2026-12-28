@@ -75,8 +75,10 @@ internal fun catalogQuery(isbn: String, title: String, author: String): String {
     return "title=" + encode(title.trim()) + if (author.isBlank()) "" else "&author=" + encode(author.trim())
 }
 
+internal fun catalogUrl(query: String) = "https://openlibrary.org/search.json?$query&fields=key,title,author_name,cover_i,cover_edition_key,series,editions,editions.key&limit=5"
+
 internal fun searchCatalog(query: String, get: (String) -> ByteArray): List<CatalogMatch> {
-    val url = "https://openlibrary.org/search.json?$query&fields=key,title,author_name,cover_i,cover_edition_key,series,editions,editions.key&limit=5"
+    val url = catalogUrl(query)
     val docs = JSONObject(String(get(url), Charsets.UTF_8)).getJSONArray("docs")
     return (0 until minOf(5, docs.length())).mapNotNull { index ->
         val doc = docs.optJSONObject(index) ?: return@mapNotNull null
@@ -93,7 +95,14 @@ internal fun searchCatalog(query: String, get: (String) -> ByteArray): List<Cata
     }
 }
 
-internal fun catalogBytes(address: String): ByteArray {
+internal fun catalogBytes(address: String): ByteArray =
+    readCatalog(address, if (address.startsWith("https://covers.openlibrary.org/b/id/")) 3 else 0)
+
+internal fun coverRedirectAllowed(url: URL) = url.protocol == "https" && url.userInfo == null &&
+    url.port in listOf(-1, 443) && (url.host == "archive.org" || url.host.endsWith(".archive.org")) &&
+    (url.path.startsWith("/download/") || url.path == "/view_archive.php")
+
+private fun readCatalog(address: String, remaining: Int): ByteArray {
     val connection = URL(address).openConnection() as HttpsURLConnection
     try {
         connection.instanceFollowRedirects = false
@@ -101,6 +110,12 @@ internal fun catalogBytes(address: String): ByteArray {
         connection.connectTimeout = 6000
         connection.readTimeout = 8000
         connection.setRequestProperty("User-Agent", "OpenReader-Android/1.0 (+https://github.com/ZeroX387/OpenReader-Android)")
+        if (remaining > 0 && connection.responseCode in listOf(301, 302, 303, 307, 308)) {
+            val target = URL(connection.url, requireNotNull(connection.getHeaderField("Location")))
+            require(coverRedirectAllowed(target))
+            connection.disconnect()
+            return readCatalog(target.toString(), remaining - 1)
+        }
         require(connection.responseCode == 200)
         return connection.inputStream.use { input ->
             val out = java.io.ByteArrayOutputStream()

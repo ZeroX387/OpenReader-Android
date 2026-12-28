@@ -51,17 +51,33 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
         } else section to id
     }
     val lastHeading = plausible.indices.associate { keys[it] to plausible[it].offset }
-    val retained = plausible.filterIndexed { index, chapter ->
+    val navigation = ArrayDeque<ReaderChapter>()
+    val pageSuffix = Regex("""\s+\d{1,5}$""")
+    val numberedRow = Regex("""^(?:\d+|[IVXLCDM]+)[.)]\s+""")
+    for (index in plausible.indices.reversed()) {
+        val chapter = plausible[index]
         val title = chapter.title
         val nearLabel = labels.any { chapter.offset - it in 1..4000 }
-        val next = plausible.getOrNull(index + 1)?.offset ?: text.length
-        val shortGap = next - chapter.offset - title.length < 45
-        val repeated = (nearLabel || shortGap && chapter.offset !in actual) &&
-            lastHeading.getValue(keys[index]) > chapter.offset
-        val leader = pageLeader.containsMatchIn(title)
-        if (nearLabel && (repeated || leader)) entries += chapter
-        !leader && !contentsLabel.matches(title) && !repeated
+        val next = plausible.getOrNull(index + 1)
+        val end = next?.offset ?: text.length
+        val start = text.indexOf('\n', chapter.offset).let { if (it < 0) text.length else it + 1 }
+        val lines = if (start >= end) emptyList() else text.substring(start, minOf(end, start + 4096))
+            .lineSequence().map { it.trim() }.filter { line ->
+                line.any(Char::isLetter) && !contentsLabel.matches(line) &&
+                    !pageLeader.containsMatchIn(line) && !numberedRow.containsMatchIn(line) &&
+                    !pageSuffix.containsMatchIn(line)
+            }.take(3).toList()
+        val repeated = lastHeading.getValue(keys[index]) > chapter.offset
+        val dense = lines.size <= 1 && end - start < 60 && lines.none { it.last() in ".!?…»" }
+        val leader = pageLeader.containsMatchIn(title) ||
+            (pageSuffix.containsMatchIn(title) && chapterPrefix.find(title)?.value != title && (dense || nearLabel))
+        val parent = next != null && navigation.firstOrNull() == next && next.level > chapter.level
+        val listing = leader || contentsLabel.matches(title) || repeated && dense && (nearLabel || chapter.offset !in actual)
+        if (!listing && (lines.isNotEmpty() || parent)) navigation.addFirst(chapter)
+        else if (!contentsLabel.matches(title) && (nearLabel || leader || repeated)) entries += chapter
     }
+    entries.sortBy { it.offset }
+    val retained = navigation.toList()
     val numbers = retained.mapNotNull { numberLabel.find(it.title)?.groupValues?.get(2)?.toIntOrNull() }
     val sequential = numbers.zipWithNext().any { (a, b) -> b == a + 1 }
     val suggestions = spacing.findAll(text).take(30).map {
