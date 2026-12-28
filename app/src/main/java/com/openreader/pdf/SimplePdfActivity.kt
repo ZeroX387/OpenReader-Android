@@ -1,6 +1,8 @@
 package com.openreader.pdf
 
 import com.openreader.traceReaderSection
+import com.openreader.ReaderKeys
+import com.openreader.pageTarget
 
 import androidx.activity.ComponentActivity
 import android.content.Intent
@@ -63,6 +65,23 @@ import kotlin.math.abs
  * only one open page at a time.
  */
 class SimplePdfActivity : ComponentActivity() {
+    private val readerKeys = ReaderKeys()
+    private var showAppearanceSettings by mutableStateOf(false)
+    private var showSearch by mutableStateOf(false)
+    private var showBookmarks by mutableStateOf(false)
+    internal var displayedPage = -1
+        private set
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        readerKeys.dispatch(this, event) { delta ->
+            if (destroyed || displayedPage != currentPage || showAppearanceSettings ||
+                showSearch || showBookmarks || pageCount <= 0
+            ) false else {
+                pageTarget(currentPage, pageCount, delta)?.let { showPage(it) }
+                true
+            }
+        } || super.dispatchKeyEvent(event)
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val rendererExecutor = Executors.newSingleThreadExecutor()
     private val rendererLock = Any()
@@ -139,9 +158,6 @@ class SimplePdfActivity : ComponentActivity() {
         progress = ProgressBar(this)
         topBar = ComposeView(this).apply {
             setContent {
-                var showAppearanceSettings by androidx.compose.runtime.remember { mutableStateOf(false) }
-                var showSearch by remember { mutableStateOf(false) }
-                var showBookmarks by remember { mutableStateOf(false) }
                 var bookmarks by remember { mutableStateOf(emptyList<Int>()) }
                 val appearancePrefs = getSharedPreferences("openreader", MODE_PRIVATE)
                 val language = appearancePrefs.getString("language", "system") ?: "system"
@@ -502,13 +518,15 @@ class SimplePdfActivity : ComponentActivity() {
     private fun showPage(index: Int) {
         if (destroyed || pageCount <= 0) return
         val safeIndex = index.coerceIn(0, pageCount - 1)
+        displayedPage = -1
         currentPage = safeIndex
         pageIndexState.intValue = safeIndex
         requestedPage = safeIndex
         renderGeneration++
         val generation = renderGeneration
         zoom = progressPrefs.getFloat(zoomKey(safeIndex), 1f).coerceIn(1f, 4f)
-        progressPrefs.edit().putInt(progressKey, safeIndex).apply()
+        progressPrefs.edit().putInt(progressKey, safeIndex).putInt("pages_" + documentKey, pageCount).apply()
+        getSharedPreferences("openreader", MODE_PRIVATE).edit().putLong("lastRead_" + documentKey, System.currentTimeMillis()).apply()
         progress.visibility = View.VISIBLE
 
         val cached = pageCache.get(safeIndex)
@@ -585,11 +603,13 @@ class SimplePdfActivity : ComponentActivity() {
     }
 
     private fun displayBitmap(bitmap: Bitmap) {
+        val generation = renderGeneration
         pageView.setImageBitmap(bitmap)
         pageView.post {
-            if (!destroyed) {
+            if (!destroyed && generation == renderGeneration) {
                 resetImageMatrix()
                 restorePageTransform()
+                displayedPage = currentPage
             }
         }
     }

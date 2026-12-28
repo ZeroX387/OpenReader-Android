@@ -1,6 +1,13 @@
 package com.openreader.ui
 
 import com.openreader.R
+import com.openreader.PAGE_KEYS
+import com.openreader.REVERSE_PAGE_KEYS
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,6 +73,7 @@ fun ReaderTopBar(
     correctionMenuOpen: Boolean = false,
     onCorrectionMenuChange: (Boolean) -> Unit = {},
     onContents: (() -> Unit)? = null,
+    onAssistant: (() -> Unit)? = null,
     english: Boolean = false
 ) {
     fun label(ru: String, en: String) = if (english) en else ru
@@ -139,6 +147,10 @@ fun ReaderTopBar(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false }
                         ) {
+                            if (onAssistant != null) androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(label("Мини-помощник", "Mini assistant")) },
+                                onClick = { menuOpen = false; onAssistant() }
+                            )
                             if (onContents != null) androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(label("Оглавление", "Contents")) },
                                 leadingIcon = { Icon(Icons.Outlined.FormatListBulleted, null) },
@@ -262,6 +274,40 @@ fun ReaderBottomBar(
     }
 }
 
+@Composable
+private fun PageKeySettings() {
+    val prefs = LocalContext.current.getSharedPreferences("openreader", 0)
+    var enabled by remember { mutableStateOf(prefs.getBoolean(PAGE_KEYS, false)) }
+    var reverse by remember { mutableStateOf(prefs.getBoolean(REVERSE_PAGE_KEYS, false)) }
+    Row(
+        Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) {
+            enabled = it
+            prefs.edit().putBoolean(PAGE_KEYS, it).apply()
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("Перелистывание кнопками", Modifier.weight(1f))
+        Switch(checked = enabled, onCheckedChange = null)
+    }
+    if (enabled) {
+        Text(
+            if (reverse) "Page Up и громкость + вперёд, Page Down и громкость − назад."
+            else "Page Up и громкость + назад, Page Down и громкость − вперёд.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Row(
+            Modifier.fillMaxWidth().toggleable(reverse, role = Role.Switch) {
+                reverse = it
+                prefs.edit().putBoolean(REVERSE_PAGE_KEYS, it).apply()
+            },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Обратное направление", Modifier.weight(1f))
+            Switch(checked = reverse, onCheckedChange = null)
+        }
+    }
+}
+
 /** Shared appearance controls used by every reader format. */
 @Composable
 fun ReaderAppearanceSettings(
@@ -300,6 +346,7 @@ fun ReaderAppearanceSettings(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        PageKeySettings()
         Text("Цвет страниц", style = MaterialTheme.typography.titleSmall)
         listOf("paper" to "Бумажный", "light" to "Белый", "sepia" to "Сепия", "dark" to "Тёмный").forEach { (value, label) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
