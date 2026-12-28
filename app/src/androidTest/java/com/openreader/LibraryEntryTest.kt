@@ -110,14 +110,15 @@ class LibraryEntryTest {
             assertEquals(second, prefs.getInt(key, -1))
         }
         val pdf = File(context.filesDir, "keys.pdf")
-        PdfDocument().use { doc ->
+        val doc = PdfDocument()
+        try {
             for (number in 1..2) {
                 val page = doc.startPage(PdfDocument.PageInfo.Builder(300, 450, number).create())
                 page.canvas.drawText("Page $number", 10f, 40f, android.graphics.Paint())
                 doc.finishPage(page)
             }
             pdf.outputStream().use { doc.writeTo(it) }
-        }
+        } finally { doc.close() }
         context.getSharedPreferences("shared_books", 0).edit().putString("pdf-fixture", pdf.path).commit()
         val pdfUri = Uri.parse("content://${context.packageName}.bookshare/pdf-fixture")
         val pages = context.getSharedPreferences("pdf_progress", 0)
@@ -140,7 +141,6 @@ class LibraryEntryTest {
             turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
             turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
             turn(KeyEvent.KEYCODE_PAGE_UP, 0)
-        }
         }
     }
 }
