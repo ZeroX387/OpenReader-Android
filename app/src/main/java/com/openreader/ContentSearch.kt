@@ -14,28 +14,36 @@ private fun normalized(value: String) = words.findAll(value.lowercase().replace(
     .joinToString(" ") { it.value }
 
 internal fun excerpts(text: String): Excerpts {
-    val sample = text.take(60000)
+    val windows = if (text.length <= 3000) listOf(text) else listOf(1, 4, 7).map {
+        val start = (text.length / 10) * it
+        text.substring(start, minOf(text.length, start + 20000)).substringAfter(' ', "")
+    }
+    val sample = windows.joinToString("\n")
     val ru = sample.count { it in 'А'..'я' } > sample.count { it in 'a'..'z' }
     val safe = if (ru) Regex("[а-яё]+") else Regex("[a-z]+")
     val phrases = linkedSetOf<String>()
     // Skip capitalized names, contact strings, numbers and paths. Only the
     // explicitly previewed queries may leave the device.
-    for (line in sample.lineSequence()) {
-        if (line.any { it.isDigit() || it in "@/\\:_" } || "www." in line.lowercase()) continue
-        for (sentence in line.split('.', '!', '?', '…')) {
-            var run = mutableListOf<String>()
-            for (word in words.findAll(sentence)) {
-                if (!safe.matches(word.value)) { run.clear(); continue }
-                run.add(word.value)
-                if (run.size == 7) {
-                    val phrase = run.joinToString(" ")
-                    if (phrase.length in 28..86 && run.distinct().size >= 6) phrases.add(phrase)
-                    run = mutableListOf()
+    for (window in windows) {
+        val limit = if (windows.size == 1) 3 else phrases.size + 1
+        for (line in window.lineSequence()) {
+            if (line.any { it.isDigit() || it in "@/\\:_" } || "www." in line.lowercase()) continue
+            for (sentence in line.split('.', '!', '?', '…')) {
+                var run = mutableListOf<String>()
+                for (word in words.findAll(sentence)) {
+                    if (!safe.matches(word.value)) { run.clear(); continue }
+                    run.add(word.value)
+                    if (run.size == 7) {
+                        val phrase = run.joinToString(" ")
+                        if (phrase.length in 28..86 && run.distinct().size >= 6) phrases.add(phrase)
+                        if (phrases.size >= limit) break
+                        run = mutableListOf()
+                    }
                 }
+                if (phrases.size >= limit) break
             }
-            if (phrases.size >= 3) break
+            if (phrases.size >= limit) break
         }
-        if (phrases.size >= 3) break
     }
     return Excerpts(if (ru) "ru" else "en", phrases.take(minOf(3, sample.length / 95)))
 }
@@ -80,18 +88,29 @@ internal suspend fun identify(input: Excerpts, get: suspend (String) -> ByteArra
     val links = page.getJSONObject(page.keys().next()).optJSONArray("links") ?: return options
     val authors = (0 until links.length()).map { links.getJSONObject(it).getString("title").substringAfter(':') }
     val byline = root.substringAfter(" (", "").removeSuffix(")")
+    if (root.contains(Regex("""(?i)^(the works of |collected works|собрание сочинений|сборник )""", RegexOption.IGNORE_CASE))) return options
     val exact = authors.singleOrNull { it.substringAfterLast(' ').equals(byline, true) }
     if (exact != null) options[0] = best.copy(author = exact, verified = true)
     // Cross-check the edition instead of using an arbitrary work-level cover.
     try {
         val books = searchCatalogForWork(best.title, get)
-        val match = books.firstOrNull { it.title.equals(best.title, true) && it.author in authors &&
+        // Some Russian editions catalogue the transliteration before the
+        // complete Cyrillic title. Require the same title on the edition record.
+        fun sameTitle(value: String): Boolean {
+            if (value.equals(best.title, true)) return true
+            val prefix = value.substringBefore(" - ", "")
+            return input.language == "ru" && prefix.matches(Regex("[A-Za-z ']+")) &&
+                value.substringAfter(" - ", "").equals(best.title, true)
+        }
+        val match = books.firstOrNull { sameTitle(it.title) && it.author in authors &&
             (exact == null || exact == it.author) && it.cover != null && it.edition.isNotBlank() } ?: return options
         val edition = json("https://openlibrary.org/books/" + match.edition + ".json")
         val lang = if (input.language == "ru") "rus" else "eng"
         val year = editionYear.find(root)?.groupValues?.get(1)
-        if (edition.optString("title").equals(best.title, true) &&
-            edition.optJSONArray("languages")?.optJSONObject(0)?.optString("key") == "/languages/$lang" &&
+        val language = edition.optJSONArray("languages")?.optJSONObject(0)?.optString("key")
+        val russianEdition = language == null && lang == "rus" &&
+            edition.optJSONObject("notes")?.optString("value") == "Source title: ${match.title} (Russian Edition)"
+        if (edition.optString("title") == match.title && (language == "/languages/$lang" || russianEdition) &&
             edition.optJSONArray("covers")?.optLong(0) == match.cover &&
             (year == null || edition.optString("publish_date").contains(year)) &&
             (byline.isEmpty() || year != null || exact != null)) {

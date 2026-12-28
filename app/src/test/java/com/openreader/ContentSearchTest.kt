@@ -10,6 +10,15 @@ class ContentSearchTest {
     private val input = Excerpts("ru", listOf(first, second))
     private val book = LocalBook("file:///private/secret", "Не та книга")
 
+    @Test fun onlyOfficialCoverRedirects() {
+        assertTrue(coverRedirectAllowed(java.net.URL("https://archive.org/download/item/cover.jpg")))
+        assertTrue(coverRedirectAllowed(java.net.URL("https://ia123.us.archive.org/view_archive.php?file=cover.jpg")))
+        for (url in listOf("http://archive.org/download/item", "https://archive.org.example.org/download/item",
+                "https://archive.org/account", "https://other.org/download/item")) {
+            assertFalse(coverRedirectAllowed(java.net.URL(url)))
+        }
+    }
+
     @Test fun redactionAndLimitedPreview() {
         assertTrue(excerpts(first).phrases.isEmpty())
         val text = "адрес test@example.com\n/private/secret\nтелефон 12345\n" + "$first.\n$second.\n".repeat(6)

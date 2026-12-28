@@ -44,7 +44,7 @@ internal fun ContentSearchDialog(
             if (input == null || busy) LinearProgressIndicator()
             else if (input.phrases.isEmpty()) Text("Нет подходящих фраз. Используйте сведения в карточке книги.")
             else {
-                Text("Викитека (" + input.language + ".wikisource.org) получит только эти фразы. В Open Library уйдёт найденное название для проверки обложки. Не отправляйте личные сведения.")
+                Text("Викитека (" + input.language + ".wikisource.org) получит только эти фразы. В Open Library уйдёт найденное название для проверки обложки. Изображение может загрузиться с archive.org. Не отправляйте личные сведения.")
                 input.phrases.forEach { Text("«" + it + "»", style = MaterialTheme.typography.bodyMedium) }
                 Text(if (book.manual || book.series.isNotBlank() || book.number.isNotBlank())
                     "Автозамена отключена для ручных правок и серий."
