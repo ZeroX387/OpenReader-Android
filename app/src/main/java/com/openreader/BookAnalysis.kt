@@ -40,14 +40,24 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
     val actual = headings.map { it.offset }.toSet()
     val prose = Regex("""^\S+\s+(?:\d+(?:\.\d+)*|[IVXLCDMivxlcdm]+|\p{L}+)\s+\p{Ll}""")
     val plausible = candidates.filter { it.offset in actual || !prose.containsMatchIn(it.title) }
-    val lastHeading = plausible.associate { identity(it.title) to it.offset }
+    // Chapter numbering may restart in each part. Use the textual part key
+    // so a front-matter copy and its real destination still match.
+    var section = ""
+    val keys = plausible.map { chapter ->
+        val id = identity(chapter.title)
+        if (part.containsMatchIn(chapter.title)) {
+            section = id
+            "" to id
+        } else section to id
+    }
+    val lastHeading = plausible.indices.associate { keys[it] to plausible[it].offset }
     val retained = plausible.filterIndexed { index, chapter ->
         val title = chapter.title
         val nearLabel = labels.any { chapter.offset - it in 1..4000 }
         val next = plausible.getOrNull(index + 1)?.offset ?: text.length
         val shortGap = next - chapter.offset - title.length < 45
         val repeated = (nearLabel || shortGap && chapter.offset !in actual) &&
-            lastHeading.getValue(identity(title)) > chapter.offset
+            lastHeading.getValue(keys[index]) > chapter.offset
         val leader = pageLeader.containsMatchIn(title)
         if (nearLabel && (repeated || leader)) entries += chapter
         !leader && !contentsLabel.matches(title) && !repeated
