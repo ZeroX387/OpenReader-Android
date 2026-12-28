@@ -55,13 +55,25 @@ class LibraryEntryTest {
             ui.onNodeWithTag("readCover").performScrollTo().performTouchInput { click() }
             await(hasText("Начало текста.", substring = true))
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-            ui.onNodeWithText("Начало текста.", substring = true)
-                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            ui.waitUntil(15000) {
+                layouts.clear()
+                if (ui.onAllNodesWithText("Начало текста.", substring = true).fetchSemanticsNodes().isEmpty()) false
+                else {
+                    ui.onNodeWithText("Начало текста.", substring = true)
+                        .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                    layouts.single().layoutInput.text.paragraphStyles.any {
+                        it.start == intro.indexOf("Глава 1") && it.item.textIndent?.restLine?.value == 18f
+                    }
+                }
+            }
             val layout = layouts.single()
             val row = layout.getLineForOffset(intro.indexOf("Глава 1"))
             val continuation = layout.getLineForOffset(intro.indexOf("первой главы"))
             assertTrue(row > 0 && continuation > row)
-            assertTrue(layout.getLineLeft(continuation) > layout.getLineLeft(row))
+            // Android line bounds can include the leading margin. Compare actual glyph boxes.
+            fun glyphLeft(line: Int) = layout.getBoundingBox(layout.getLineStart(line)).left
+            assertTrue("first=${glyphLeft(row)} wrapped=${glyphLeft(continuation)}",
+                glyphLeft(continuation) > glyphLeft(row))
             assertTrue(layout.getLineForOffset(intro.indexOf("Ари")) > continuation)
             assertFalse(layout.didOverflowWidth)
             assertEquals(uri, prefs.getString("active_book_uri", null))
