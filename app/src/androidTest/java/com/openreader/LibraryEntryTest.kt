@@ -68,9 +68,10 @@ class LibraryEntryTest {
             }
             fun closeSettings() {
                 ui.onNodeWithText("Готово").performClick()
+                ui.waitUntil(10000) { ui.onAllNodesWithText("Готово").fetchSemanticsNodes().isEmpty() }
                 ui.waitUntil(10000) {
                     var focused = false
-                    scenario.onActivity { focused = it.hasWindowFocus() }
+                    scenario.onActivity { focused = it.hasWindowFocus() && it.pageTurn != null && it.pageTurn?.invoke(0) == true }
                     focused
                 }
             }
@@ -87,7 +88,9 @@ class LibraryEntryTest {
             assertEquals(12, prefs.getInt(key, -1))
             press(KeyEvent.KEYCODE_PAGE_DOWN)
             val second = prefs.getInt(key, -1)
-            assertTrue("Expected second page, got $second", second > 12)
+            scenario.onActivity {
+                assertTrue("Expected second page, got $second, focus=${it.hasWindowFocus()}, editor=${it.currentFocus?.onCheckIsTextEditor()}, ready=${it.pageTurn?.invoke(0)}, enabled=${prefs.getBoolean(PAGE_KEYS, false)}", second > 12)
+            }
             press(KeyEvent.KEYCODE_VOLUME_UP)
             assertEquals(0, prefs.getInt(key, -1))
             press(KeyEvent.KEYCODE_VOLUME_DOWN)
