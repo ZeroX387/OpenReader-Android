@@ -85,6 +85,12 @@ import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 
 class MainActivity : ComponentActivity() {
+    private val readerKeys = ReaderKeys()
+    internal var pageTurn: ((Int) -> Boolean)? = null
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        readerKeys.dispatch(this, event) { pageTurn?.invoke(it) == true } || super.dispatchKeyEvent(event)
+
     private var externalBook by mutableStateOf<Uri?>(null)
     private fun acceptIntent(incoming: android.content.Intent?) {
         externalBook = when (incoming?.action) {
@@ -1833,10 +1839,29 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             // Persist the current position without blocking the UI thread.
                             prefs.edit().putInt(positionKey, charPosition).apply()
                         }
-                        val latestCharPosition = rememberUpdatedState(charPosition)
+                        val host = context as? MainActivity
+                        DisposableEffect(host, book.uri, pageMap, boundsStable) {
+                            val starts = pageMap?.starts
+                            if (host != null && boundsStable && !starts.isNullOrEmpty()) {
+                                host.pageTurn = turn@{ delta ->
+                                    if (currentBookUri != book.uri || loadedBookUri != book.uri ||
+                                        content.isEmpty() || pageMap?.starts !== starts ||
+                                        wordCorrectionEditMode || showCorrectionModePicker || wordToCorrect != null ||
+                                        showReaderSettings || showSettings || showWhatsNew || quoteEditor ||
+                                        navigationMode != null || notesBook != null || assistantUri != null ||
+                                        availableUpdate != null || error != null
+                                    ) return@turn false
+                                    // Read live state even for two presses before the next composition.
+                                    val current = starts.indexOfLast { it <= charPosition }.coerceAtLeast(0)
+                                    pageTarget(current, starts.size, delta)?.let { moveTo(it) }
+                                    true
+                                }
+                            }
+                            onDispose { host?.pageTurn = null }
+                        }
                         DisposableEffect(book.uri) {
                             onDispose {
-                                prefs.edit().putInt(positionKey, latestCharPosition.value).apply()
+                                prefs.edit().putInt(positionKey, charPosition).apply()
                             }
                         }
                         Box(Modifier.fillMaxSize()) {
@@ -1906,7 +1931,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 )
                             }
                             Box(
-                                Modifier.fillMaxSize().background(readerBackground)
+                                Modifier.fillMaxSize().background(readerBackground).testTag("readingArea")
                                     .pointerInput(displayStarts, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(

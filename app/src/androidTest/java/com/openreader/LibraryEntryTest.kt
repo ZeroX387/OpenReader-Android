@@ -1,6 +1,10 @@
 package com.openreader
 
 import android.content.Context
+import android.content.Intent
+import android.view.KeyEvent
+import android.graphics.pdf.PdfDocument
+import com.openreader.pdf.SimplePdfActivity
 import android.net.Uri
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -19,13 +23,13 @@ class LibraryEntryTest {
         val prefs = context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
         org.junit.Assume.assumeTrue(prefs.all.isEmpty())
         val file = File(context.filesDir, "fixture.txt")
-        file.writeText("Глава 1\nНачало текста.\nГлава 2\nПример  строки.")
+        file.writeText("Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц.".repeat(170))
         val uri = Uri.fromFile(file).toString()
         val key = "page_char_" + uri.hashCode()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        prefs.edit().putString("last_seen_version", version).putInt(key, 12)
+        prefs.edit().putString("language", "ru").putString("last_seen_version", version).putInt(key, 12)
             .putString("books", """[{"uri":"$uri","title":"Fixture","format":"txt","length":46}]""").commit()
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             fun await(matcher: SemanticsMatcher) {
                 ui.waitUntil(30000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
             }
@@ -51,6 +55,92 @@ class LibraryEntryTest {
             await(hasText("Начало текста.", substring = true))
             assertEquals(uri, prefs.getString("active_book_uri", null))
             assertEquals(12, prefs.getInt(key, -1))
+            fun press(code: Int) {
+                scenario.onActivity { activity ->
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                }
+                ui.waitForIdle()
+            }
+            fun settings() {
+                ui.onNodeWithContentDescription("Настройки").performClick()
+                await(hasText("Перелистывание кнопками"))
+            }
+            fun closeSettings() {
+                ui.onNodeWithText("Готово").performClick()
+                ui.waitUntil(10000) {
+                    var focused = false
+                    scenario.onActivity { focused = it.hasWindowFocus() }
+                    focused
+                }
+            }
+            press(KeyEvent.KEYCODE_PAGE_DOWN)
+            assertEquals(12, prefs.getInt(key, -1))
+            ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            settings()
+            ui.onNodeWithText("Перелистывание кнопками").assertIsOff().performClick()
+            assertTrue(prefs.getBoolean(PAGE_KEYS, false))
+            press(KeyEvent.KEYCODE_PAGE_DOWN)
+            assertEquals(12, prefs.getInt(key, -1))
+            closeSettings()
+            press(KeyEvent.KEYCODE_PAGE_UP)
+            assertEquals(12, prefs.getInt(key, -1))
+            press(KeyEvent.KEYCODE_PAGE_DOWN)
+            val second = prefs.getInt(key, -1)
+            assertTrue("Expected second page, got $second", second > 12)
+            press(KeyEvent.KEYCODE_VOLUME_UP)
+            assertEquals(0, prefs.getInt(key, -1))
+            press(KeyEvent.KEYCODE_VOLUME_DOWN)
+            assertEquals(second, prefs.getInt(key, -1))
+            settings()
+            ui.onNodeWithText("Обратное направление").performClick()
+            closeSettings()
+            press(KeyEvent.KEYCODE_PAGE_DOWN)
+            assertEquals(0, prefs.getInt(key, -1))
+            settings()
+            ui.onNodeWithText("Обратное направление").performClick()
+            ui.onNodeWithText("Перелистывание кнопками").performClick()
+            closeSettings()
+            press(KeyEvent.KEYCODE_PAGE_DOWN)
+            assertEquals(0, prefs.getInt(key, -1))
+            settings()
+            ui.onNodeWithText("Перелистывание кнопками").performClick()
+            closeSettings()
+            press(KeyEvent.KEYCODE_PAGE_DOWN)
+            assertEquals(second, prefs.getInt(key, -1))
+        }
+        val pdf = File(context.filesDir, "keys.pdf")
+        PdfDocument().use { doc ->
+            for (number in 1..2) {
+                val page = doc.startPage(PdfDocument.PageInfo.Builder(300, 450, number).create())
+                page.canvas.drawText("Page $number", 10f, 40f, android.graphics.Paint())
+                doc.finishPage(page)
+            }
+            pdf.outputStream().use { doc.writeTo(it) }
+        }
+        context.getSharedPreferences("shared_books", 0).edit().putString("pdf-fixture", pdf.path).commit()
+        val pdfUri = Uri.parse("content://${context.packageName}.bookshare/pdf-fixture")
+        val pages = context.getSharedPreferences("pdf_progress", 0)
+        val pageKey = "page_" + pdfUri.toString().hashCode()
+        val intent = Intent(context, SimplePdfActivity::class.java).apply {
+            data = pdfUri
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ActivityScenario.launch<SimplePdfActivity>(intent).use { scenario ->
+            fun turn(code: Int, expected: Int) {
+                ui.waitUntil(15000) {
+                    var handled = false
+                    scenario.onActivity { activity ->
+                        handled = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                    }
+                    handled && pages.getInt(pageKey, -1) == expected
+                }
+            }
+            turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
+            turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
+            turn(KeyEvent.KEYCODE_PAGE_UP, 0)
+        }
         }
     }
 }
