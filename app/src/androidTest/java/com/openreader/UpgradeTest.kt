@@ -19,12 +19,14 @@ class UpgradeTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("openreader", 0)
         val file = File(context.filesDir, "upgrade.txt")
-        val text = "Глава 1\nГлава 2\nГлава 1\nНачало рассказа.\nГлава 2\nДа!"
+        val text = (1133..1150).joinToString("\n") { "Глава $it" } +
+            "\nNota bene\nПредисловие переводчика\nВступление.\nhttps://example.org\nГлава 947\nВызов на дом\nНачало рассказа.\nГлава 948\nДа!"
         val uri = Uri.fromFile(file).toString()
         val hash = uri.hashCode()
         val key = "page_char_$hash"
         val cover = File(context.filesDir, "saved.png")
         val index = File(context.filesDir, "structure/" + structureKey(uri) + ".index")
+        fun version() = java.io.DataInputStream(index.inputStream()).use { it.readUTF().substringBefore(':') }
         if (phase == "before") {
             check(!file.exists())
             file.writeText(text)
@@ -44,11 +46,12 @@ class UpgradeTest {
                 .putString("bookmarks_$hash", "[12]").commit())
         } else {
             assertTrue(index.isFile)
-            assertEquals(prefs.getLong("testIndexTime", -1), index.lastModified())
+            assertEquals("v3", version())
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             ui.waitUntil(30000) {
-                index.isFile && ui.onAllNodesWithText("Начало рассказа.", substring = true).fetchSemanticsNodes().isNotEmpty()
+                index.isFile && version() == (if (phase == "before") "v3" else "v4") &&
+                    ui.onAllNodesWithTag("readingArea").fetchSemanticsNodes().isNotEmpty()
             }
             val books = decodeBooks(prefs.getString("books", null)!!)
             val saved = books.first { it.uri == uri }
@@ -64,13 +67,18 @@ class UpgradeTest {
             assertEquals("[12]", prefs.getString("bookmarks_$hash", null))
             assertTrue(prefs.getBoolean("reader_page_keys", false))
             if (phase == "before") {
-                check(prefs.edit().putLong("testIndexTime", index.lastModified()).commit())
+                ui.onNodeWithTag("readingArea").performTouchInput { click() }
+                ui.onNodeWithContentDescription("Оглавление").performClick()
+                ui.waitUntil(10000) { ui.onAllNodesWithText("Глава 1150").fetchSemanticsNodes().isNotEmpty() }
+                ui.onNodeWithText("Глава 1150").assertExists()
             } else {
                 ui.onNodeWithTag("readingArea").performTouchInput { click() }
                 ui.onNodeWithContentDescription("Оглавление").performClick()
-                ui.onNodeWithText("Глава 2").performClick()
-                assertEquals(text.lastIndexOf("Глава 2"), prefs.getInt(key, -1))
-                assertEquals(prefs.getLong("testIndexTime", -1), index.lastModified())
+                ui.waitUntil(10000) { ui.onAllNodesWithText("Глава 947").fetchSemanticsNodes().isNotEmpty() }
+                ui.onNode(hasText("Глава 1150", substring = true) and hasAnyAncestor(isDialog())).assertDoesNotExist()
+                ui.onNodeWithText("Глава 947").performClick()
+                assertEquals(text.indexOf("Глава 947"), prefs.getInt(key, -1))
+                assertEquals("v4", version())
             }
         }
     }
