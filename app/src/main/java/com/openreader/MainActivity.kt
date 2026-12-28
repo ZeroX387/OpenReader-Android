@@ -46,6 +46,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.LibraryBooks
@@ -470,9 +471,10 @@ private fun createChunkedPageMap(
     val layoutStarts = mutableListOf<Int>()
     val layoutEnds = mutableListOf<Int>()
     val leftAlignedParagraphs = mutableMapOf<Int, List<TextRange>>()
+    val blockIndex = ReaderBlockIndex(blocks)
     for (chunk in readerLayoutChunks(content)) {
         checkCancelled()
-        val chunkBlocks = blocks.filter { it.range.start < chunk.end && it.range.end > chunk.start }
+        val chunkBlocks = blockIndex.overlapping(chunk)
         val chunkStyles = inlineStyles.filter { it.range.start < chunk.end && it.range.end > chunk.start }
         val chunkItalics = italicRanges.filter { it.start < chunk.end && it.end > chunk.start }
         val chunkText = content.substring(chunk.start, chunk.end)
@@ -1240,9 +1242,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         currentBookUri = null
         content = ""
     }
-    BackHandler(enabled = wordCorrectionEditMode) {
+    fun cancelWordSelection() {
         wordCorrectionEditMode = false
+        showCorrectionModePicker = false
+        correctionPosition = -1
+        correctionDraft = ""
+        wordToCorrect = null
     }
+    BackHandler(enabled = wordCorrectionEditMode) { cancelWordSelection() }
 
     fun openBook(book: LocalBook) {
         savedLibraryScrollPosition = libraryScrollState.value
@@ -1931,7 +1938,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     // a page substring can move its final line outside the viewport.
                                     val layoutStart = displayPageMap?.layoutStarts?.getOrNull(page) ?: 0
                                     val layoutEnd = displayPageMap?.layoutEnds?.getOrNull(page) ?: content.length
-                                    val layoutText = content.substring(layoutStart, layoutEnd)
+                                    val layoutText = remember(content, layoutStart, layoutEnd) { content.substring(layoutStart, layoutEnd) }
                                     val pageStart = displayStarts.getOrNull(page) ?: layoutStart
                                     val pageEnd = displayStarts.getOrNull(page + 1) ?: content.length
                                     val layoutBlocks = remember(semanticBlocks, layoutStart, layoutEnd) {
@@ -1985,7 +1992,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                                 val selected = offset?.let { wordAt(layoutText, it) }
                                                                 if (selected != null) {
                                                                     wordToCorrect = selected
-                                                                    correctionPosition = layoutStart + (offset ?: 0)
+                                                                    correctionPosition = layoutStart + wordStartAt(layoutText, offset ?: 0)
                                                                     correctionDraft = ""
                                                                     wordCorrectionEditMode = false
                                                                 }
@@ -2004,6 +2011,18 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     )
                                 } else {
                                     ReaderLoadingState(openingMessage, readerBackground, readerInk)
+                                }
+                            }
+                            if (wordCorrectionEditMode) {
+                                FilledIconButton(
+                                    onClick = { cancelWordSelection() },
+                                    modifier = Modifier.align(Alignment.TopEnd).zIndex(2f)
+                                        .statusBarsPadding().padding(8.dp).size(48.dp),
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = readerInk, contentColor = readerBackground
+                                    )
+                                ) {
+                                    Icon(Icons.Outlined.Close, if (englishUi) "Cancel word selection" else "Отменить выбор слова")
                                 }
                             }
                             if (showControls) {
@@ -2526,81 +2545,102 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         }
         if (wordToCorrect != null && currentBook != null) {
             val selectedWord = wordToCorrect!!
-            val savedCorrections = loadWordCorrections(context, currentBook!!.uri)
-            val existingCorrection = savedCorrections.firstOrNull {
-                it.scope == correctionScope && it.replacement.equals(selectedWord, ignoreCase = true)
+            val editingBook = currentBook!!
+            val savedCorrections = remember(editingBook.uri, selectedWord) {
+                loadWordCorrections(context, editingBook.uri)
             }
-            val matchCount = countWholeWordOccurrences(content, selectedWord)
+            fun matchesSelection(rule: WordCorrection) = rule.scope == correctionScope &&
+                (correctionScope != "local" || rule.position == correctionPosition)
+            val existingCorrection = savedCorrections.firstOrNull {
+                matchesSelection(it) && it.replacement.equals(selectedWord, ignoreCase = true)
+            }
+            val matchCount by produceState<Int?>(null, content, selectedWord, correctionScope) {
+                if (correctionScope != "local") {
+                    val source = content
+                    value = withContext(Dispatchers.Default) { countWholeWordOccurrences(source, selectedWord) }
+                }
+            }
+            var saving by remember { mutableStateOf(false) }
             AlertDialog(
-                onDismissRequest = { wordToCorrect = null; correctionDraft = "" },
+                onDismissRequest = { if (!saving) cancelWordSelection() },
                 title = { Text(if (correctionScope == "local") "Исправить только это место" else "Заменить во всей книге") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(
                             value = correctionDraft,
+                            enabled = !saving,
                             onValueChange = { correctionDraft = it },
                             label = { Text("Новое слово") },
                             singleLine = true
                         )
-                        Text(if (correctionScope == "local") "Изменится только выбранное слово в этом месте." else "Найдено совпадений во всей книге: $matchCount", style = MaterialTheme.typography.bodySmall)
+                        Text(if (correctionScope == "local") "Изменится только выбранное слово в этом месте." else "Найдено совпадений во всей книге: ${matchCount?.toString() ?: "…"}", style = MaterialTheme.typography.bodySmall)
                     }
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = correctionDraft.trim().isNotEmpty() &&
+                        enabled = !saving && correctionDraft.trim().isNotEmpty() &&
                             !correctionDraft.trim().equals(selectedWord, ignoreCase = true),
                         onClick = {
                             val replacement = correctionDraft.trim()
-                            val bookUri = currentBook!!.uri
-                            try {
-                                val saved = loadWordCorrections(context, bookUri)
-                                // If the selected word was already corrected, update its original mapping.
-                                val previousCorrection = saved.firstOrNull {
-                                    it.scope == correctionScope && it.replacement.equals(selectedWord, ignoreCase = true)
-                                }
-                                val original = previousCorrection?.original ?: selectedWord
-                                val position = previousCorrection?.position?.takeIf { it >= 0 } ?: correctionPosition
-                                val updated = saved.filterNot {
-                                    it.scope == correctionScope && it.original.equals(original, ignoreCase = true)
-                                } + WordCorrection(original, replacement, position, correctionScope)
-                                saveWordCorrections(context, bookUri, updated)
-                                if (correctionScope != "local") {
-                                    saveGlobalCorrectionToCollection(
-                                        context, currentBook!!.collection,
-                                        WordCorrection(original, replacement, -1, "global")
-                                    )
+                            if (saving) return@TextButton
+                            saving = true
+                            val bookUri = editingBook.uri
+                            val source = content
+                            val styles = inlineStyles
+                            val blocks = semanticBlocks
+                            val scope = correctionScope
+                            val selectedPosition = correctionPosition
+                            val original = existingCorrection?.original ?: selectedWord
+                            val rule = WordCorrection(original, replacement, selectedPosition, scope)
+                            val updated = savedCorrections.filterNot {
+                                matchesSelection(it) && it.original.equals(original, ignoreCase = true)
+                            } + rule
+                            libraryScope.launch {
+                                try {
+                                    val corrected = withContext(Dispatchers.Default) {
+                                        val ranges = styles.map { it.range } + blocks.map { it.range }
+                                        val (newText, mapped) = if (scope == "local")
+                                            replaceWordAtPositionWithRanges(source, selectedWord, replacement, selectedPosition, ranges)
+                                        else replaceWholeWordWithRanges(source, selectedWord, replacement, ranges)
+                                        CorrectedReadingDocument(
+                                            newText,
+                                            styles.mapIndexed { i, item -> item.copy(range = mapped[i]) },
+                                            blocks.mapIndexed { i, item -> item.copy(range = mapped[styles.size + i]) }
+                                        )
+                                    }
+                                    withContext(Dispatchers.IO) {
+                                        saveWordCorrections(context, bookUri, updated)
+                                        if (scope != "local") saveGlobalCorrectionToCollection(
+                                            context, editingBook.collection, rule.copy(position = -1)
+                                        )
+                                    }
                                     ReaderSessionCache.clear()
+                                    if (currentBookUri != bookUri) return@launch
+                                    content = corrected.text
+                                    inlineStyles = corrected.styles
+                                    semanticBlocks = corrected.blocks
+                                    italicRanges = inlineStyles.filter { it.italic }.map { it.range }
+                                    ReaderSessionCache.put(bookUri, content, italicRanges, inlineStyles, semanticBlocks, semanticResources)
+                                    cancelWordSelection()
+                                    android.widget.Toast.makeText(context, "Изменения сохранены", android.widget.Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    if (e is kotlinx.coroutines.CancellationException) throw e
+                                    error = e.message ?: "Не удалось сохранить исправление."
+                                } finally {
+                                    saving = false
                                 }
-                                val metadataRanges = inlineStyles.map { it.range } + semanticBlocks.map { it.range }
-                                val corrected = if (correctionScope == "local")
-                                    replaceWordAtPositionWithRanges(content, selectedWord, replacement, correctionPosition, metadataRanges)
-                                else replaceWholeWordWithRanges(content, selectedWord, replacement, metadataRanges)
-                                content = corrected.first
-                                inlineStyles = inlineStyles.mapIndexed { index, style ->
-                                    style.copy(range = corrected.second[index])
-                                }
-                                semanticBlocks = semanticBlocks.mapIndexed { index, block ->
-                                    block.copy(range = corrected.second[inlineStyles.size + index])
-                                }
-                                italicRanges = inlineStyles.filter { it.italic }.map { it.range }
-                                ReaderSessionCache.put(bookUri, content, italicRanges, inlineStyles, semanticBlocks, semanticResources)
-                                wordToCorrect = null
-                                correctionDraft = ""
-                                android.widget.Toast.makeText(context, "Изменения сохранены", android.widget.Toast.LENGTH_SHORT).show()
-                            } catch (e: Exception) {
-                                error = e.message ?: "Не удалось сохранить исправление."
                             }
                         }
                     ) { Text("Сохранить") }
                 },
                 dismissButton = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (existingCorrection != null) {
+                        if (!saving && existingCorrection != null) {
                             TextButton(onClick = {
                                 val bookUri = currentBook!!.uri
                                 try {
                                     val remaining = savedCorrections.filterNot {
-                                        it.scope == existingCorrection.scope && it.original.equals(existingCorrection.original, ignoreCase = true)
+                                        it == existingCorrection
                                     }
                                     saveWordCorrections(context, bookUri, remaining)
                                     if (existingCorrection.scope != "local") {
@@ -2621,7 +2661,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 }
                             }) { Text("Удалить исправление") }
                         }
-                        TextButton(onClick = { wordToCorrect = null; correctionDraft = "" }) { Text("Отмена") }
+                        TextButton(enabled = !saving, onClick = { cancelWordSelection() }) { Text("Отмена") }
                     }
                 }
             )

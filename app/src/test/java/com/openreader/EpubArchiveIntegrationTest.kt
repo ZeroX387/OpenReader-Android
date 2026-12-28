@@ -53,6 +53,8 @@ class EpubArchiveIntegrationTest {
                     """<?xml version="1.0" encoding="UTF-8"?>
                     <html xmlns="http://www.w3.org/1999/xhtml"><body>
                       <h1>Integration chapter</h1><p>Hello <strong>binary archive</strong>.</p>
+                      <ol><li>First</li></ol><blockquote>Quote</blockquote>
+                      <p><a href="#note">Note</a></p><p id="note">${"more text ".repeat(76000)}</p>
                     </body></html>""".trimIndent()
                 )
             }
@@ -66,6 +68,9 @@ class EpubArchiveIntegrationTest {
             assertTrue(document.text.contains("binary archive"))
             assertTrue(document.blocks.any { it.type == DocumentBlockType.HEADING })
             assertTrue(document.styles.any { it.bold })
+            assertTrue(document.blocks.any { it.type == DocumentBlockType.LIST_ITEM })
+            assertTrue(document.blocks.any { it.type == DocumentBlockType.BLOCK_QUOTE })
+            assertTrue(document.styles.any { it.link == "#note" })
         } finally {
             file.delete()
         }

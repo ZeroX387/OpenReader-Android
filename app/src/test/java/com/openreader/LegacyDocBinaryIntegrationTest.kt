@@ -47,7 +47,7 @@ class LegacyDocBinaryIntegrationTest {
                 zip.write("<document/>".toByteArray())
             }
             val failure = org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
-                parseLegacyDocFile(file)
+                parseLegacyDocFile(file, parserFactory = { org.kxml2.io.KXmlParser() })
             }
             assertTrue(failure.message.orEmpty().contains("ZIP"))
         } finally {

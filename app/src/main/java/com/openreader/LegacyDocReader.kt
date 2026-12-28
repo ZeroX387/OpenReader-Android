@@ -36,7 +36,9 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
                 }
             } ?: throw DocImportException("Не удалось открыть DOC-файл.")
         }
-        return parseLegacyDocFile(inputFile)
+        return parseLegacyDocFile(inputFile, uri.toString()) { source, id, type, bytes ->
+            storeEmbeddedBookResource(context, source, id, type, bytes)
+        }
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         if (e is DocImportException) throw e
@@ -48,7 +50,12 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
     }
 }
 
-internal fun parseLegacyDocFile(inputFile: File): ReadingDocument {
+internal fun parseLegacyDocFile(
+    inputFile: File,
+    sourceUri: String = "",
+    parserFactory: () -> org.xmlpull.v1.XmlPullParser = { android.util.Xml.newPullParser() },
+    resourceWriter: ((String, String, String, ByteArray) -> DocumentResource?)? = null
+): ReadingDocument {
     if (inputFile.length() > 35_000_000L) {
         throw DocImportException("Документ DOC слишком большой (лимит 35 МБ).")
     }
@@ -61,10 +68,21 @@ internal fun parseLegacyDocFile(inputFile: File): ReadingDocument {
     }
     if (isRtfDocument(header)) return parseRtfDocument(inputFile.readBytes())
 
+    if (header.size >= 4 && header[0] == 0x50.toByte() && header[1] == 0x4b.toByte()) {
+        try {
+            return inputFile.inputStream().buffered().use {
+                parseDocxArchive(it, sourceUri, parserFactory, requireWordBody = true, resourceWriter = resourceWriter)
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            throw DocImportException("ZIP не удалось открыть как DOCX. Проверьте структуру word/document.xml и размер документа.")
+        }
+    }
+
     val container = try {
         POIFSFileSystem(inputFile, true)
     } catch (_: OfficeXmlFileException) {
-        throw DocImportException("Вместо бинарного DOC найден ZIP-архив. Если это DOCX, импортируйте его с расширением .docx.")
+        throw DocImportException("Не удалось определить структуру ZIP-документа Word.")
     }
     val extracted = container.use { filesystem ->
         val entries = filesystem.root.entryNames

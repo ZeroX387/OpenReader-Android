@@ -190,6 +190,9 @@ internal fun normalizeBookText(source: String, ranges: List<TextRange>): Normali
  * repeated paragraph separators are collapsed.
  */
 internal fun normalizeReadingDocument(document: ReadingDocument): ReadingDocument {
+    // Importers often pass an already normalized document through this shared
+    // stage again. Avoid a second character map and metadata remapping in that case.
+    if (hasCanonicalBreaks(document.text)) return document.validated()
     val normalized = normalizeBookText(document.text, document.italicRanges)
     val map = normalized.offsetMap
 
@@ -224,4 +227,22 @@ internal fun normalizeReadingDocument(document: ReadingDocument): ReadingDocumen
         styles = mappedStyles,
         blocks = mappedBlocks
     ).validated()
+}
+
+private fun hasCanonicalBreaks(text: String): Boolean {
+    if (text.isEmpty()) return true
+    if (text.first() == '\n' || text.last().isWhitespace()) return false
+    var afterBreak = false
+    for (c in text) {
+        when (c) {
+            '\r', '\u2028', '\u2029' -> return false
+            '\n' -> {
+                if (afterBreak) return false
+                afterBreak = true
+            }
+            ' ', '\t' -> Unit
+            else -> afterBreak = false
+        }
+    }
+    return true
 }

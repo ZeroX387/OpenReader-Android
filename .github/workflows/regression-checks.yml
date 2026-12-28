@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631" ]
 
 permissions:
   contents: read

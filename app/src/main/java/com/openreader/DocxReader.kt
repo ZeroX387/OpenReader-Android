@@ -20,6 +20,7 @@ internal fun parseDocxArchive(
     input: java.io.InputStream,
     sourceUri: String,
     parserFactory: () -> XmlPullParser = { android.util.Xml.newPullParser() },
+    requireWordBody: Boolean = false,
     resourceWriter: ((String, String, String, ByteArray) -> DocumentResource?)? = null
 ): ReadingDocument {
     var documentXml: String? = null
@@ -78,6 +79,25 @@ internal fun parseDocxArchive(
     }
 
     val xml = documentXml ?: error("В DOCX не найден основной текст документа.")
+    if (requireWordBody) {
+        // For ambiguous .doc input, reject unrelated XML before writing any resources.
+        val probe = parserFactory()
+        probe.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+        probe.setInput(xml.reader())
+        require(probe.nextTag() == XmlPullParser.START_TAG && probe.name == "document")
+        val ns = probe.namespace
+        require(ns == "http://schemas.openxmlformats.org/wordprocessingml/2006/main" ||
+            ns == "http://purl.oclc.org/ooxml/wordprocessingml/main")
+        var foundBody = false
+        while (probe.next() != XmlPullParser.END_DOCUMENT) {
+            if (probe.eventType == XmlPullParser.START_TAG && probe.depth == 2 &&
+                probe.namespace == ns && probe.name == "body") {
+                foundBody = true
+                break
+            }
+        }
+        require(foundBody)
+    }
     val imageTargets = parseDocxImageRelationships(relationshipsXml.orEmpty(), parserFactory())
     val resources = imageTargets.mapNotNull { (relationshipId, targetPath) ->
         val bytes = mediaEntries[targetPath] ?: return@mapNotNull null

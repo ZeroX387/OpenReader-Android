@@ -25,6 +25,8 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.AlertDialog
@@ -53,7 +55,6 @@ import android.util.LruCache
 import java.util.concurrent.Executors
 import java.io.File
 import java.io.FileOutputStream
-import java.io.FileInputStream
 import kotlin.math.abs
 
 /**
@@ -73,7 +74,9 @@ class SimplePdfActivity : ComponentActivity() {
     @Volatile private var requestedPage = 0
     private var renderer: PdfRenderer? = null
     private var fileDescriptor: android.os.ParcelFileDescriptor? = null
-    private var cachedPdfFile: File? = null
+    private var openedPdfFile: File? = null
+    // Only this temporary provider copy is ever owned/deleted by the activity.
+    private var providerCopy: File? = null
     private var pageCount = 0
     private var currentPage = 0
     private var renderGeneration = 0
@@ -94,9 +97,9 @@ class SimplePdfActivity : ComponentActivity() {
 
     private var pageBackground = Color.rgb(250, 247, 240)
     // Give fixed-layout pages as much screen width as possible.
-    private val horizontalPaddingDp = 8
-    private val topPaddingDp = 8
-    private val bottomPaddingDp = 8
+    private val horizontalPaddingDp = 0
+    private val topPaddingDp = 0
+    private val bottomPaddingDp = 0
     private val readerThemeState = mutableStateOf("paper")
     private val progressPrefs by lazy { getSharedPreferences("pdf_progress", MODE_PRIVATE) }
     private val documentKey: String
@@ -113,7 +116,7 @@ class SimplePdfActivity : ComponentActivity() {
         enterImmersiveMode()
         val appearancePrefs = getSharedPreferences("openreader", MODE_PRIVATE)
         readerThemeState.value = appearancePrefs.getString("reader_theme", "paper") ?: "paper"
-        fitToPage = appearancePrefs.getBoolean("pdf_fit_to_page", false)
+        fitToPage = progressPrefs.getBoolean("pdf_fit_to_page", false)
         pageBackground = pdfBackgroundFor(readerThemeState.value)
 
         val uri = intent.data ?: intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
@@ -125,7 +128,7 @@ class SimplePdfActivity : ComponentActivity() {
 
         pageView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.MATRIX
-            setBackgroundColor(pageBackground)
+            setBackgroundColor(pdfPaper())
             setOnTouchListener { _, event -> handlePageTouch(event) }
             addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
                 val sizeChanged = (right - left) != (oldRight - oldLeft) ||
@@ -134,12 +137,6 @@ class SimplePdfActivity : ComponentActivity() {
             }
         }
         progress = ProgressBar(this)
-        bottomBar = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(0xDD171717.toInt())
-        }
         topBar = ComposeView(this).apply {
             setContent {
                 var showAppearanceSettings by androidx.compose.runtime.remember { mutableStateOf(false) }
@@ -152,28 +149,30 @@ class SimplePdfActivity : ComponentActivity() {
                 var fontSize by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("font_size", 19f)) }
                 var readerSpacing by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_spacing", 1.5f)) }
                 var readerMargin by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_margin", 24f)) }
-                MaterialTheme(colorScheme = if (appUsesDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                    com.openreader.ui.ReaderTopBar(
-                        title = intent.getStringExtra("book_title") ?: "PDF",
-                        fontSize = fontSize,
-                        onBack = { finish() },
-                        onBookmark = {
-                            val key = "bookmarks_" + progressKey
-                            bookmarks = progressPrefs.getStringSet(key, emptySet()).orEmpty()
-                                .mapNotNull { it.toIntOrNull() }.filter { it in 0 until pageCount }.sorted()
-                            showBookmarks = true
-                        },
-                        onQuotes = {},
-                        onDecreaseText = {},
-                        onSettings = { showAppearanceSettings = true },
-                        onIncreaseText = {},
-                        showTextSizeControls = false,
-                        showQuotesAction = false,
-                        onSearch = if (pageCountState.intValue > 0) ({ showSearch = true }) else null,
-                        english = english
-                    )
+                MaterialTheme(colorScheme = pdfColors(readerThemeState.value)) {
+                    Surface {
+                        com.openreader.ui.ReaderTopBar(
+                            title = intent.getStringExtra("book_title") ?: "PDF",
+                            fontSize = fontSize,
+                            onBack = { finish() },
+                            onBookmark = {
+                                val key = "bookmarks_" + progressKey
+                                bookmarks = progressPrefs.getStringSet(key, emptySet()).orEmpty()
+                                    .mapNotNull { it.toIntOrNull() }.filter { it in 0 until pageCount }.sorted()
+                                showBookmarks = true
+                            },
+                            onQuotes = {},
+                            onDecreaseText = {},
+                            onSettings = { showAppearanceSettings = true },
+                            onIncreaseText = {},
+                            showTextSizeControls = false,
+                            showQuotesAction = false,
+                            onSearch = if (pageCountState.intValue > 0) ({ showSearch = true }) else null,
+                            english = english
+                        )
+                    }
                     if (showSearch) {
-                        cachedPdfFile?.let { file ->
+                        openedPdfFile?.let { file ->
                             PdfSearchDialog(this@SimplePdfActivity, file, english,
                                 onDismiss = { showSearch = false },
                                 onPage = { showSearch = false; showPage(it) })
@@ -247,7 +246,8 @@ class SimplePdfActivity : ComponentActivity() {
                                         onThemeChange = { value ->
                                             readerThemeState.value = value
                                             pageBackground = pdfBackgroundFor(value)
-                                            pageView.setBackgroundColor(pageBackground)
+                                            pageView.setBackgroundColor(pdfPaper())
+                                            (topBar.parent as? View)?.setBackgroundColor(pageBackground)
                                             appearancePrefs.edit().putString("reader_theme", value).apply()
                                         },
                                         onFontSizeChange = { fontSize = it; appearancePrefs.edit().putFloat("font_size", it).apply() },
@@ -265,35 +265,36 @@ class SimplePdfActivity : ComponentActivity() {
 
         bottomBar = ComposeView(this).apply {
             setContent {
-                MaterialTheme(colorScheme = if (appUsesDarkTheme()) darkColorScheme() else lightColorScheme()) {
+                MaterialTheme(colorScheme = pdfColors(readerThemeState.value)) {
                     val english = (getSharedPreferences("openreader", MODE_PRIVATE).getString("language", "system")
                         .let { if (it == "system") resources.configuration.locales[0].language else it }) != "ru"
-                    Column {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            TextButton(onClick = { changeZoom(zoom - 0.5f) }, enabled = zoomState.floatValue > 1f) { Text("−") }
-                            TextButton(onClick = { changeZoom(1f) }) { Text("${(zoomState.floatValue * 100).toInt()}%") }
-                            TextButton(onClick = { changeZoom(zoom + 0.5f) }, enabled = zoomState.floatValue < 4f) { Text("+") }
-                            TextButton(onClick = {
-                                if (fitToPage) updateFitMode(false) else changeZoom(1f)
-                            }) { Text(if (english) "Fit width" else "По ширине") }
+                    Surface {
+                        Column {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                TextButton(onClick = { changeZoom(zoom - 0.5f) }, enabled = zoomState.floatValue > 1f) { Text("−") }
+                                TextButton(onClick = { changeZoom(1f) }) { Text("${(zoomState.floatValue * 100).toInt()}%") }
+                                TextButton(onClick = { changeZoom(zoom + 0.5f) }, enabled = zoomState.floatValue < 4f) { Text("+") }
+                                TextButton(onClick = {
+                                    if (fitToPage) updateFitMode(false) else changeZoom(1f)
+                                }) { Text(if (english) "Fit width" else "По ширине") }
+                            }
+                            com.openreader.ui.ReaderBottomBar(
+                                pageIndex = pageIndexState.intValue,
+                                pageCount = pageCountState.intValue,
+                                onPrevious = { showPage(pageIndexState.intValue - 1) },
+                                onNext = { showPage(pageIndexState.intValue + 1) },
+                                onSelectPage = { showPage(it) },
+                                english = english
+                            )
                         }
-                        com.openreader.ui.ReaderBottomBar(
-                            pageIndex = pageIndexState.intValue,
-                            pageCount = pageCountState.intValue,
-                            onPrevious = { showPage(pageIndexState.intValue - 1) },
-                            onNext = { showPage(pageIndexState.intValue + 1) },
-                            onSelectPage = { showPage(it) },
-                            english = english
-                        )
                     }
                 }
             }
         }
 
-        // Keep the page and controls in separate layout slots. Visible bars consume
-        // vertical space instead of being drawn over the PDF page.
+        // Reserve the measured controls even when invisible so the page matrix,
+        // pan and scale never change on a center tap.
         val pageContainer = FrameLayout(this).apply {
-            setBackgroundColor(pageBackground)
             addView(pageView, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -323,8 +324,8 @@ class SimplePdfActivity : ComponentActivity() {
         }
         setContentView(root)
         // Keep reading area clear by default; a center tap reveals both bars.
-        topBar.visibility = View.GONE
-        bottomBar.visibility = View.GONE
+        topBar.visibility = View.INVISIBLE
+        bottomBar.visibility = View.INVISIBLE
 
         scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -351,9 +352,9 @@ class SimplePdfActivity : ComponentActivity() {
                 return true
             }
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                if (zoom > 1.02f) return false
                 val width = pageView.width.toFloat().coerceAtLeast(1f)
                 when {
+                    zoom > 1.02f -> toggleReaderBars()
                     e.x < width * 0.28f -> {
                         showPage(currentPage - 1)
                     }
@@ -396,14 +397,20 @@ class SimplePdfActivity : ComponentActivity() {
     }
 
 
-    private fun appUsesDarkTheme(): Boolean {
-        return when (getSharedPreferences("openreader", MODE_PRIVATE).getString("theme", "system")) {
-            "dark" -> true
-            "light" -> false
-            else -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-        }
+    private fun pdfColors(theme: String): androidx.compose.material3.ColorScheme {
+        val dark = theme == "dark"
+        val paper = ComposeColor(pdfBackgroundFor(theme))
+        val ink = if (dark) ComposeColor.White else ComposeColor(0xFF28231F)
+        val accent = if (dark) ComposeColor(0xFFFFD597) else ComposeColor(0xFF59360D)
+        return (if (dark) darkColorScheme() else lightColorScheme()).copy(
+            surface = paper, background = paper, surfaceContainerHigh = paper,
+            onSurface = ink, onBackground = ink, onSurfaceVariant = ink,
+            primary = accent, onPrimary = if (dark) ComposeColor.Black else ComposeColor.White
+        )
     }
+
+    // Keep dark PDF ink legible without flattening cached bitmaps onto a theme color.
+    private fun pdfPaper() = if (readerThemeState.value == "dark") Color.WHITE else pageBackground
 
     private fun pdfBackgroundFor(theme: String): Int = when (theme) {
         "dark" -> Color.rgb(24, 24, 24)
@@ -416,27 +423,17 @@ class SimplePdfActivity : ComponentActivity() {
         progress.visibility = View.VISIBLE
         rendererExecutor.execute {
             try {
-                // PdfRenderer requires a seekable file descriptor. Some document providers
-                // expose cloud/virtual documents as non-seekable pipes, which fail immediately.
-                // Copy the source into the app cache first, then open that local seekable file.
-                val cacheDirectory = File(cacheDir, "pdf_cache").apply { mkdirs() }
-                val localFile = File.createTempFile("openreader_", ".pdf", cacheDirectory)
-                try {
-                    val source = if (uri.scheme == "file") {
-                        val path = uri.path ?: error("Некорректный путь к PDF-файлу.")
-                        FileInputStream(File(path))
-                    } else {
-                        contentResolver.openInputStream(uri)
-                    }
-                    source?.use { input ->
-                        FileOutputStream(localFile).use { output ->
-                            input.copyTo(output, 64 * 1024)
-                            output.fd.sync()
-                        }
+                // Library files are already seekable. Providers may return a pipe.
+                val localFile = if (uri.scheme == "file") {
+                    File(requireNotNull(uri.path))
+                } else {
+                    val directory = File(cacheDir, "pdf_cache").apply { mkdirs() }
+                    val copy = File.createTempFile("openreader_", ".pdf", directory)
+                    providerCopy = copy
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(copy).use { output -> input.copyTo(output, 64 * 1024) }
                     } ?: error("Не удалось прочитать PDF-файл.")
-                } catch (copyError: Throwable) {
-                    localFile.delete()
-                    throw copyError
+                    copy
                 }
 
                 val descriptor = android.os.ParcelFileDescriptor.open(
@@ -447,10 +444,9 @@ class SimplePdfActivity : ComponentActivity() {
                     traceReaderSection("OR.pdf.open") { PdfRenderer(descriptor) }
                 } catch (openError: Throwable) {
                     descriptor.close()
-                    localFile.delete()
                     throw openError
                 }
-                cachedPdfFile = localFile
+                openedPdfFile = localFile
                 if (opened.pageCount <= 0) {
                     opened.close()
                     descriptor.close()
@@ -564,7 +560,9 @@ class SimplePdfActivity : ComponentActivity() {
                 height = (height * factor).toInt().coerceAtLeast(1)
             }
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            bitmap.eraseColor(pageBackground)
+            // Transparent PDF pages typically contain black ink. Keep the
+            // raster independent of the controls theme, including cached pages.
+            bitmap.eraseColor(Color.TRANSPARENT)
             traceReaderSection("OR.pdf.render") {
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             }
@@ -712,8 +710,8 @@ class SimplePdfActivity : ComponentActivity() {
 
     private fun toggleReaderBars() {
         val visible = topBar.visibility != View.VISIBLE
-        topBar.visibility = if (visible) View.VISIBLE else View.GONE
-        bottomBar.visibility = if (visible) View.VISIBLE else View.GONE
+        topBar.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        bottomBar.visibility = if (visible) View.VISIBLE else View.INVISIBLE
     }
 
     private fun handlePageTouch(event: MotionEvent): Boolean {
@@ -765,10 +763,11 @@ class SimplePdfActivity : ComponentActivity() {
                 try { fileDescriptor?.close() } catch (_: Exception) {}
                 renderer = null
                 fileDescriptor = null
-                cachedPdfFile?.let { file ->
+                providerCopy?.let { file ->
                     try { file.delete() } catch (_: Exception) {}
                 }
-                cachedPdfFile = null
+                providerCopy = null
+                openedPdfFile = null
             }
         }
         rendererExecutor.shutdown()
