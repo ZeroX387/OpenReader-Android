@@ -113,7 +113,7 @@ class LibraryEntryTest {
             press(KeyEvent.KEYCODE_PAGE_DOWN)
             assertEquals(second, prefs.getInt(key, -1))
             ui.onNodeWithContentDescription("Оглавление").performClick()
-            ui.onNodeWithText("Глава 2").performClick()
+            ui.onNodeWithText("● Глава 2").performClick()
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
             ui.onNodeWithTag("readingArea").assertIsDisplayed()
         }
