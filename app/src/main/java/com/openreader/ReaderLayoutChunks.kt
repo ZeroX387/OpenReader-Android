@@ -58,3 +58,24 @@ internal fun readerLeftAlignedParagraphs(
     }
     return result.toList()
 }
+
+/** Paragraphs normally arrive in reading order. Keep nested or unsorted blocks
+ * in their original order, falling back to the full overlap check for them. */
+internal class ReaderBlockIndex(private val blocks: List<DocumentBlock>) {
+    private val ordered = (1 until blocks.size).all {
+        blocks[it - 1].range.end <= blocks[it].range.start
+    }
+
+    fun overlapping(chunk: TextRange): List<DocumentBlock> {
+        if (!ordered) return blocks.filter { it.range.start < chunk.end && it.range.end > chunk.start }
+        var low = 0
+        var high = blocks.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (blocks[mid].range.end <= chunk.start) low = mid + 1 else high = mid
+        }
+        var end = low
+        while (end < blocks.size && blocks[end].range.start < chunk.end) end++
+        return blocks.subList(low, end)
+    }
+}

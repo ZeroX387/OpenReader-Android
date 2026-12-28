@@ -9,6 +9,12 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 
+private val epubHeading = Regex("h[1-6]")
+private val epubBold = Regex("font-weight\\s*:\\s*(bold|[6-9]00)")
+private val epubItalic = Regex("font-style\\s*:\\s*italic")
+private val epubUnderline = Regex("text-decoration[^;]*underline")
+private val epubStrike = Regex("text-decoration[^;]*(line-through)")
+private val epubSoftWrap = Regex("[ \\t]*[\\r\\n]+[ \\t]*")
 private val epubNamedEntities = mapOf(
     "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'",
     "nbsp" to "\u00A0", "ndash" to "–", "mdash" to "—", "hellip" to "…",
@@ -185,11 +191,20 @@ internal fun parseEpubXhtml(
         return "$number."
     }
 
-    fun appendNode(node: Node, depth: Int = 0) {
+    fun appendNode(node: Node, depth: Int = 0, preserve: Boolean = false) {
         require(depth < 128) { "Слишком глубокая структура главы EPUB." }
         if (node.nodeType == Node.TEXT_NODE || node.nodeType == Node.CDATA_SECTION_NODE) {
             val value = node.nodeValue.orEmpty()
-            if (value.isNotBlank() || !value.contains('\n')) text.append(value)
+            // Ignore indentation between blocks, including bare NBSP. Keep explicit
+            // spacer paragraphs, non-breaking spaces in prose and preformatted text.
+            if (preserve) text.append(value)
+            else if (value.isBlank() && (text.isEmpty() || text.last() == '\n')) {
+                val parent = node.parentNode as? Element
+                if (parent != null && localName(parent) == "p" && '\u00a0' in value) text.append('\u00a0')
+            } else {
+                val prose = if ('\n' in value || '\r' in value) epubSoftWrap.replace(value, " ") else value
+                text.append(prose)
+            }
             return
         }
         if (node !is Element) {
@@ -200,7 +215,7 @@ internal fun parseEpubXhtml(
 
         val tag = localName(node)
         val blockType = when {
-            tag.matches(Regex("h[1-6]")) -> DocumentBlockType.HEADING
+            tag.matches(epubHeading) -> DocumentBlockType.HEADING
             tag == "li" -> DocumentBlockType.LIST_ITEM
             tag in setOf("blockquote", "q") -> DocumentBlockType.BLOCK_QUOTE
             tag == "table" -> DocumentBlockType.TABLE
@@ -237,14 +252,15 @@ internal fun parseEpubXhtml(
             }
         } else {
             val children = node.childNodes
-            for (i in 0 until children.length) appendNode(children.item(i), depth + 1)
+            val literal = preserve || tag == "pre" || node.getAttribute("xml:space") == "preserve"
+            for (i in 0 until children.length) appendNode(children.item(i), depth + 1, literal)
         }
 
         val end = text.length
         if (end > start) {
             val range = TextRange(start, end)
             if (blockType != null) {
-                val level = if (tag.matches(Regex("h[1-6]"))) tag.last().digitToInt() else 0
+                val level = if (tag.matches(epubHeading)) tag.last().digitToInt() else 0
                 blocks += DocumentBlock(
                     blockType,
                     range,
@@ -256,13 +272,13 @@ internal fun parseEpubXhtml(
 
             val css = node.getAttribute("style").lowercase()
             val bold = tag in setOf("b", "strong") ||
-                Regex("font-weight\\s*:\\s*(bold|[6-9]00)").containsMatchIn(css)
+                epubBold.containsMatchIn(css)
             val italic = tag in setOf("i", "em", "cite", "dfn") ||
-                Regex("font-style\\s*:\\s*italic").containsMatchIn(css)
+                epubItalic.containsMatchIn(css)
             val underline = tag == "u" ||
-                Regex("text-decoration[^;]*underline").containsMatchIn(css)
+                epubUnderline.containsMatchIn(css)
             val strike = tag in setOf("s", "strike", "del") ||
-                Regex("text-decoration[^;]*(line-through)").containsMatchIn(css)
+                epubStrike.containsMatchIn(css)
             val link = if (tag == "a") node.getAttribute("href").takeIf { it.isNotBlank() } else null
             if (bold || italic || underline || strike || link != null) {
                 styles += InlineStyleRange(range, bold, italic, underline, strike, link)
@@ -451,11 +467,8 @@ internal fun parseEpubArchive(
                 require(!entry.isDirectory) { "Раздел EPUB указывает на папку: $chapterPath" }
                 val chapterBytes = readEntry(chapterPath)
                 val chapterHtml = decodeXmlBytes(chapterBytes)
-                // A DOM for a very large chapter can consume many times its file size.
-                // Read large chapters incrementally as text and basic formatting instead.
-                val fragment = if (chapterBytes.size > 750_000) {
-                    parseLooseEpubXhtml(chapterHtml, chapterPath, manifestByPath)
-                } else try {
+                // Valid XHTML keeps lists, links and block styles regardless of chapter size.
+                val fragment = try {
                     parseEpubXhtml(chapterHtml, chapterPath, manifestByPath)
                 } catch (error: Exception) {
                     parseLooseEpubXhtml(chapterHtml, chapterPath, manifestByPath)

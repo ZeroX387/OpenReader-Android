@@ -68,3 +68,11 @@ No format is marked fully repaired until the relevant real-file acceptance tests
 - [ ] Only after a fix is implemented and verified: run tests/build against the actual commit and record remaining limitations before owner review.
 
 Historical note: in November the user reported a slow/failing DOC (~5.72 MB, ~1,600 pages) and PDF (~2.86 MB, 596 pages). These are useful reproduction clues, not proven current causes or confirmed #665 results.
+
+## Feedback on signed #669 — review branch fix/reader-669-feedback
+
+Based on PR #5 head `6aeaa48`. The owner reported correct TXT/FB2/EPUB bounds on #669.
+This branch keeps those text insets and changes EPUB inter-block whitespace, large
+XHTML processing, DOCX detection under .doc, PDF controls and correction handling.
+The original books were unavailable. The generic DOC failure and PDF page margins
+remain unidentified. See [test notes](docs/FEEDBACK_669.md). No device acceptance yet.

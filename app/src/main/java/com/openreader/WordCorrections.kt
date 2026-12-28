@@ -197,8 +197,8 @@ internal fun replaceWholeWordWithRanges(
     ranges: List<TextRange>
 ): Pair<String, List<TextRange>> {
     if (oldWord.isBlank() || newWord.isBlank()) return text to ranges
-    val matches = wholeWordRegex(oldWord).findAll(text).toList()
-    if (matches.isEmpty()) return text to ranges
+    val matches = wholeWordRegex(oldWord).findAll(text).iterator()
+    if (!matches.hasNext()) return text to ranges
 
     val output = StringBuilder(text.length)
     val offsetMap = IntArray(text.length + 1)
@@ -217,7 +217,7 @@ internal fun replaceWholeWordWithRanges(
         val oldLength = endExclusive - start
         for (index in start..endExclusive) {
             offsetMap[index] = outputStart +
-                ((index - start) * replacement.length / oldLength)
+                ((index - start).toLong() * replacement.length / oldLength).toInt()
         }
         output.append(replacement)
         cursor = endExclusive
@@ -230,14 +230,11 @@ internal fun replaceWholeWordWithRanges(
         offsetMap[cursor] = output.length
     }
 
-    val adjusted = ranges.mapNotNull { range ->
+    val adjusted = ranges.map { range ->
         val start = offsetMap[range.start.coerceIn(0, text.length)]
         val end = offsetMap[range.end.coerceIn(0, text.length)]
-        when {
-            range.start == range.end -> TextRange(start, start)
-            end > start -> TextRange(start, end)
-            else -> null
-        }
+        // Callers zip ranges with styles and blocks by index, even after contraction.
+        TextRange(start, end.coerceAtLeast(start))
     }
     return output.toString() to adjusted
 }
@@ -252,39 +249,34 @@ internal fun replaceWordAtPositionWithRanges(
     ranges: List<TextRange>
 ): Pair<String, List<TextRange>> {
     if (oldWord.isBlank() || newWord.isBlank() || text.isEmpty()) return text to ranges
-    val match = wholeWordRegex(oldWord).findAll(text).minByOrNull {
-        kotlin.math.abs(it.range.first - position)
-    }?.takeIf { kotlin.math.abs(it.range.first - position) <= oldWord.length + 2 }
-        ?: return text to ranges
-    val start = match.range.first
-    val end = match.range.last + 1
-    val replacement = matchCase(match.value, newWord)
-    val delta = replacement.length - (end - start)
-    val updated = text.substring(0, start) + replacement + text.substring(end)
-    val adjusted = ranges.mapNotNull { range ->
-        val s = when {
-            range.end <= start -> range.start
-            range.start >= end -> range.start + delta
-            else -> start
+    // Search only the original tolerance window. Transparent bounds let the
+    // lookarounds check actual word boundaries even at the edges of the window.
+    val at = position.coerceIn(0, text.length)
+    val radius = oldWord.length + 2
+    val matcher = wholeWordRegex(oldWord).toPattern().matcher(text)
+        .region((at - radius).coerceAtLeast(0), (at + radius + oldWord.length).coerceAtMost(text.length))
+        .useTransparentBounds(true)
+    var start = -1
+    while (matcher.find()) {
+        if (at in matcher.start() until matcher.end()) {
+            start = matcher.start()
+            break
         }
-        val e = when {
-            range.end <= start -> range.end
-            range.start >= end -> range.end + delta
-            else -> start + replacement.length
+        if (start < 0 || kotlin.math.abs(matcher.start() - at) < kotlin.math.abs(start - at)) {
+            start = matcher.start()
         }
-        if (range.start == range.end) {
-            val point = range.start
-            val mappedPoint = when {
-                point <= start -> point
-                point >= end -> point + delta
-                else -> start + ((point - start) * replacement.length / (end - start))
-            }
-            TextRange(mappedPoint, mappedPoint)
-        } else if (e > s) {
-            TextRange(s, e)
-        } else null
     }
-    return updated to adjusted
+    if (start < 0) return text to ranges
+    val end = start + oldWord.length
+    val replacement = matchCase(text.substring(start, end), newWord)
+    val delta = replacement.length - oldWord.length
+    val updated = text.replaceRange(start, end, replacement)
+    fun mapOffset(point: Int): Int = when {
+        point <= start -> point
+        point >= end -> point + delta
+        else -> start + ((point - start).toLong() * replacement.length / oldWord.length).toInt()
+    }
+    return updated to ranges.map { TextRange(mapOffset(it.start), mapOffset(it.end)) }
 }
 
 internal fun applyWordCorrectionsWithRanges(
@@ -398,13 +390,18 @@ internal fun applyWordCorrections(
     }
 }
 
+internal fun wordStartAt(text: String, offset: Int): Int {
+    var start = offset.coerceIn(0, text.length)
+    while (start > 0 && (text[start - 1].isLetterOrDigit() || text[start - 1] == '_')) start--
+    return start
+}
+
 internal fun wordAt(text: String, offset: Int): String? {
     if (text.isEmpty() || offset !in text.indices) return null
     fun isWordCharacter(char: Char) = char.isLetterOrDigit() || char == '_'
     if (!isWordCharacter(text[offset])) return null
-    var start = offset
+    val start = wordStartAt(text, offset)
     var end = offset + 1
-    while (start > 0 && isWordCharacter(text[start - 1])) start--
     while (end < text.length && isWordCharacter(text[end])) end++
     return text.substring(start, end).takeIf { it.isNotBlank() }
 }
