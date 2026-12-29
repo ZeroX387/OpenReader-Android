@@ -1,3 +1,7 @@
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+import groovy.json.JsonSlurper
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -29,7 +33,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 4) + 100
-        versionName = "0.4.20-rc2"
+        versionName = "0.4.20-rc3"
     }
 
     buildFeatures {
@@ -70,3 +74,62 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+// AGP does not retain every dependency's META-INF and SDK resource notices.
+// Rebuild this index from the actual release artifacts, without external requests.
+val noticeRoot = layout.buildDirectory.dir("generated/openreaderNotices")
+val collectReaderNotices = tasks.register("collectReaderNotices") {
+    val runtime = configurations.named("releaseRuntimeClasspath")
+    inputs.files(runtime)
+    outputs.dir(noticeRoot)
+    doLast {
+        val groups = linkedMapOf<String, MutableSet<String>>()
+        val pattern = Regex("(?i)^(license|notice|copying|copyright)([.]txt)?$|^third_party_licenses[.](json|txt)$")
+        fun include(owner: String, body: String) {
+            if (body.isNotBlank()) groups.getOrPut(body) { sortedSetOf() }.add(owner)
+        }
+        for (artifact in runtime.get().resolvedConfiguration.resolvedArtifacts.sortedBy { it.moduleVersion.id.toString() }) {
+            if (artifact.file.extension !in listOf("aar", "jar")) continue
+            val owner = artifact.moduleVersion.id.toString()
+            val notices = mutableMapOf<String, ByteArray>()
+            ZipFile(artifact.file).use { archive ->
+                for (entry in archive.entries().asSequence()) {
+                    val name = entry.name.substringAfterLast('/')
+                    if (pattern.matches(name)) {
+                        notices[entry.name] = archive.getInputStream(entry).use { it.readBytes() }
+                    } else if (entry.name == "classes.jar") {
+                        ZipInputStream(archive.getInputStream(entry)).use { nested ->
+                            while (true) {
+                                val item = nested.nextEntry ?: break
+                                if (pattern.matches(item.name.substringAfterLast('/'))) notices[item.name] = nested.readBytes()
+                            }
+                        }
+                    }
+                }
+            }
+            for ((path, data) in notices) {
+                if (path.endsWith("third_party_licenses.json")) {
+                    val records = JsonSlurper().parseText(data.decodeToString()) as Map<*, *>
+                    val raw = notices.getValue(path.removeSuffix("json") + "txt")
+                    for ((name, fields) in records) {
+                        val offsets = fields as Map<*, *>
+                        val start = (offsets["start"] as Number).toInt()
+                        val length = (offsets["length"] as Number).toInt()
+                        include("$name ($owner)", raw.decodeToString(start, start + length, throwOnInvalidSequence = true))
+                    }
+                } else if (!path.endsWith("third_party_licenses.txt")) include(owner, data.decodeToString())
+            }
+        }
+        check(groups.values.flatten().any { it.contains("com.google.mlkit:translate:") }) { "Missing embedded dependency notices" }
+        val target = noticeRoot.get().file("dependency_notices.txt").asFile
+        target.parentFile.mkdirs()
+        target.bufferedWriter().use { writer ->
+            groups.forEach { (body, owners) ->
+                writer.appendLine(owners.joinToString("\n"))
+                writer.appendLine(body).appendLine()
+            }
+        }
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(noticeRoot)
+tasks.named("preBuild").configure { dependsOn(collectReaderNotices) }
