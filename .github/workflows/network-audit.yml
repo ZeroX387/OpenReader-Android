@@ -1,0 +1,188 @@
+name: Signed 682 network audit
+on:
+  push:
+    branches: ["qa/682-network-phases"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52612163088
+          name: OpenReader-rc3-universal
+          path: candidate
+      - name: Install, open, update and verify
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-30;google_apis;x86_64"
+          if [ "30" = 26 ]; then image="system-images;android-26;google_apis;x86"; fi
+          sdkmanager "emulator" "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n library -k "$image" --device pixel_4
+          if [ ! -s "$ANDROID_AVD_HOME/library.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name library.ini -type f -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          emulator -list-avds | grep -Fx library
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          emulator -tcpdump "$RUNNER_TEMP/isolated.pcap" -avd library -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true' EXIT
+          sleep 6
+          kill -0 "$emulator_pid" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell input keyevent 82
+          # First-run immersive-mode education can take focus on Android 8.
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          sha256sum candidate/OpenReader-rc3-signed.apk
+          python3 -m pip install reportlab dpkt
+          adb install candidate/OpenReader-rc3-signed.apk
+          launch() {
+            adb shell am start -W -n com.openreader/.MainActivity | tee "$RUNNER_TEMP/start.txt"
+            grep 'Status: ok' "$RUNNER_TEMP/start.txt"
+            sleep 5
+            adb shell pidof com.openreader
+          }
+          raw_dump() {
+            sleep 3
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb exec-out cat /sdcard/ui.xml > ui.xml
+            grep -o 'text="[^"]\+"' ui.xml | head -35 || true
+          }
+          dump() {
+            raw_dump
+            if grep -q 'Pixel Launcher' ui.xml && grep -q 'Close app' ui.xml; then
+              adb shell am force-stop com.google.android.apps.nexuslauncher
+              raw_dump
+            fi
+          }
+          tap() {
+            xy=$(python3 -c 'import sys,re,xml.etree.ElementTree as ET; n=next(n for n in ET.parse("ui.xml").iter("node") if sys.argv[1].lower() in (n.get("text","")+" "+n.get("content-desc","")).lower()); a,b,c,d=map(int,re.findall("[0-9]+",n.get("bounds")));print((a+c)//2,(b+d)//2)' "$1")
+            echo "$xy"
+            adb shell input swipe $xy $xy 120
+            dump
+          }
+          network() {
+            appuid=$(adb shell pm list packages -U com.openreader | sed -n 's/.*uid:\([0-9]*\).*/\1/p')
+            test -n "$appuid"
+            adb shell dumpsys netstats --poll >/dev/null || true
+            echo "Netstats $1 uid=$appuid"
+            adb shell dumpsys netstats --uid --full | grep -F -A 3 "uid=$appuid" | head -18 || true
+            echo "$(date +%s) $1" >> times
+          }
+          adb shell wm density 320
+          sleep 10
+          network idle
+          sleep 15
+          network before
+          launch
+          adb shell dumpsys package com.openreader | grep 'versionCode=782'
+          dump
+          tap 'Got it'
+          sleep 30
+          network launch
+          python3 -c 'from PIL import Image,ImageDraw,ImageFont; im=Image.new("RGB",(1400,450),"white"); ImageDraw.Draw(im).text((50,120),"Солнечный день",fill="black",font=ImageFont.truetype("DejaVuSans.ttf",110)); im.save("scan.png")'
+          python3 -c 'from reportlab.pdfgen.canvas import Canvas; p=Canvas("Sample.pdf"); p.drawImage("scan.png",20,510,550,177); p.save()'
+          adb push Sample.pdf /sdcard/Download/
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Sample.pdf || true
+          sleep 2
+          open_pdf() {
+          adb shell am start -W -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload -t vnd.android.document/directory -p com.google.android.documentsui
+          dump
+          adb logcat -c
+          adb shell cmd package query-activities -a android.intent.action.VIEW -t application/pdf -d content://com.android.providers.downloads.documents/document/1 | head -20
+          adb shell input swipe 210 750 210 750 115
+          dump
+          if grep -q 'FILES IN DOWNLOAD' ui.xml; then
+            adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_MOVE_END KEYCODE_ENTER
+            dump
+          fi
+          adb logcat -d -s ActivityTaskManager AndroidRuntime DocumentsUI DocumentsActivity ActionHandler Downloads | tail -45
+          adb exec-out screencap -p > after.png
+          if grep -qi 'text="OpenReader"' ui.xml && ! grep -q SimplePdfActivity ui.xml; then
+            tap OpenReader
+          fi
+          if grep -qi 'Just once' ui.xml; then tap 'Just once'; fi
+          adb shell dumpsys activity activities | grep mResumedActivity | tee resumed
+          grep SimplePdfActivity resumed
+          if ! grep -q '100%' ui.xml; then adb shell input swipe 540 900 540 900 105; dump; fi
+          grep -q '100%' ui.xml
+          adb exec-out screencap -p > "$1.png"
+          }
+          open_pdf book
+          sleep 25
+          network book
+          adb shell svc data disable
+          adb shell svc wifi disable
+          sleep 8
+          adb shell dumpsys connectivity | grep 'Active default network' || true
+          tap 'Contents'
+          tap 'Select page text'
+          sleep 10
+          network offline
+          adb shell svc wifi enable
+          adb shell svc data enable
+          sleep 10
+          network online
+          tap 'Download Russian'
+          sleep 22
+          dump
+          network OCR
+          if grep -q 'OCR of this page' ui.xml; then
+            tap 'Translate'
+            tap 'Translate excerpt'
+            sleep 75
+            dump
+            network translation
+          fi
+          adb shell svc data disable
+          adb shell svc wifi disable
+          sleep 8
+          adb shell dumpsys connectivity | grep 'Active default network' || true
+          if grep -q 'Translate excerpt' ui.xml; then tap 'Translate excerpt'; fi
+          sleep 20
+          dump
+          network repeat
+      - name: Aggregate emulator traffic by phase without storing content
+        if: always()
+        run: |
+          python3 - "$RUNNER_TEMP/isolated.pcap" <<'PY'
+          import sys,dpkt
+          phases=[(int(row.split()[0]),row.split()[1]) for row in open("times")]
+          from collections import Counter
+          totals=Counter()
+          names=set()
+          observed=set()
+          for t,data in dpkt.pcap.Reader(open(sys.argv[1],"rb")):
+              try:
+                  ip=dpkt.ethernet.Ethernet(data).data
+                  phase=next((n for ts,n in phases if ts>=t),None)
+                  if phase and t>=phases[0][0]:
+                      totals[phase]+=len(data)
+                      if isinstance(ip.data,dpkt.tcp.TCP) and ip.data.dport==443 and ip.data.data[:1]==bytes([22]):
+                          rec=dpkt.ssl.TLSRecord(ip.data.data)
+                          hello=dpkt.ssl.TLSHandshake(rec.data).data
+                          for kind,payload in getattr(hello,'extensions',[]):
+                              if kind==0:
+                                  host=payload[5:].decode('ascii')
+                                  if all(ch.isalnum() or ch in '.-' for ch in host): observed.add((phase,host))
+                  if isinstance(ip.data,dpkt.udp.UDP) and ip.data.dport==53:
+                      host=dpkt.dns.DNS(ip.data.data).qd[0].name
+                      phase=next((n for ts,n in phases if ts>=t),None)
+                      if phase and t>=phases[0][0]: names.add((phase,host))
+              except Exception: continue
+          print("BYTES",totals)
+          for p,h in sorted(observed): print("HOST",p,h)
+          for p,h in sorted(names): print("DNS",p,h)
+          PY
