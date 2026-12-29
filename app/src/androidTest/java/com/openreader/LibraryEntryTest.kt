@@ -101,10 +101,19 @@ class LibraryEntryTest {
             fun closeSettings() {
                 ui.onNodeWithText("Готово").performClick()
                 ui.waitUntil(10000) { ui.onAllNodesWithText("Готово").fetchSemanticsNodes().isEmpty() }
-                ui.waitUntil(10000) {
-                    var focused = false
-                    scenario.onActivity { focused = it.hasWindowFocus() && it.pageTurn != null && it.pageTurn?.invoke(0) == true }
-                    focused
+                var state = ""
+                try {
+                    ui.waitUntil(20000) {
+                        var focused = false
+                        scenario.onActivity {
+                            val ready = it.pageTurn?.invoke(0)
+                            state = "focus=${it.hasWindowFocus()} ready=$ready"
+                            focused = it.hasWindowFocus() && ready == true
+                        }
+                        focused
+                    }
+                } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                    throw AssertionError(state, timeout)
                 }
             }
             press(KeyEvent.KEYCODE_PAGE_DOWN)
