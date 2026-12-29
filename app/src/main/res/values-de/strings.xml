@@ -159,4 +159,7 @@
     <string name="nav_format">Format</string>
     <string name="nav_progress">Fortschritt</string>
     <string name="nav_added">Hinzugefügt</string>
+    <string name="scan_latin">Seite offline erkennen (lateinische Schrift)</string>
+    <string name="scan_failed">Kein Text erkannt oder OCR nicht verfügbar.</string>
+    <string name="scan_result">OCR nur für diese Seite. Bitte prüfen.</string>
 </resources>

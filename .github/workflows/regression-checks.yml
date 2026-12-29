@@ -92,6 +92,8 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
+          adb shell svc wifi disable
+          adb shell svc data disable
           adb shell wm size 758x1024
           adb shell wm density 212
           adb install -t app/build/outputs/apk/debug/app-debug.apk
@@ -99,6 +101,8 @@ jobs:
           adb shell am instrument -w -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
           adb logcat -d -s ORMeasure:I
           grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
+          adb shell svc wifi enable
+          adb shell svc data enable
           adb shell wm size reset
           adb shell wm density reset
           adb uninstall com.openreader.test

@@ -161,4 +161,7 @@
     <string name="nav_format">Формат</string>
     <string name="nav_progress">Прогресс</string>
     <string name="nav_added">Добавление</string>
+    <string name="scan_latin">Распознать страницу офлайн (латиница)</string>
+    <string name="scan_failed">Текст не распознан или OCR недоступен.</string>
+    <string name="scan_result">Распознана только эта страница. Возможны ошибки.</string>
 </resources>

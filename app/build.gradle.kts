@@ -43,6 +43,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("org.commonmark:commonmark:0.24.0")

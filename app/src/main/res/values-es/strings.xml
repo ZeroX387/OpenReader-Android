@@ -159,4 +159,7 @@
     <string name="nav_format">Formato</string>
     <string name="nav_progress">Progreso</string>
     <string name="nav_added">Fecha de adición</string>
+    <string name="scan_latin">Reconocer página sin conexión (alfabeto latino)</string>
+    <string name="scan_failed">No se reconoció texto o no hay OCR.</string>
+    <string name="scan_result">Solo esta página. Revisa el resultado.</string>
 </resources>

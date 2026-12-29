@@ -159,4 +159,7 @@
     <string name="nav_format">Format</string>
     <string name="nav_progress">Progress</string>
     <string name="nav_added">Date added</string>
+    <string name="scan_latin">Recognize this page offline (Latin script)</string>
+    <string name="scan_failed">No text recognized or OCR unavailable.</string>
+    <string name="scan_result">OCR of this page only. Check for errors.</string>
 </resources>

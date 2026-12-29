@@ -158,4 +158,7 @@
     <string name="nav_format">格式</string>
     <string name="nav_progress">进度</string>
     <string name="nav_added">添加时间</string>
+    <string name="scan_latin">离线识别本页（拉丁字母）</string>
+    <string name="scan_failed">未识别到文字或 OCR 不可用。</string>
+    <string name="scan_result">仅识别本页，请检查结果。</string>
 </resources>

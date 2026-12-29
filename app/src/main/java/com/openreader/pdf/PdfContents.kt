@@ -53,9 +53,13 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
                          close: () -> Unit, go: (Int) -> Unit) {
     fun label(ru: String, en: String) = if (english) en else ru
     var text by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var scan by remember { mutableStateOf<Job?>(null) }
+    var attempted by remember { mutableStateOf(false) }
+    var ocr by remember { mutableStateOf<String?>(null) }
     var translating by remember { mutableStateOf(false) }
     if (translating) {
-        com.openreader.TranslationDialog(english, text.orEmpty().take(1800), null, file) { translating = false }
+        com.openreader.TranslationDialog(english, (ocr ?: text).orEmpty().take(1800), ocr, file.takeIf { ocr == null }) { translating = false }
         return
     }
     var reading by remember { mutableStateOf(false) }
@@ -79,15 +83,38 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
         title = { Text(label("Страница", "Page") + " ${page + 1} / $count") },
         text = {
             Column {
-                TextButton(onClick = { reading = !reading }) {
+                TextButton(enabled = scan == null, onClick = { reading = !reading }) {
                     Text(if (reading) label("Оглавление", "Contents") else label("Выделить текст страницы", "Select page text"))
                 }
                 if (error) Text(label("Слой недоступен или защищён.", "Unavailable or protected."))
                 if (reading) {
-                    if (!error) text?.let { value ->
-                        if (value.isBlank()) Text(label("Нет текста. Для скана нужен OCR.", "No text. Scans require OCR."))
-                        else {
-                            TextButton(onClick = { translating = true }) { Text(label("Перевести", "Translate")) }
+                    if (!error) text?.let { original ->
+                        val value = ocr ?: original
+                        if (value.isBlank()) {
+                            if (scan != null) {
+                                LinearProgressIndicator()
+                                TextButton(onClick = { scan?.cancel(); scan = null }) {
+                                    Text(com.openreader.uiString(com.openreader.R.string.ui_cancel))
+                                }
+                            } else {
+                                if (attempted) Text(com.openreader.uiString(com.openreader.R.string.scan_failed))
+                                TextButton(onClick = {
+                                    attempted = false
+                                    scan = scope.launch {
+                                        try {
+                                            ocr = scanPage(context, file, page).takeIf { it.isNotBlank() }
+                                        } catch (e: CancellationException) { throw e }
+                                          catch (_: Exception) { ocr = null }
+                                        attempted = true
+                                        scan = null
+                                    }
+                                }) { Text(com.openreader.uiString(com.openreader.R.string.scan_latin)) }
+                            }
+                        } else {
+                            if (ocr != null) Text(com.openreader.uiString(com.openreader.R.string.scan_result))
+                            TextButton(onClick = { translating = true }) {
+                                Text(com.openreader.uiString(com.openreader.R.string.nav_translate))
+                            }
                             SelectionContainer { Text(value, Modifier.verticalScroll(rememberScrollState())) }
                         }
                     } ?: LinearProgressIndicator()

@@ -44,7 +44,7 @@ class PdfLoadTest {
                 bitmap.recycle()
                 repeat(300) { n ->
                     val page = PDPage(if (n % 3 == 0) PDRectangle.A4 else PDRectangle.LETTER)
-                    if (n % 5 == 0) page.rotation = 90
+                    if (n % 5 == 0 && n % 10 != 0) page.rotation = 90
                     doc.addPage(page)
                     PDPageContentStream(doc, page).use { stream ->
                         if (n % 10 == 0) stream.drawImage(scan, 0f, 0f, 540f, 720f)
@@ -99,6 +99,9 @@ class PdfLoadTest {
                 waitPage()
                 scenario.onActivity { assertEquals(before, it.viewportSnapshot) }
             }
+            val recognized = runBlocking { scanPage(context, file, 10) }
+            assertTrue("OCR fixture: $recognized", recognized.contains("Scan", ignoreCase = true))
+            Log.i("ORMeasure", "OCR fixture=" + recognized.take(30))
             val oldStart = elapsedRealtime()
             val expected = openTextPdf(context, file).use { doc ->
                 val stripper = PDFTextStripper()

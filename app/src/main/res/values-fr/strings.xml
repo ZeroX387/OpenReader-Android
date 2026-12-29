@@ -159,4 +159,7 @@
     <string name="nav_format">Format</string>
     <string name="nav_progress">Progression</string>
     <string name="nav_added">Date d’ajout</string>
+    <string name="scan_latin">Reconnaître cette page hors ligne (alphabet latin)</string>
+    <string name="scan_failed">Aucun texte reconnu ou OCR indisponible.</string>
+    <string name="scan_result">OCR de cette page uniquement. Vérifiez le résultat.</string>
 </resources>
