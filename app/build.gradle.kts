@@ -8,7 +8,19 @@ android {
     namespace = "com.openreader"
     compileSdk = 35
 
+    // Compress native libraries in sideload APKs. Android extracts only the installed ABI.
+    packaging { jniLibs.useLegacyPackaging = true }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
     defaultConfig {
+        if (providers.gradleProperty("readerArm").orNull == "true") {
+            ndk { abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a")) }
+        }
         applicationId = "com.openreader"
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -31,6 +43,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("org.commonmark:commonmark:0.24.0")

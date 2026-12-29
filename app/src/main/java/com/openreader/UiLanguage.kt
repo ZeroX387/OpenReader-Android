@@ -27,6 +27,7 @@ internal fun UiLanguage(content: @Composable () -> Unit) {
         val locale = when (language) {
             "ru" -> Locale.forLanguageTag("ru")
             "en" -> Locale.ENGLISH
+            "es", "de", "fr", "zh", "ja" -> Locale.forLanguageTag(language ?: "en")
             else -> config.locales[0]
         }
         context.createConfigurationContext(Configuration(config).apply { setLocale(locale) }).resources

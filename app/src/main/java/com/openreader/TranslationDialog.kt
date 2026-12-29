@@ -33,7 +33,7 @@ internal fun Translator.convert(text: String): String =
     Tasks.await(translate(text), 60, TimeUnit.SECONDS)
 
 @Composable
-internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?, pdf: File?, close: () -> Unit) {
+internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?, pdf: File?, chapters: List<ReaderChapter> = emptyList(), close: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     fun t(ru: String, en: String) = if (english) en else ru
@@ -43,13 +43,14 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
     var job by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf("") }
     var ready by remember { mutableStateOf<File?>(null) }
-    val export = rememberLauncherForActivityResult(CreateDocument("text/plain")) { uri ->
+    fun save(uri: android.net.Uri?, html: Boolean) {
         val file = ready
         if (uri != null && file != null) job = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     checkNotNull(context.contentResolver.openOutputStream(uri)).use { out ->
-                        file.inputStream().use { it.copyTo(out) }
+                        if (html) exportChapterHtml(requireNotNull(book), chapters, file, out)
+                        else file.inputStream().use { it.copyTo(out) }
                     }
                 }
                 status = t("Копия сохранена", "Copy saved")
@@ -57,6 +58,8 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
             finally { job = null }
         }
     }
+    val export = rememberLauncherForActivityResult(CreateDocument("text/plain")) { save(it, false) }
+    val htmlExport = rememberLauncherForActivityResult(CreateDocument("text/html")) { save(it, true) }
     fun start(whole: Boolean) {
         val selection = field.selection
         val source = if (selection.collapsed) field.text else field.text.substring(selection.min, selection.max)
@@ -124,6 +127,11 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
                     Button(enabled = from != to, onClick = { start(false) }) { Text(t("Перевести отрывок", "Translate excerpt")) }
                     Button(enabled = from != to, onClick = { start(true) }) {
                         Text(t("Весь текст в TXT / продолжить", "Entire text to TXT / resume"))
+                    }
+                    if (book != null && ready != null && chapters.isNotEmpty()) {
+                        TextButton(onClick = { htmlExport.launch("translation-$to.html") }) {
+                            Text(t("Сохранить HTML с главами", "Save HTML with chapters"))
+                        }
                     }
                     ready?.let { TextButton(onClick = { export.launch("translation-$to.txt") }) {
                         Text(t("Сохранить копию", "Save copy"))

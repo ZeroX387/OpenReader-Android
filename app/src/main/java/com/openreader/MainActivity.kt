@@ -984,6 +984,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     val defaultReaderMargin = 8f
     var languageChoice by remember { mutableStateOf(prefs.getString("language", "system") ?: "system") }
     val systemLanguage = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
+    val labels = uiResources()
     val quoteLabel = uiString(R.string.ui_quote)
     val englishUi = (if (languageChoice == "system") systemLanguage else languageChoice) != "ru"
     fun tr(ru: String, en: String) = if (englishUi) en else ru
@@ -1507,7 +1508,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 val isMobi = displayName.endsWith(".mobi", true) || displayName.endsWith(".prc", true)
                 val isAzw3 = displayName.endsWith(".azw3", true) || displayName.endsWith(".azw", true)
                 require(extra != null || isFb2 || isEpub || isPdf || isDocx || isRtf || isDoc || isMobi || isAzw3 || mime.startsWith("text/") || mime == "application/octet-stream" || mime.isBlank()) {
-                    "Этот формат пока не поддерживается. Сейчас доступны TXT, FB2, FB2.ZIP, EPUB, PDF, DOC, DOCX, ODT, RTF, MD, HTML, CBZ, MOBI и AZW3."
+                    "Этот формат пока не поддерживается. Сейчас доступны TXT, FB2, FB2.ZIP, EPUB, PDF, DOC, DOCX, ODT, RTF, MD, HTML, CBZ, MOBI, AZW3."
                 }
                 val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { cursor ->
@@ -1639,12 +1640,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     HorizontalDivider()
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         listOf(
-                            Triple("📚", "Библиотека", 0),
-                            Triple("★", "Избранное", 1),
-                            Triple("▤", "Коллекции", 2),
-                            Triple("✓", "Прочитанные", 3),
-                            Triple("", "Закладки и цитаты", 4),
-                            Triple("✎", "История исправлений", 5)
+                            Triple("📚", labels.getString(R.string.nav_library), 0),
+                            Triple("★", labels.getString(R.string.nav_favorites), 1),
+                            Triple("▤", labels.getString(R.string.ui_collections), 2),
+                            Triple("✓", labels.getString(R.string.nav_finished), 3),
+                            Triple("", labels.getString(R.string.ui_bookmarks_and_quotes), 4),
+                            Triple("✎", labels.getString(R.string.nav_history), 5)
                         ).forEach { (symbol, label, index) ->
                             NavigationDrawerItem(
                                 label = { Text(label) },
@@ -1874,7 +1875,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                         var translating by remember(book.uri) { mutableStateOf(false) }
                         if (translating) TranslationDialog(englishUi, content.substring(safePosition,
-                            minOf(content.length, safePosition + 1800)), content, null) { translating = false }
+                            minOf(content.length, safePosition + 1800)), content, null, report?.chapters.orEmpty()) { translating = false }
                         val host = context as? MainActivity
                         DisposableEffect(host, book.uri, pageMap, boundsStable) {
                             val starts = pageMap?.starts
@@ -2089,7 +2090,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         containerColor = readerInk, contentColor = readerBackground
                                     )
                                 ) {
-                                    Icon(Icons.Outlined.Close, if (englishUi) "Cancel word selection" else "Отменить выбор слова")
+                                    Icon(Icons.Outlined.Close, labels.getString(R.string.act_cancel))
                                 }
                             }
                             if (showControls) {
@@ -2142,15 +2143,15 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            listOf("Моя библиотека", "Избранное", "Коллекции", "Прочитанные книги", "Закладки и цитаты", "История исправлений")[selectedTab],
+                            labels.getString(listOf(R.string.nav_mine, R.string.nav_favorites, R.string.ui_collections, R.string.nav_finished, R.string.ui_bookmarks_and_quotes, R.string.nav_history)[selectedTab]),
                             style = MaterialTheme.typography.headlineMedium
                         )
                         if (selectedTab == 0) {
                             Button(onClick = { picker.launch(arrayOf("*/*")) }) {
-                                Text("+ Добавить книгу")
+                                Text(labels.getString(R.string.nav_add))
                             }
                             ScanControls(scanFolders, books, { folderPicker.launch(null) }, scanMessage) { scanMessage = it }
-                            Text("TXT, FB2, FB2.ZIP, EPUB, PDF, DOC, DOCX, ODT, RTF, MD, HTML, CBZ, MOBI и AZW3", style = MaterialTheme.typography.bodySmall)
+                            Text("TXT, FB2, FB2.ZIP, EPUB, PDF, DOC, DOCX, ODT, RTF, MD, HTML, CBZ, MOBI, AZW3", style = MaterialTheme.typography.bodySmall)
                             if (booksLoaded && books.isEmpty()) {
                                 Text(com.openreader.uiString(com.openreader.R.string.ui_no_books_yet_use_the_button_above_to_add_a_book))
                             }
@@ -2163,7 +2164,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             if (selectedCollectionName == null) {
                                 Text(com.openreader.uiString(com.openreader.R.string.ui_collections))
                                 OutlinedButton(onClick = { collectionDialog = true }) {
-                                    Text("+ Создать коллекцию")
+                                    Text(labels.getString(R.string.nav_create))
                                 }
                                 if (collectionNames.isEmpty()) {
                                     Text(com.openreader.uiString(com.openreader.R.string.ui_no_collections_yet_create_a_collection_and_add_b))
@@ -2193,23 +2194,23 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     TextButton(onClick = { selectedCollectionName = null }) {
-                                        Text("‹ Все коллекции")
+                                        Text("‹ " + labels.getString(R.string.ui_collections))
                                     }
                                     Text(selectedCollectionName!!, style = MaterialTheme.typography.titleMedium)
                                 }
                                 OutlinedButton(onClick = { collectionDialog = true }) {
-                                    Text("+ Создать коллекцию")
+                                    Text(labels.getString(R.string.nav_create))
                                 }
                             }
                         }
                         if (selectedTab != 0 || books.isNotEmpty()) {
-                            fun sortLabel(value: String) = if (!englishUi) value else when (value) {
-                                "Название" -> "Title"
-                                "Автор" -> "Author"
-                                "Жанр" -> "Genre"
-                                "Формат" -> "Format"
-                                "Прогресс" -> "Progress"
-                                else -> "Date added"
+                            fun sortLabel(value: String) = when (value) {
+                                "Название" -> labels.getString(R.string.ui_title)
+                                "Автор" -> labels.getString(R.string.ui_author)
+                                "Жанр" -> labels.getString(R.string.nav_genre)
+                                "Формат" -> labels.getString(R.string.nav_format)
+                                "Прогресс" -> labels.getString(R.string.nav_progress)
+                                else -> labels.getString(R.string.nav_added)
                             }
                             val sortedBooks = when (sortMode) {
                                 "Название" -> books.sortedBy { it.title.lowercase() }
@@ -2263,7 +2264,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 if (cover != null) {
                                                     Image(
                                                         bitmap = cover!!.asImageBitmap(),
-                                                        contentDescription = "Обложка книги",
+                                                        contentDescription = labels.getString(R.string.nav_cover),
                                                         modifier = Modifier.fillMaxSize().alpha(coverAlpha),
                                                         contentScale = ContentScale.Crop
                                                     )
@@ -2292,7 +2293,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                     }) {
                                                         Icon(
                                                             imageVector = if (book.favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                                                            contentDescription = if (book.favorite) "Убрать из избранного" else "В избранное",
+                                                            contentDescription = if (book.favorite) labels.getString(R.string.nav_unstar) else labels.getString(R.string.nav_star),
                                                             tint = if (book.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                         )
                                                     }
@@ -2302,7 +2303,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                     }) {
                                                         Icon(
                                                             imageVector = Icons.Outlined.DoneAll,
-                                                            contentDescription = if (book.finished) "Отметить как непрочитанную" else "Отметить как прочитанную",
+                                                            contentDescription = if (book.finished) labels.getString(R.string.nav_unread) else labels.getString(R.string.nav_read),
                                                             tint = if (book.finished) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                                         )
                                                     }
@@ -2312,7 +2313,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                     }) {
                                                         Icon(
                                                             imageVector = Icons.Outlined.LibraryBooks,
-                                                            contentDescription = "Добавить в коллекцию",
+                                                            contentDescription = labels.getString(R.string.ui_add_to_collection),
                                                             tint = MaterialTheme.colorScheme.onSurface
                                                         )
                                                     }
@@ -2320,7 +2321,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                         IconButton(onClick = { menuBookUri = book.uri }) {
                                                             Icon(
                                                                 imageVector = Icons.Outlined.MoreVert,
-                                                                contentDescription = "Меню книги"
+                                                                contentDescription = labels.getString(R.string.nav_menu)
                                                             )
                                                         }
                                                         DropdownMenu(expanded = menuBookUri == book.uri, onDismissRequest = { menuBookUri = null }) {
@@ -2369,8 +2370,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = notesMode == "Закладки", onClick = { notesMode = "Закладки" }, label = { Text(notesRefresh.let { "Закладки (${allBookmarkRows.size})" }) })
-                                FilterChip(selected = notesMode == "Цитаты", onClick = { notesMode = "Цитаты" }, label = { Text(notesRefresh.let { "Цитаты (${allQuoteRows.size})" }) })
+                                FilterChip(selected = notesMode == "Закладки", onClick = { notesMode = "Закладки" }, label = { Text(notesRefresh.let { labels.getString(R.string.act_bookmarks) + " (${allBookmarkRows.size})" }) })
+                                FilterChip(selected = notesMode == "Цитаты", onClick = { notesMode = "Цитаты" }, label = { Text(notesRefresh.let { labels.getString(R.string.nav_quotes) + " (${allQuoteRows.size})" }) })
                             }
                             if (notesMode == "Закладки") {
                                 if (allBookmarkRows.isEmpty()) Text(com.openreader.uiString(com.openreader.R.string.ui_no_bookmarks_yet_add_one_while_reading))
@@ -2615,7 +2616,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             var saving by remember { mutableStateOf(false) }
             AlertDialog(
                 onDismissRequest = { if (!saving) cancelWordSelection() },
-                title = { Text(if (correctionScope == "local") "Исправить только это место" else "Заменить во всей книге") },
+                title = { Text(if (correctionScope == "local") labels.getString(R.string.act_local) else labels.getString(R.string.act_every)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(
@@ -2625,7 +2626,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             label = { Text(com.openreader.uiString(com.openreader.R.string.ui_new_word)) },
                             singleLine = true
                         )
-                        Text(if (correctionScope == "local") "Изменится только выбранное слово в этом месте." else "Найдено совпадений во всей книге: ${matchCount?.toString() ?: "…"}", style = MaterialTheme.typography.bodySmall)
+                        Text(if (correctionScope == "local") labels.getString(R.string.act_single) else labels.getString(R.string.act_matches) + " ${matchCount?.toString() ?: "…"}", style = MaterialTheme.typography.bodySmall)
                     }
                 },
                 confirmButton = {
@@ -2674,7 +2675,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     italicRanges = inlineStyles.filter { it.italic }.map { it.range }
                                     ReaderSessionCache.put(bookUri, content, italicRanges, inlineStyles, semanticBlocks, semanticResources)
                                     cancelWordSelection()
-                                    android.widget.Toast.makeText(context, "Изменения сохранены", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, labels.getString(R.string.act_saved), android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (e: Exception) {
                                     if (e is kotlinx.coroutines.CancellationException) throw e
                                     error = e.message ?: "Не удалось сохранить исправление."
@@ -2707,7 +2708,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     ReaderSessionCache.put(bookUri, content, italicRanges)
                                     wordToCorrect = null
                                     correctionDraft = ""
-                                    android.widget.Toast.makeText(context, "Исправление удалено", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, labels.getString(R.string.act_deleted), android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (e: Exception) {
                                     error = e.message ?: "Не удалось удалить исправление."
                                 }
@@ -2803,8 +2804,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 text = {
                     Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                         Row {
-                            TextButton(onClick = { notesMode = "Закладки" }) { Text("🔖 Закладки") }
-                            TextButton(onClick = { notesMode = "Цитаты" }) { Text("❝ Цитаты") }
+                            TextButton(onClick = { notesMode = "Закладки" }) { Text(labels.getString(R.string.act_bookmarks)) }
+                            TextButton(onClick = { notesMode = "Цитаты" }) { Text(labels.getString(R.string.nav_quotes)) }
                         }
                         if (notesMode == "Закладки") {
                             if (bookmarks.length() == 0) Text(com.openreader.uiString(com.openreader.R.string.ui_no_bookmarks_yet))
@@ -2816,7 +2817,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         currentBookUri = target.uri
                                         bookmarkPosition = pos
                                         notesBook = null
-                                    }) { Text(com.openreader.uiString(com.openreader.R.string.ui_location) + (i + 1) + " · " + pos + " символ") }
+                                    }) { Text(com.openreader.uiString(com.openreader.R.string.ui_location) + (i + 1) + " · " + pos) }
                                     TextButton(onClick = {
                                         val updated = org.json.JSONArray()
                                         for (j in 0 until bookmarks.length()) if (j != i) updated.put(bookmarks.optInt(j))
@@ -2860,7 +2861,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             AlertDialog(
                 onDismissRequest = { bookToRemove = null },
                 title = { Text(com.openreader.uiString(com.openreader.R.string.ui_remove_book)) },
-                text = { Text("«" + target.title + "» исчезнет из библиотеки OpenReader. Сам файл книги останется на устройстве.") },
+                text = { Text("«" + target.title + "»\n" + labels.getString(R.string.act_remove)) },
                 confirmButton = {
                     TextButton(onClick = {
                         books.removeAll { it.uri == target.uri }
@@ -2976,11 +2977,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         if (showSettings) {
             AlertDialog(
                 onDismissRequest = { showSettings = false },
-                title = { Text(tr("Настройки", "Settings")) },
+                title = { Text(labels.getString(R.string.ui_settings)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(tr("Тема оформления", "Appearance"))
-                        listOf("system" to tr("Как в телефоне", "Follow system"), "light" to tr("Светлая", "Light"), "dark" to tr("Тёмная", "Dark")).forEach { (value, label) ->
+                        Text(labels.getString(R.string.nav_appearance))
+                        listOf("system" to labels.getString(R.string.nav_system), "light" to labels.getString(R.string.nav_light), "dark" to labels.getString(R.string.nav_dark)).forEach { (value, label) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = themeChoice == value, onClick = {
                                     themeChoice = value
@@ -2993,17 +2994,16 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         HorizontalDivider()
-                        Text(tr("Язык приложения", "App language"))
+                        Text(labels.getString(R.string.nav_language))
+                        val languages = linkedMapOf("system" to labels.getString(R.string.nav_system),
+                            "ru" to "Русский", "en" to "English", "es" to "Español", "de" to "Deutsch",
+                            "fr" to "Français", "zh" to "简体中文", "ja" to "日本語")
                         var languageExpanded by remember { mutableStateOf(false) }
                         OutlinedButton(onClick = { languageExpanded = true }) {
-                            Text(when (languageChoice) {
-                                "ru" -> "Русский"
-                                "en" -> "English"
-                                else -> tr("Как в системе", "Follow system")
-                            } + " ▾")
+                            Text(languages[languageChoice].orEmpty() + " ▾")
                         }
                         DropdownMenu(expanded = languageExpanded, onDismissRequest = { languageExpanded = false }) {
-                            listOf("system" to tr("Как в системе", "Follow system"), "ru" to "Русский", "en" to "English").forEach { (code, label) ->
+                            languages.forEach { (code, label) ->
                                 DropdownMenuItem(text = { Text(label) }, onClick = {
                                     languageChoice = code
                                     prefs.edit().putString("language", code).apply()
@@ -3012,12 +3012,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         HorizontalDivider()
-                        Text(tr("Обновления OpenReader", "OpenReader updates"))
-                        Text(updateStatus.ifBlank { tr("Ещё не проверяли", "Not checked yet") }, style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = { updateCheck++ }) { Text(tr("Проверить обновления", "Check for updates")) }
+                        Text(labels.getString(R.string.nav_updates))
+                        Text(updateStatus.ifBlank { labels.getString(R.string.nav_unchecked) }, style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { updateCheck++ }) { Text(labels.getString(R.string.nav_check)) }
                     }
                 },
-                confirmButton = { TextButton(onClick = { showSettings = false }) { Text(tr("Готово", "Done")) } }
+                confirmButton = { TextButton(onClick = { showSettings = false }) { Text(labels.getString(R.string.ui_done)) } }
             )
         }
         if (editingBook != null) {

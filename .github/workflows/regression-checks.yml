@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674" ]
 
 permissions:
   contents: read
@@ -19,16 +19,32 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
+      - run: python3 app/check_locales.py
       - run: gradle testDebugUnitTest
       - run: gradle assembleDebug
+      - name: Compare universal and dual ARM downloads
+        run: |
+          python3 app/apk_sizes.py app/build/outputs/apk/debug/app-debug.apk
+          gradle assembleDebug -PreaderArm=true
+          python3 app/apk_sizes.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Inspect runtime dependencies and merged permissions
+        run: |
+          gradle :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/runtime.txt"
+          grep -E 'mlkit|poi|pdfbox|jsoup|commonmark|bouncycastle|log4j' "$RUNNER_TEMP/runtime.txt" | sort -u | head -80
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest permissions app/build/outputs/apk/debug/app-debug.apk
+      - name: Probe release R8 and resource shrinking
+        continue-on-error: true
+        run: |
+          gradle assembleRelease
+          python3 app/apk_sizes.py app/build/outputs/apk/release/*.apk
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'feature/pdf-formats-674'
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'feature/release-676'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        api: ${{ fromJSON(github.head_ref == 'feature/pdf-formats-674' && '[30,26]' || '[30]') }}
+        api: ${{ fromJSON(github.head_ref == 'feature/release-676' && '[30,26]' || '[30]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -40,10 +56,10 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: github.head_ref == 'feature/pdf-formats-674' && matrix.api == 30
+        if: github.head_ref == 'feature/release-676' && matrix.api == 30
         with:
-          ref: 124e080f0793df051c35c5c17db7bc6e62f69947
-          path: previous674
+          ref: 982eb62236c415d3611c32c25c2d632f28c6f8ff
+          path: previous676
           persist-credentials: false
       - name: Test library entry on a clean Android ${{ matrix.api }} emulator
         run: |
@@ -72,7 +88,7 @@ jobs:
           # First-run immersive-mode education can take focus on Android 8.
           adb shell settings put secure immersive_mode_confirmations confirmed
           gradle connectedDebugAndroidTest || {
-            adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
+            adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
             adb logcat -d -s ORMeasure:I || true
             find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec head -c 4000 {} \;
             exit 1
@@ -81,16 +97,36 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
-          if [ -d previous674 ]; then
+          if [ -d previous676 ]; then
+            adb shell svc wifi disable
+            adb shell svc data disable
+            sleep 4
+          fi
+          adb shell wm size 758x1024
+          adb shell wm density 212
+          adb install -t app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -e viewport small -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
+          adb logcat -d -s ORMeasure:I
+          grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
+          if [ -d previous676 ]; then
+            adb shell svc wifi enable
+            adb shell svc data enable
+            sleep 4
+          fi
+          adb shell wm size reset
+          adb shell wm density reset
+          adb uninstall com.openreader.test
+          adb uninstall com.openreader
+          if [ -d previous676 ]; then
             # Both builds use the runner's debug keystore. Never load signing secrets in PR jobs.
-            # Compile the same test against each dependency graph. Espresso needs
-            # javax.inject in the old test APK, whereas ML Kit now supplies it in-app.
             test_path=app/src/androidTest/java/com/openreader/UpgradeTest.kt
-            cp "$test_path" "previous674/$test_path"
-            GITHUB_RUN_NUMBER=674 gradle -p previous674 assembleDebug assembleDebugAndroidTest
-            GITHUB_RUN_NUMBER=675 gradle assembleDebug assembleDebugAndroidTest
-            adb install -r previous674/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t previous674/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            cp "$test_path" "previous676/$test_path"
+            GITHUB_RUN_NUMBER=676 gradle -p previous676 assembleDebug assembleDebugAndroidTest
+            GITHUB_RUN_NUMBER=677 gradle assembleDebug assembleDebugAndroidTest
+            python3 app/apk_sizes.py previous676/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r previous676/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t previous676/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             upgrade_check() {
               adb shell am instrument -w -e phase "$1" -e class com.openreader.UpgradeTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$1.txt"
               grep -F 'OK (1 test)' "$RUNNER_TEMP/$1.txt"
@@ -101,5 +137,14 @@ jobs:
             upgrade_check after
             # Separate network diagnostic. A missing model is not evidence of a successful translation.
             timeout 180 adb shell am instrument -w -e phase model -e class com.openreader.TranslationProbe com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/model.txt" || true
-            grep -F 'OK (1 test)' "$RUNNER_TEMP/model.txt" || echo "::warning::Real ML Kit translation not verified"
+            if grep -F 'OK (1 test)' "$RUNNER_TEMP/model.txt"; then
+              adb shell svc wifi disable
+              adb shell svc data disable
+              sleep 4
+              timeout 240 adb shell am instrument -w -e phase offline -e class com.openreader.TranslationProbe com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/offline.txt"
+              adb logcat -d -s ORMeasure:I
+              grep -F 'OK (1 test)' "$RUNNER_TEMP/offline.txt"
+            else
+              echo "::warning::Real ML Kit translation not verified"
+            fi
           fi

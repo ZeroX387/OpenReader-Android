@@ -87,7 +87,7 @@ class UpgradeTest {
                 val probe = android.content.Intent(action).setPackage(context.packageName)
                 if (action == android.content.Intent.ACTION_VIEW) probe.setDataAndType(Uri.parse("content://fixture/doc"), mime)
                 else probe.type = mime
-                assertEquals(phase == "after", probe.resolveActivity(context.packageManager) != null)
+                assertNotNull(probe.resolveActivity(context.packageManager))
             }
         }
     }

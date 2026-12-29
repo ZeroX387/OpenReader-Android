@@ -88,7 +88,7 @@ fun ReaderTopBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Outlined.ArrowBack, contentDescription = label("Назад", "Back"))
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_back))
                 }
                 Text(
                     text = title,
@@ -100,7 +100,7 @@ fun ReaderTopBar(
                 if (onEditWord != null) {
                     Box {
                         IconButton(onClick = { onCorrectionMenuChange(true) }) {
-                            Icon(Icons.Outlined.Edit, contentDescription = label("Исправить", "Correct"))
+                            Icon(Icons.Outlined.Edit, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_correct))
                         }
                         DropdownMenu(
                             expanded = correctionMenuOpen,
@@ -132,38 +132,38 @@ fun ReaderTopBar(
                     }
                 }
                 IconButton(onClick = onBookmark) {
-                    Icon(Icons.Outlined.BookmarkBorder, contentDescription = label("Закладка", "Bookmarks"))
+                    Icon(Icons.Outlined.BookmarkBorder, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_bookmark))
                 }
                 if (onSearch != null) IconButton(onClick = onSearch) {
-                    Icon(Icons.Outlined.Search, contentDescription = label("Поиск", "Search"))
+                    Icon(Icons.Outlined.Search, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_search))
                 }
                 if (onContents != null) IconButton(onClick = onContents) {
-                    Icon(Icons.Outlined.FormatListBulleted, contentDescription = label("Оглавление", "Contents"))
+                    Icon(Icons.Outlined.FormatListBulleted, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_contents))
                 }
                 if (showQuotesAction) {
                     var menuOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Outlined.MoreVert, contentDescription = label("Ещё", "More"))
+                            Icon(Icons.Outlined.MoreVert, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_more))
                         }
                         androidx.compose.material3.DropdownMenu(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false }
                         ) {
                             androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(label("Цитаты", "Quotes")) },
+                                text = { Text(com.openreader.uiString(com.openreader.R.string.nav_quotes)) },
                                 leadingIcon = { Icon(Icons.Outlined.FormatQuote, null) },
                                 onClick = { menuOpen = false; onQuotes() }
                             )
                             onTranslate?.let { action ->
-                                DropdownMenuItem(text = { Text(label("Перевести", "Translate")) },
+                                DropdownMenuItem(text = { Text(com.openreader.uiString(com.openreader.R.string.nav_translate)) },
                                     onClick = { menuOpen = false; action() })
                             }
                         }
                     }
                 }
                 IconButton(onClick = onSettings) {
-                    Icon(Icons.Outlined.Settings, contentDescription = label("Настройки", "Settings"))
+                    Icon(Icons.Outlined.Settings, contentDescription = com.openreader.uiString(com.openreader.R.string.ui_settings))
                 }
             }
             if (showTextSizeControls) {
