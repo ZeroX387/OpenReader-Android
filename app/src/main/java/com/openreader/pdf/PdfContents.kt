@@ -80,13 +80,13 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
           catch (_: Exception) { error = true }
     }
     AlertDialog(onDismissRequest = close,
-        title = { Text(label("Страница", "Page") + " ${page + 1} / $count") },
+        title = { Text(com.openreader.uiString(com.openreader.R.string.act_page) + " ${page + 1} / $count") },
         text = {
             Column {
                 TextButton(enabled = scan == null, onClick = { reading = !reading }) {
-                    Text(if (reading) label("Оглавление", "Contents") else label("Выделить текст страницы", "Select page text"))
+                    Text(if (reading) com.openreader.uiString(com.openreader.R.string.nav_contents) else com.openreader.uiString(com.openreader.R.string.act_select))
                 }
-                if (error) Text(label("Слой недоступен или защищён.", "Unavailable or protected."))
+                if (error) Text(com.openreader.uiString(com.openreader.R.string.act_protected))
                 if (reading) {
                     if (!error) text?.let { original ->
                         val value = ocr ?: original
@@ -121,18 +121,18 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
                 } else {
                     val rows = sections.orEmpty()
                     if (sections == null && !error) LinearProgressIndicator()
-                    if (sections != null && rows.isEmpty()) Text(label("Нет встроенного оглавления", "No embedded outline"))
+                    if (sections != null && rows.isEmpty()) Text(com.openreader.uiString(com.openreader.R.string.act_no_outline))
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(rows) { item ->
                             Text("${item.page + 1}  ${item.title}", Modifier.fillMaxWidth().clickable { go(item.page) }
                                 .padding(start = (item.depth * 8).dp, top = 10.dp, bottom = 10.dp))
                         }
                         items(count) { index ->
-                            Text((if (index == page) "● " else "") + label("Страница", "Page") + " ${index + 1}",
+                            Text((if (index == page) "● " else "") + com.openreader.uiString(com.openreader.R.string.act_page) + " ${index + 1}",
                                 Modifier.fillMaxWidth().clickable { go(index) }.padding(vertical = 10.dp))
                         }
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = close) { Text(label("Закрыть", "Close")) } })
+        }, confirmButton = { TextButton(onClick = close) { Text(com.openreader.uiString(com.openreader.R.string.ui_close)) } })
 }

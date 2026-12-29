@@ -2090,7 +2090,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         containerColor = readerInk, contentColor = readerBackground
                                     )
                                 ) {
-                                    Icon(Icons.Outlined.Close, if (englishUi) "Cancel word selection" else "Отменить выбор слова")
+                                    Icon(Icons.Outlined.Close, labels.getString(R.string.act_cancel))
                                 }
                             }
                             if (showControls) {
@@ -2194,7 +2194,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     TextButton(onClick = { selectedCollectionName = null }) {
-                                        Text("‹ Все коллекции")
+                                        Text("‹ " + labels.getString(R.string.ui_collections))
                                     }
                                     Text(selectedCollectionName!!, style = MaterialTheme.typography.titleMedium)
                                 }
@@ -2370,8 +2370,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(selected = notesMode == "Закладки", onClick = { notesMode = "Закладки" }, label = { Text(notesRefresh.let { "Закладки (${allBookmarkRows.size})" }) })
-                                FilterChip(selected = notesMode == "Цитаты", onClick = { notesMode = "Цитаты" }, label = { Text(notesRefresh.let { "Цитаты (${allQuoteRows.size})" }) })
+                                FilterChip(selected = notesMode == "Закладки", onClick = { notesMode = "Закладки" }, label = { Text(notesRefresh.let { labels.getString(R.string.act_bookmarks) + " (${allBookmarkRows.size})" }) })
+                                FilterChip(selected = notesMode == "Цитаты", onClick = { notesMode = "Цитаты" }, label = { Text(notesRefresh.let { labels.getString(R.string.nav_quotes) + " (${allQuoteRows.size})" }) })
                             }
                             if (notesMode == "Закладки") {
                                 if (allBookmarkRows.isEmpty()) Text(com.openreader.uiString(com.openreader.R.string.ui_no_bookmarks_yet_add_one_while_reading))
@@ -2616,7 +2616,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             var saving by remember { mutableStateOf(false) }
             AlertDialog(
                 onDismissRequest = { if (!saving) cancelWordSelection() },
-                title = { Text(if (correctionScope == "local") "Исправить только это место" else "Заменить во всей книге") },
+                title = { Text(if (correctionScope == "local") labels.getString(R.string.act_local) else labels.getString(R.string.act_every)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(
@@ -2626,7 +2626,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             label = { Text(com.openreader.uiString(com.openreader.R.string.ui_new_word)) },
                             singleLine = true
                         )
-                        Text(if (correctionScope == "local") "Изменится только выбранное слово в этом месте." else "Найдено совпадений во всей книге: ${matchCount?.toString() ?: "…"}", style = MaterialTheme.typography.bodySmall)
+                        Text(if (correctionScope == "local") labels.getString(R.string.act_single) else labels.getString(R.string.act_matches) + " ${matchCount?.toString() ?: "…"}", style = MaterialTheme.typography.bodySmall)
                     }
                 },
                 confirmButton = {
@@ -2675,7 +2675,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     italicRanges = inlineStyles.filter { it.italic }.map { it.range }
                                     ReaderSessionCache.put(bookUri, content, italicRanges, inlineStyles, semanticBlocks, semanticResources)
                                     cancelWordSelection()
-                                    android.widget.Toast.makeText(context, "Изменения сохранены", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, labels.getString(R.string.act_saved), android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (e: Exception) {
                                     if (e is kotlinx.coroutines.CancellationException) throw e
                                     error = e.message ?: "Не удалось сохранить исправление."
@@ -2708,7 +2708,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     ReaderSessionCache.put(bookUri, content, italicRanges)
                                     wordToCorrect = null
                                     correctionDraft = ""
-                                    android.widget.Toast.makeText(context, "Исправление удалено", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, labels.getString(R.string.act_deleted), android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (e: Exception) {
                                     error = e.message ?: "Не удалось удалить исправление."
                                 }
@@ -2804,8 +2804,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 text = {
                     Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                         Row {
-                            TextButton(onClick = { notesMode = "Закладки" }) { Text("🔖 Закладки") }
-                            TextButton(onClick = { notesMode = "Цитаты" }) { Text("❝ Цитаты") }
+                            TextButton(onClick = { notesMode = "Закладки" }) { Text(labels.getString(R.string.act_bookmarks)) }
+                            TextButton(onClick = { notesMode = "Цитаты" }) { Text(labels.getString(R.string.nav_quotes)) }
                         }
                         if (notesMode == "Закладки") {
                             if (bookmarks.length() == 0) Text(com.openreader.uiString(com.openreader.R.string.ui_no_bookmarks_yet))
@@ -2817,7 +2817,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         currentBookUri = target.uri
                                         bookmarkPosition = pos
                                         notesBook = null
-                                    }) { Text(com.openreader.uiString(com.openreader.R.string.ui_location) + (i + 1) + " · " + pos + " символ") }
+                                    }) { Text(com.openreader.uiString(com.openreader.R.string.ui_location) + (i + 1) + " · " + pos) }
                                     TextButton(onClick = {
                                         val updated = org.json.JSONArray()
                                         for (j in 0 until bookmarks.length()) if (j != i) updated.put(bookmarks.optInt(j))
@@ -2861,7 +2861,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             AlertDialog(
                 onDismissRequest = { bookToRemove = null },
                 title = { Text(com.openreader.uiString(com.openreader.R.string.ui_remove_book)) },
-                text = { Text("«" + target.title + "» исчезнет из библиотеки OpenReader. Сам файл книги останется на устройстве.") },
+                text = { Text("«" + target.title + "»\n" + labels.getString(R.string.act_remove)) },
                 confirmButton = {
                     TextButton(onClick = {
                         books.removeAll { it.uri == target.uri }

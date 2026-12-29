@@ -99,25 +99,25 @@ internal fun PdfSearchDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(label("Поиск в PDF", "Search PDF")) },
+        title = { Text(com.openreader.uiString(com.openreader.R.string.act_find)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
-                    label = { Text(label("Слово или фраза", "Word or phrase")) },
+                    label = { Text(com.openreader.uiString(com.openreader.R.string.act_query)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 when {
-                    query.isBlank() -> Text(label("Поиск по текстовому слою PDF.", "Search the PDF text layer."))
+                    query.isBlank() -> Text(com.openreader.uiString(com.openreader.R.string.act_layer))
                     state.query != query || state.searching -> CircularProgressIndicator()
-                    state.failed -> Text(label("Не удалось прочитать текст PDF.", "Could not read the PDF text."))
-                    !state.hasText -> Text(label("Текстовый слой не найден. Для сканов нужен OCR.", "No text layer found. Scans require OCR."))
-                    state.hits.isEmpty() -> Text(label("Совпадений нет.", "No matches."))
+                    state.failed -> Text(com.openreader.uiString(com.openreader.R.string.act_error))
+                    !state.hasText -> Text(com.openreader.uiString(com.openreader.R.string.act_scan))
+                    state.hits.isEmpty() -> Text(com.openreader.uiString(com.openreader.R.string.act_none))
                     else -> {
-                        Text(if (state.hits.size == 200) label("Первые 200 совпадений", "First 200 matches")
-                            else label("Совпадений: ${state.hits.size}", "Matches: ${state.hits.size}"))
+                        Text(if (state.hits.size == 200) com.openreader.uiString(com.openreader.R.string.act_first)
+                            else com.openreader.uiString(com.openreader.R.string.act_matches) + " " + state.hits.size)
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
                             items(state.hits) { hit ->
                                 Text(
@@ -130,6 +130,6 @@ internal fun PdfSearchDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(label("Закрыть", "Close")) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(com.openreader.uiString(com.openreader.R.string.ui_close)) } }
     )
 }

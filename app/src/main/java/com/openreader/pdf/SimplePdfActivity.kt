@@ -205,16 +205,16 @@ class SimplePdfActivity : ComponentActivity() {
                     if (showBookmarks) {
                         AlertDialog(
                             onDismissRequest = { showBookmarks = false },
-                            title = { Text(if (english) "PDF bookmarks" else "Закладки PDF") },
+                            title = { Text(com.openreader.uiString(com.openreader.R.string.act_pdfbookmarks)) },
                             text = {
                                 Column(
                                     Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    if (bookmarks.isEmpty()) Text(if (english) "No bookmarks yet." else "Закладок пока нет.")
+                                    if (bookmarks.isEmpty()) Text(com.openreader.uiString(com.openreader.R.string.ui_no_bookmarks_yet))
                                     bookmarks.forEach { page ->
                                         Text(
-                                            if (english) "Page ${page + 1}" else "Страница ${page + 1}",
+                                            com.openreader.uiString(com.openreader.R.string.act_page) + " ${page + 1}",
                                             Modifier.fillMaxWidth().clickable {
                                                 showBookmarks = false
                                                 showPage(page)
@@ -230,19 +230,19 @@ class SimplePdfActivity : ComponentActivity() {
                                     progressPrefs.edit().putStringSet(key, bookmarks.map { it.toString() }.toSet()).apply()
                                     showBookmarks = false
                                 }, enabled = pageCount > 0) {
-                                    Text(if (english) "Add current page" else "Добавить текущую страницу")
+                                    Text(com.openreader.uiString(com.openreader.R.string.act_current))
                                 }
                             },
-                            dismissButton = { TextButton(onClick = { showBookmarks = false }) { Text(if (english) "Close" else "Закрыть") } }
+                            dismissButton = { TextButton(onClick = { showBookmarks = false }) { Text(com.openreader.uiString(com.openreader.R.string.ui_close)) } }
                         )
                     }
                     if (showAppearanceSettings) {
                         AlertDialog(
                             onDismissRequest = { showAppearanceSettings = false },
-                            title = { Text(if (english) "PDF settings" else "Настройки PDF") },
+                            title = { Text(com.openreader.uiString(com.openreader.R.string.act_settings)) },
                             text = {
                                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                                    Text(if (english) "Page scale" else "Масштаб страницы", style = MaterialTheme.typography.titleSmall)
+                                    Text(com.openreader.uiString(com.openreader.R.string.act_scale), style = MaterialTheme.typography.titleSmall)
                                     androidx.compose.foundation.layout.Row(
                                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                                     ) {
@@ -252,14 +252,14 @@ class SimplePdfActivity : ComponentActivity() {
                                                 updateFitMode(false)
                                             }
                                         )
-                                        Text(if (english) "Fit width" else "По ширине")
+                                        Text(com.openreader.uiString(com.openreader.R.string.act_width))
                                         androidx.compose.material3.RadioButton(
                                             selected = fitToPage,
                                             onClick = {
                                                 updateFitMode(true)
                                             }
                                         )
-                                        Text(if (english) "Fit page" else "Целиком")
+                                        Text(com.openreader.uiString(com.openreader.R.string.act_fit))
                                     }
                                     com.openreader.ui.ReaderAppearanceSettings(
                                         readerTheme = readerThemeState.value,
@@ -280,7 +280,7 @@ class SimplePdfActivity : ComponentActivity() {
                                     )
                                 }
                             },
-                            confirmButton = { TextButton(onClick = { showAppearanceSettings = false }) { Text(if (english) "Done" else "Готово") } }
+                            confirmButton = { TextButton(onClick = { showAppearanceSettings = false }) { Text(com.openreader.uiString(com.openreader.R.string.ui_done)) } }
                         )
                     }
                 }
@@ -288,7 +288,7 @@ class SimplePdfActivity : ComponentActivity() {
         }
 
         bottomBar = ComposeView(this).apply {
-            setContent {
+            setContent { com.openreader.UiLanguage {
                 MaterialTheme(colorScheme = pdfColors(readerThemeState.value)) {
                     val english = (getSharedPreferences("openreader", MODE_PRIVATE).getString("language", "system")
                         .let { if (it == "system") resources.configuration.locales[0].language else it }) != "ru"
@@ -300,7 +300,7 @@ class SimplePdfActivity : ComponentActivity() {
                                 TextButton(onClick = { changeZoom(zoom + 0.5f) }, enabled = zoomState.floatValue < 4f) { Text("+") }
                                 TextButton(onClick = {
                                     if (fitToPage) updateFitMode(false) else changeZoom(1f)
-                                }) { Text(if (english) "Fit width" else "По ширине") }
+                                }) { Text(com.openreader.uiString(com.openreader.R.string.act_width)) }
                             }
                             com.openreader.ui.ReaderBottomBar(
                                 pageIndex = pageIndexState.intValue,
@@ -313,7 +313,7 @@ class SimplePdfActivity : ComponentActivity() {
                         }
                     }
                 }
-            }
+            } }
         }
 
         // Reserve the measured controls even when invisible so the page matrix,

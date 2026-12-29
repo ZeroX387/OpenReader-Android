@@ -41,13 +41,24 @@ class PdfLoadTest {
                 canvas.drawColor(android.graphics.Color.WHITE)
                 canvas.drawText("Scan only", 60f, 180f, android.graphics.Paint().apply { textSize = 84f })
                 val scan = JPEGFactory.createFromImage(doc, bitmap)
+                // Distinct noisy pages guard against an unrealistically tiny deduplicated PDF.
+                val noise = java.util.Random(676)
+                val row = IntArray(bitmap.width)
+                val photos = List(4) {
+                    for (y in 0 until bitmap.height) {
+                        for (x in row.indices) row[x] = noise.nextInt() or 0xff000000.toInt()
+                        bitmap.setPixels(row, 0, row.size, 0, y, row.size, 1)
+                    }
+                    JPEGFactory.createFromImage(doc, bitmap)
+                }
                 bitmap.recycle()
                 repeat(300) { n ->
                     val page = PDPage(if (n % 3 == 0) PDRectangle.A4 else PDRectangle.LETTER)
                     if (n % 5 == 0 && n % 10 != 0) page.rotation = 90
                     doc.addPage(page)
                     PDPageContentStream(doc, page).use { stream ->
-                        if (n % 10 == 0) stream.drawImage(scan, 0f, 0f, 540f, 720f)
+                        if (n % 10 == 0) stream.drawImage(
+                            if (n == 10) scan else photos[(n / 10) % photos.size], 0f, 0f, 540f, 720f)
                         else {
                             stream.beginText()
                             stream.setFont(PDType1Font.HELVETICA, 10f)
@@ -63,6 +74,7 @@ class PdfLoadTest {
                 }
                 doc.save(file)
             }
+            assertTrue("bytes=" + file.length(), file.length() > 5_000_000)
             val uri = Uri.fromFile(file)
             val prefs = context.getSharedPreferences("pdf_progress", 0)
             val key = uri.toString().hashCode()
@@ -98,6 +110,10 @@ class PdfLoadTest {
                 scenario.recreate()
                 waitPage()
                 scenario.onActivity { assertEquals(before, it.viewportSnapshot) }
+            }
+            if (android.os.Build.VERSION.SDK_INT == 30 &&
+                InstrumentationRegistry.getArguments().getString("viewport") == "small") {
+                check(context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork == null)
             }
             val recognized = runBlocking { scanPage(context, file, 10) }
             assertTrue("OCR fixture: $recognized", recognized.contains("Scan", ignoreCase = true))

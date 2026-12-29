@@ -88,7 +88,7 @@ jobs:
           # First-run immersive-mode education can take focus on Android 8.
           adb shell settings put secure immersive_mode_confirmations confirmed
           gradle connectedDebugAndroidTest || {
-            adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
+            adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
             adb logcat -d -s ORMeasure:I || true
             find app/build/outputs/androidTest-results -name 'TEST-*.xml' -exec head -c 4000 {} \;
             exit 1
@@ -97,17 +97,23 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
-          adb shell svc wifi disable
-          adb shell svc data disable
+          if [ -d previous676 ]; then
+            adb shell svc wifi disable
+            adb shell svc data disable
+            sleep 4
+          fi
           adb shell wm size 758x1024
           adb shell wm density 212
           adb install -t app/build/outputs/apk/debug/app-debug.apk
           adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell am instrument -w -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
+          adb shell am instrument -w -e viewport small -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
           adb logcat -d -s ORMeasure:I
           grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
-          adb shell svc wifi enable
-          adb shell svc data enable
+          if [ -d previous676 ]; then
+            adb shell svc wifi enable
+            adb shell svc data enable
+            sleep 4
+          fi
           adb shell wm size reset
           adb shell wm density reset
           adb uninstall com.openreader.test
