@@ -188,4 +188,5 @@
     <string name="act_scan">No text layer found. Scans require OCR.</string>
     <string name="act_none">No matches.</string>
     <string name="act_first">First 200 matches</string>
+    <string name="rc_summary">PDF search, offline Latin OCR, translation and chapter export.</string>
 </resources>

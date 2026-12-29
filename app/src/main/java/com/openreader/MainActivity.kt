@@ -1162,7 +1162,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var updateStatus by remember { mutableStateOf("") }
     var updateCheck by remember { mutableIntStateOf(0) }
     LaunchedEffect(updateCheck) {
-        if (updateCheck == 0) return@LaunchedEffect
+        if (!BuildConfig.DEBUG || updateCheck == 0) return@LaunchedEffect
         updateStatus = tr("Проверяем...", "Checking…")
         try {
             val latest = withContext(Dispatchers.IO) {
@@ -1233,7 +1233,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     previousVersion != null && compareVersions(version, previousVersion) > 0)
         }
         .sortedWith { a, b -> compareVersions(a.key, b.key) }
-    val currentReleaseNotes = if (missedReleaseNotes.isEmpty()) {
+    val currentReleaseNotes = if (appVersion == "0.4.20-rc1") labels.getString(R.string.rc_summary) else if (missedReleaseNotes.isEmpty()) {
         releaseNotes[appVersion] ?: "Обновление OpenReader $appVersion."
     } else missedReleaseNotes.joinToString("\n\n") { (version, description) -> "$version — $description" }
     var showWhatsNew by remember { mutableStateOf(prefs.getString("last_seen_version", null) != appVersion) }
@@ -1432,7 +1432,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 if (e !is Exception && e !is OutOfMemoryError && e !is StackOverflowError) throw e
                 if (e !is kotlinx.coroutines.CancellationException) {
                     // Log the failure type without file names, book content or exception messages.
-                    android.util.Log.e("OpenReaderReader", "Import failed (${book.format}): ${e.javaClass.simpleName}")
+                    if (com.openreader.BuildConfig.DEBUG) android.util.Log.e("OpenReaderReader", "Import failed (${book.format}): ${e.javaClass.simpleName}")
                 }
                 // LaunchedEffect is cancelled when its key changes or it leaves composition.
                 // Do not turn normal cancellation into a visible file-opening error.
@@ -1830,7 +1830,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             } catch (e: Exception) {
                                                 if (e is kotlinx.coroutines.CancellationException ||
                                                     readerTextStyle.textAlign != TextAlign.Justify) throw e
-                                                android.util.Log.w("OpenReader", "Justification fallback: ${e.javaClass.simpleName}")
+                                                if (com.openreader.BuildConfig.DEBUG) android.util.Log.w("OpenReader", "Justification fallback: ${e.javaClass.simpleName}")
                                                 measurePages(readerTextStyle.copy(textAlign = TextAlign.Start))
                                                     .copy(forceStartAlignment = true)
                                             }
@@ -1838,7 +1838,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     } } catch (e: Throwable) {
                                         if (e is kotlinx.coroutines.CancellationException) throw e
                                         if (e !is Exception && e !is OutOfMemoryError && e !is StackOverflowError) throw e
-                                        android.util.Log.e("OpenReader", "Pagination failed: ${e.javaClass.simpleName}")
+                                        if (com.openreader.BuildConfig.DEBUG) android.util.Log.e("OpenReader", "Pagination failed: ${e.javaClass.simpleName}")
                                         paginationError = if (e is OutOfMemoryError) {
                                             "Не хватило памяти для отображения книги."
                                         } else "Не удалось подготовить страницы книги."
@@ -2874,7 +2874,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 dismissButton = { TextButton(onClick = { bookToRemove = null }) { Text(com.openreader.uiString(com.openreader.R.string.ui_cancel)) } }
             )
         }
-        if (availableUpdate != null && !showWhatsNew) {
+        if (BuildConfig.DEBUG && availableUpdate != null && !showWhatsNew) {
             AlertDialog(
                 onDismissRequest = { prefs.edit().putString("update_notice_seen", availableUpdate).apply(); availableUpdate = null },
                 title = { Text(com.openreader.uiString(com.openreader.R.string.ui_update_available)) },
@@ -3012,9 +3012,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         HorizontalDivider()
-                        Text(labels.getString(R.string.nav_updates))
-                        Text(updateStatus.ifBlank { labels.getString(R.string.nav_unchecked) }, style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = { updateCheck++ }) { Text(labels.getString(R.string.nav_check)) }
+                        if (BuildConfig.DEBUG) {
+                            Text(labels.getString(R.string.nav_updates))
+                            Text(updateStatus.ifBlank { labels.getString(R.string.nav_unchecked) }, style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = { updateCheck++ }) { Text(labels.getString(R.string.nav_check)) }
+                        }
                     }
                 },
                 confirmButton = { TextButton(onClick = { showSettings = false }) { Text(labels.getString(R.string.ui_done)) } }

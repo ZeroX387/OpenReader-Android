@@ -49,6 +49,10 @@ class UpgradeTest {
             assertEquals("v4", version())
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            if (phase == "after") {
+                ui.waitUntil(20000) { ui.onAllNodesWithText("Понятно").fetchSemanticsNodes().isNotEmpty() }
+                ui.onNodeWithText("Понятно").performClick()
+            }
             ui.waitUntil(30000) {
                 index.isFile && version() == "v4" &&
                     ui.onAllNodesWithText("Глава 1133", substring = true).fetchSemanticsNodes().isNotEmpty()

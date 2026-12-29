@@ -188,4 +188,5 @@
     <string name="act_scan">Keine Textebene. OCR erforderlich.</string>
     <string name="act_none">Keine Treffer.</string>
     <string name="act_first">Erste 200 Treffer</string>
+    <string name="rc_summary">PDF-Suche, Offline-Texterkennung für lateinische Schrift, Übersetzung und Kapitelexport.</string>
 </resources>

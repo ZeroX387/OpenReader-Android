@@ -247,7 +247,7 @@ class KF8Book(
                 fdstTableEnds!![i] = fdstBuffer.readUInt32()
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            if (com.openreader.BuildConfig.DEBUG) e.printStackTrace()
         }
     }
 

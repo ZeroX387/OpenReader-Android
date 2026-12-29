@@ -503,7 +503,7 @@ class SimplePdfActivity : ComponentActivity() {
                     showPage(saved)
                 }
             } catch (error: Throwable) {
-                android.util.Log.e("OpenReaderPDF", "Open failed " + error.javaClass.simpleName)
+                if (com.openreader.BuildConfig.DEBUG) android.util.Log.e("OpenReaderPDF", "Open failed " + error.javaClass.simpleName)
                 mainHandler.post {
                     if (!destroyed) {
                         progress.visibility = View.GONE

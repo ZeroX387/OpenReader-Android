@@ -43,7 +43,7 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
         if (e is kotlinx.coroutines.CancellationException) throw e
         if (e is DocImportException) throw e
         // POI messages may include file paths or directory entries. MainActivity logs this error.
-        android.util.Log.e("OpenReaderDOC", "DOC import failed: ${e.javaClass.simpleName}")
+        if (com.openreader.BuildConfig.DEBUG) android.util.Log.e("OpenReaderDOC", "DOC import failed: ${e.javaClass.simpleName}")
         throw DocImportException("Не удалось прочитать DOC. Проверьте доступ к файлу и формат документа.")
     } finally {
         if (existingFile == null) inputFile.delete()

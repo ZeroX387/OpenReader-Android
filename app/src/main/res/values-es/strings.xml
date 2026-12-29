@@ -188,4 +188,5 @@
     <string name="act_scan">No hay texto. Usa OCR.</string>
     <string name="act_none">Sin coincidencias.</string>
     <string name="act_first">Primeras 200 coincidencias</string>
+    <string name="rc_summary">Búsqueda en PDF, OCR latino sin conexión, traducción y exportación con capítulos.</string>
 </resources>

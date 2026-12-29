@@ -190,4 +190,5 @@
     <string name="act_scan">Текстовый слой не найден. Для сканов нужен OCR.</string>
     <string name="act_none">Совпадений нет.</string>
     <string name="act_first">Первые 200 совпадений</string>
+    <string name="rc_summary">Поиск по PDF, распознавание латиницы без сети, перевод и экспорт с главами.</string>
 </resources>

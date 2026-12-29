@@ -7,7 +7,7 @@
         android:requestLegacyExternalStorage="true"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:label="OpenReader beta"
+        android:label="OpenReader"
         android:icon="@drawable/openreader_icon"
         android:roundIcon="@drawable/openreader_icon"
         android:supportsRtl="true"

@@ -187,4 +187,5 @@
     <string name="act_scan">没有文本层，请使用 OCR。</string>
     <string name="act_none">无匹配项。</string>
     <string name="act_first">前 200 条结果</string>
+    <string name="rc_summary">PDF 搜索、离线拉丁字母识别、翻译和章节导出。</string>
 </resources>
