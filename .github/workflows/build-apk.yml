@@ -3,7 +3,7 @@ name: Build OpenReader APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "fix/reader-formats-regression-631" ]
+    branches: [ "main", "fix/reader-formats-regression-631", "build/pr-11-stage2-apk" ]
     tags: [ "v*" ]
 
 permissions:
