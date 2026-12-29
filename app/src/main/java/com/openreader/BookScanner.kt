@@ -68,12 +68,12 @@ internal fun scanBookFoldersDetailed(
             resolver.query(childrenUri, columns, null, null, null)
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
-            android.util.Log.w("OpenReaderScanner", "Failed to query a selected folder: ${error.javaClass.simpleName}")
+            if (com.openreader.BuildConfig.DEBUG) android.util.Log.w("OpenReaderScanner", "Failed to query a selected folder: ${error.javaClass.simpleName}")
             inaccessibleFolderCount++
             return
         }
         if (cursor == null) {
-            android.util.Log.w("OpenReaderScanner", "ContentResolver returned a null folder cursor")
+            if (com.openreader.BuildConfig.DEBUG) android.util.Log.w("OpenReaderScanner", "ContentResolver returned a null folder cursor")
             inaccessibleFolderCount++
             return
         }
@@ -83,7 +83,7 @@ internal fun scanBookFoldersDetailed(
             val nameColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             val mimeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
             if (idColumn < 0 || nameColumn < 0) {
-                android.util.Log.w("OpenReaderScanner", "Folder cursor is missing required columns")
+                if (com.openreader.BuildConfig.DEBUG) android.util.Log.w("OpenReaderScanner", "Folder cursor is missing required columns")
                 inaccessibleFolderCount++
                 return
             }
@@ -125,7 +125,7 @@ internal fun scanBookFoldersDetailed(
             walk(treeUri, rootId, 0)
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
-            android.util.Log.w("OpenReaderScanner", "Failed to access a selected folder: ${error.javaClass.simpleName}")
+            if (com.openreader.BuildConfig.DEBUG) android.util.Log.w("OpenReaderScanner", "Failed to access a selected folder: ${error.javaClass.simpleName}")
             inaccessibleFolderCount++
         }
     }

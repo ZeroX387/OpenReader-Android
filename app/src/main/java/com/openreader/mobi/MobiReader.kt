@@ -55,7 +55,7 @@ class MobiReader {
                     kf8BoundaryOffset = boundary
                     isKF8 = true
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    if (com.openreader.BuildConfig.DEBUG) e.printStackTrace()
                 }
             }
         }

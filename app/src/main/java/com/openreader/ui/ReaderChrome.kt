@@ -1,6 +1,7 @@
 package com.openreader.ui
 
 import com.openreader.R
+import com.openreader.uiString
 import com.openreader.PAGE_KEYS
 import com.openreader.REVERSE_PAGE_KEYS
 import androidx.compose.foundation.selection.toggleable
@@ -110,8 +111,8 @@ fun ReaderTopBar(
                                 leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                                 text = {
                                     Column {
-                                        Text(label("Локальная правка", "Local correction"))
-                                        Text(label("Только выбранное место", "Selected occurrence only"),
+                                        Text(uiString(R.string.rc_local_edit))
+                                        Text(uiString(R.string.rc_selected_only),
                                             style = MaterialTheme.typography.bodySmall)
                                     }
                                 },
@@ -121,8 +122,8 @@ fun ReaderTopBar(
                                 leadingIcon = { Icon(Icons.Outlined.FindReplace, null) },
                                 text = {
                                     Column {
-                                        Text(label("Глобальная замена", "Global replacement"))
-                                        Text(label("Все совпадения в книге", "All occurrences in the book"),
+                                        Text(uiString(R.string.rc_global_edit))
+                                        Text(uiString(R.string.rc_all_matches),
                                             style = MaterialTheme.typography.bodySmall)
                                     }
                                 },
@@ -177,10 +178,10 @@ fun ReaderTopBar(
                         TextButton(onClick = { alignmentMenuExpanded.value = true }) {
                             Text(
                                 when (textAlignment) {
-                                    "start" -> label("☰ Слева", "☰ Left")
-                                    "center" -> label("☷ По центру", "☷ Center")
-                                    "end" -> label("☷ Справа", "☷ Right")
-                                    else -> label("☷ По ширине", "☷ Justify")
+                                    "start" -> "☰ " + uiString(R.string.rc_left)
+                                    "center" -> "☷ " + uiString(R.string.rc_center)
+                                    "end" -> "☷ " + uiString(R.string.rc_right)
+                                    else -> "☷ " + uiString(R.string.rc_justify)
                                 }
                             )
                         }
@@ -189,10 +190,10 @@ fun ReaderTopBar(
                             onDismissRequest = { alignmentMenuExpanded.value = false }
                         ) {
                             listOf(
-                                "start" to label("По левому краю", "Left aligned"),
-                                "center" to label("По центру", "Centered"),
-                                "end" to label("По правому краю", "Right aligned"),
-                                "justify" to label("По ширине", "Justified")
+                                "start" to uiString(R.string.rc_left),
+                                "center" to uiString(R.string.rc_center),
+                                "end" to uiString(R.string.rc_right),
+                                "justify" to uiString(R.string.rc_justify)
                             ).forEach { (value, label) ->
                                 androidx.compose.material3.DropdownMenuItem(
                                     text = { Text(label) },
@@ -248,15 +249,15 @@ fun ReaderBottomBar(
             ) {
                 TextButton(onClick = onPrevious, enabled = safeCount > 0 && safeIndex > 0) {
                     Icon(Icons.Outlined.ChevronLeft, contentDescription = null)
-                    Text(if (english) "Previous" else "Назад")
+                    Text(uiString(R.string.rc_previous))
                 }
                 Text(
-                    if (safeCount > 0) "${safeIndex + 1} / $safeCount" else if (english) "Loading…" else "Загрузка книги…",
+                    if (safeCount > 0) "${safeIndex + 1} / $safeCount" else uiString(R.string.rc_loading),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(onClick = onNext, enabled = safeCount > 0 && safeIndex < safeCount - 1) {
-                    Text(if (english) "Next" else "Вперёд")
+                    Text(uiString(R.string.rc_next))
                     Icon(Icons.Outlined.ChevronRight, contentDescription = null)
                 }
             }
@@ -289,8 +290,8 @@ private fun PageKeySettings() {
     }
     if (enabled) {
         Text(
-            if (reverse) "Page Up и громкость + вперёд, Page Down и громкость − назад."
-            else "Page Up и громкость + назад, Page Down и громкость − вперёд.",
+            if (reverse) uiString(R.string.rc_reverse_keys)
+            else uiString(R.string.rc_normal_keys),
             style = MaterialTheme.typography.bodySmall
         )
         Row(
@@ -346,7 +347,7 @@ fun ReaderAppearanceSettings(
     ) {
         PageKeySettings()
         Text(com.openreader.uiString(com.openreader.R.string.ui_page_color), style = MaterialTheme.typography.titleSmall)
-        listOf("paper" to "Бумажный", "light" to "Белый", "sepia" to "Сепия", "dark" to "Тёмный").forEach { (value, label) ->
+        listOf("paper" to uiString(R.string.rc_paper), "light" to uiString(R.string.rc_white), "sepia" to uiString(R.string.rc_sepia), "dark" to uiString(R.string.rc_dark)).forEach { (value, label) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.RadioButton(
                     selected = readerTheme == value,
@@ -367,7 +368,7 @@ fun ReaderAppearanceSettings(
                 androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                     Text(com.openreader.uiString(com.openreader.R.string.ui_hyphenation))
                     Text(
-                        "Автоматически по правилам языка",
+                        uiString(R.string.rc_hyphen),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -415,7 +416,7 @@ fun ReaderAppearanceSettings(
                 androidx.compose.material3.OutlinedButton(onClick = { fontMenuExpanded.value = true }) {
                     Text(
                         fontOptions.firstOrNull { it.first == fontChoice }?.second
-                            ?: if (fontChoice == "custom" && hasCustomFont) "Мой шрифт" else "Merriweather"
+                            ?: if (fontChoice == "custom" && hasCustomFont) uiString(R.string.ui_my_font) else "Merriweather"
                     )
                 }
                 androidx.compose.material3.DropdownMenu(
@@ -455,7 +456,7 @@ fun ReaderAppearanceSettings(
                 else -> Typeface.DEFAULT
             }
             Text(
-                "Однажды в студёную зимнюю пору\nЯ из лесу вышел; был сильный мороз.\nИдёт себе лесом, глядит — поднимается солнце.",
+                uiString(R.string.rc_sample),
                 fontFamily = if (fontChoice == "merriweather") androidx.compose.ui.text.font.FontFamily(
                     androidx.compose.ui.text.font.Font(R.font.merriweather_regular),
                     androidx.compose.ui.text.font.Font(R.font.merriweather_italic, androidx.compose.ui.text.font.FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
@@ -474,14 +475,14 @@ fun ReaderAppearanceSettings(
                 Modifier.fillMaxWidth().background(pageBackground).padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
             ) {
                 Text(
-                    "Это пример страницы книги с едиными компактными отступами.",
+                    uiString(R.string.rc_example),
                     fontSize = 14.sp, color = pageInk, lineHeight = 21.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Justify
                 )
             }
         } else {
             Text(
-                "Для PDF размер и расположение текста определяются самим документом. Его масштаб меняется жестом увеличения.",
+                uiString(R.string.rc_fixed),
                 style = MaterialTheme.typography.bodySmall
             )
         }

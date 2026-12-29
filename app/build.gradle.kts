@@ -12,8 +12,11 @@ android {
     packaging { jniLibs.useLegacyPackaging = true }
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // POI has desktop AWT references, Log4j optional OSGi paths and PDFBox
+            // an optional JPEG2000 codec. Never hide these with blanket -dontwarn.
+            isDebuggable = false
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
@@ -26,11 +29,12 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 4) + 100
-        versionName = "0.4.19-beta"
+        versionName = "0.4.20-rc1"
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -43,6 +47,7 @@ android {
 }
 
 dependencies {
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.jsoup:jsoup:1.18.3")

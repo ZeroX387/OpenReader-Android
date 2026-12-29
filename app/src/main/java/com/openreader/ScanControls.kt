@@ -62,7 +62,11 @@ internal fun ScanControls(
                         books.addAll(newBooks)
                     }
                     report(strings.getString(R.string.reader_found_s_new_s, result.books.size, newBooks.size) +
-                        describeScanWarnings(result).joinToString(". "))
+                        buildList {
+                            if (result.depthLimitReached) add(strings.getString(R.string.rc_depth))
+                            if (result.bookLimitReached) add(strings.getString(R.string.rc_limit))
+                            if (result.inaccessibleFolderCount > 0) add(strings.getString(R.string.rc_folders) + " " + result.inaccessibleFolderCount)
+                        }.joinToString(". "))
                     break
                 }
             } catch (cancelled: CancellationException) {

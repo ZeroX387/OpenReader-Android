@@ -36,7 +36,7 @@ internal fun Translator.convert(text: String): String =
 internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?, pdf: File?, chapters: List<ReaderChapter> = emptyList(), close: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    fun t(ru: String, en: String) = if (english) en else ru
+    val strings = uiResources()
     var from by remember { mutableStateOf(if (english) "ru" else "en") }
     var to by remember { mutableStateOf(if (english) "en" else "ru") }
     var field by remember { mutableStateOf(TextFieldValue(excerpt)) }
@@ -53,8 +53,8 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
                         else file.inputStream().use { it.copyTo(out) }
                     }
                 }
-                status = t("Копия сохранена", "Copy saved")
-            } catch (_: Exception) { status = t("Ошибка записи", "Could not save") }
+                status = strings.getString(R.string.rc_saved_copy)
+            } catch (_: Exception) { status = strings.getString(R.string.rc_write_error) }
             finally { job = null }
         }
     }
@@ -64,7 +64,7 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
         val selection = field.selection
         val source = if (selection.collapsed) field.text else field.text.substring(selection.min, selection.max)
         ready = null
-        status = t("Подготовка модели…", "Preparing model…")
+        status = strings.getString(R.string.rc_preparing)
         job = scope.launch {
             try {
                 val result = withModel(from, to) { model ->
@@ -72,7 +72,7 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
                     suspend fun process(pages: Sequence<String>) =
                         translatedCopy(File(context.cacheDir, "translations"), "$from-$to", pages, { n ->
                             if (n == 1 || n % 10 == 0) scope.launch {
-                                status = t("Переведено блоков", "Blocks translated") + " $n"
+                                status = strings.getString(R.string.rc_blocks) + " $n"
                             }
                         }) { model.convert(it) }
                     val copy = if (pdf == null) process(sequenceOf(requireNotNull(book)))
@@ -85,24 +85,22 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
                             stripper.getText(doc)
                         })
                     }
-                    t("Копия готова", "Copy ready") to copy
+                    strings.getString(R.string.rc_ready) to copy
                 }
                 ensureActive()
                 ready = result.second
                 status = result.first
             } catch (e: CancellationException) { throw e }
               catch (_: Exception) {
-                status = t("Не удалось перевести. Проверьте модель, сеть и доступ к тексту.",
-                    "Translation failed. Check model, network and text access.")
+                status = strings.getString(R.string.rc_translation_error)
             } finally { job = null }
         }
     }
     AlertDialog(onDismissRequest = { job?.cancel(); close() },
-        title = { Text(t("Перевод", "Translation")) },
+        title = { Text(strings.getString(R.string.rc_translation)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(t("Выделите часть текста или переведите весь показанный отрывок.",
-                    "Select text or translate the entire excerpt shown."))
+                Text(strings.getString(R.string.rc_selection))
                 OutlinedTextField(field, { field = it }, readOnly = true, maxLines = 5)
                 @Composable fun language(label: String, code: String, set: (String) -> Unit) {
                     var expanded by remember { mutableStateOf(false) }
@@ -110,40 +108,39 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
                         TextButton(enabled = job == null, onClick = { expanded = true }) { Text("$label $code ▾") }
                         DropdownMenu(expanded, { expanded = false }) {
                             listOf("ru", "en", "zh", "de", "es", "fr", "ja").forEach { item ->
-                                DropdownMenuItem(text = { Text(java.util.Locale.forLanguageTag(item).displayName) },
+                                DropdownMenuItem(text = { Text(java.util.Locale.forLanguageTag(item).getDisplayName(strings.configuration.locales[0])) },
                                     onClick = { set(item); status = ""; ready = null; expanded = false })
                             }
                         }
                     }
                 }
                 Row {
-                    language(t("С", "From"), from) { from = it }
-                    language(t("На", "To"), to) { to = it }
+                    language(strings.getString(R.string.rc_from), from) { from = it }
+                    language(strings.getString(R.string.rc_to), to) { to = it }
                 }
-                Text(t("При запуске Google ML Kit скачает нужные модели (около 30 МБ каждая). Текст обрабатывается на устройстве. Возможна отправка технических данных Google.",
-                    "Starting downloads missing Google ML Kit models (about 30 MB each). Text stays on device. Google may receive technical diagnostics."))
-                if (pdf != null) Text(t("Только текст PDF без сканов и вёрстки.", "PDF text only, no scans or layout."))
+                Text(strings.getString(R.string.rc_download))
+                if (pdf != null) Text(strings.getString(R.string.rc_text_only))
                 if (job == null) {
-                    Button(enabled = from != to, onClick = { start(false) }) { Text(t("Перевести отрывок", "Translate excerpt")) }
+                    Button(enabled = from != to, onClick = { start(false) }) { Text(strings.getString(R.string.rc_excerpt)) }
                     Button(enabled = from != to, onClick = { start(true) }) {
-                        Text(t("Весь текст в TXT / продолжить", "Entire text to TXT / resume"))
+                        Text(strings.getString(R.string.rc_whole))
                     }
                     if (book != null && ready != null && chapters.isNotEmpty()) {
                         TextButton(onClick = { htmlExport.launch("translation-$to.html") }) {
-                            Text(t("Сохранить HTML с главами", "Save HTML with chapters"))
+                            Text(strings.getString(R.string.rc_html))
                         }
                     }
                     ready?.let { TextButton(onClick = { export.launch("translation-$to.txt") }) {
-                        Text(t("Сохранить копию", "Save copy"))
+                        Text(strings.getString(R.string.rc_copy))
                     } }
                 } else LinearProgressIndicator()
                 Text(status)
                 Text("Translated by Google", style = MaterialTheme.typography.labelSmall)
                 var terms by remember { mutableStateOf(false) }
-                TextButton(onClick = { terms = !terms }) { Text(t("О машинном переводе", "Translation disclaimer")) }
+                TextButton(onClick = { terms = !terms }) { Text(strings.getString(R.string.rc_disclaimer)) }
                 if (terms) Text("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.")
             }
         }, confirmButton = { TextButton(onClick = { job?.cancel(); close() }) {
-            Text(if (job == null) t("Закрыть", "Close") else t("Отмена", "Cancel"))
+            Text(if (job == null) strings.getString(R.string.ui_close) else strings.getString(R.string.ui_cancel))
         } })
 }

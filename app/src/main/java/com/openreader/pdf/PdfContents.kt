@@ -55,6 +55,7 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
     var text by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var scan by remember { mutableStateOf<Job?>(null) }
+    var installed by remember { mutableStateOf(russianModel(context).isFile) }
     var attempted by remember { mutableStateOf(false) }
     var ocr by remember { mutableStateOf<String?>(null) }
     var translating by remember { mutableStateOf(false) }
@@ -98,17 +99,22 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
                                 }
                             } else {
                                 if (attempted) Text(com.openreader.uiString(com.openreader.R.string.scan_failed))
-                                TextButton(onClick = {
+                                fun start(russian: Boolean) {
                                     attempted = false
                                     scan = scope.launch {
                                         try {
-                                            ocr = scanPage(context, file, page).takeIf { it.isNotBlank() }
+                                            ocr = scanPage(context, file, page, russian, russian && !installed).takeIf { it.isNotBlank() }
                                         } catch (e: CancellationException) { throw e }
                                           catch (_: Exception) { ocr = null }
+                                        installed = russianModel(context).isFile
                                         attempted = true
                                         scan = null
                                     }
-                                }) { Text(com.openreader.uiString(com.openreader.R.string.scan_latin)) }
+                                }
+                                TextButton(onClick = { start(false) }) { Text(com.openreader.uiString(com.openreader.R.string.scan_latin)) }
+                                TextButton(onClick = { start(true) }) {
+                                    Text(com.openreader.uiString(if (installed) com.openreader.R.string.ocr_ru else com.openreader.R.string.ocr_install))
+                                }
                             }
                         } else {
                             if (ocr != null) Text(com.openreader.uiString(com.openreader.R.string.scan_result))

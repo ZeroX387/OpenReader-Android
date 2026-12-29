@@ -53,7 +53,7 @@ internal fun ReaderNavigationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(if (mode == ReaderNavigationMode.CONTENTS) label("Оглавление", "Contents") else label("Поиск в книге", "Search book"))
+            Text(if (mode == ReaderNavigationMode.CONTENTS) uiString(R.string.nav_contents) else uiString(R.string.rc_search_book))
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -61,15 +61,15 @@ internal fun ReaderNavigationDialog(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        label = { Text(label("Слово или фраза", "Word or phrase")) },
+                        label = { Text(uiString(R.string.act_query)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
                 when {
-                    mode == ReaderNavigationMode.CONTENTS && report == null -> Text(label("Анализ…", "Analyzing…"))
+                    mode == ReaderNavigationMode.CONTENTS && report == null -> Text(uiString(R.string.rc_analyze))
                     mode == ReaderNavigationMode.CONTENTS && chapters.isEmpty() ->
-                        Text(label("Заголовки не найдены.", "No headings found."))
+                        Text(uiString(R.string.rc_no_heads))
                     mode == ReaderNavigationMode.CONTENTS -> LazyColumn(
                         Modifier.fillMaxWidth().heightIn(max = 360.dp)
                     ) {
@@ -81,16 +81,16 @@ internal fun ReaderNavigationDialog(
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             if (chapter == current) TextButton(onClick = { hide(chapter) }) {
-                                Text(label("Скрыть эту главу", "Hide this chapter"))
+                                Text(uiString(R.string.rc_hide))
                             }
                         }
                     }
-                    query.isBlank() -> Text(label("Введите текст для поиска.", "Enter text to search."))
-                    results.isEmpty() -> Text(label("Совпадений пока нет.", "No matches yet."))
+                    query.isBlank() -> Text(uiString(R.string.rc_prompt))
+                    results.isEmpty() -> Text(uiString(R.string.act_none))
                     else -> {
                         Text(
-                            if (results.size == 200) label("Первые 200 совпадений", "First 200 matches")
-                            else label("Совпадений: ${results.size}", "Matches: ${results.size}"),
+                            if (results.size == 200) uiString(R.string.act_first)
+                            else uiString(R.string.act_matches) + " " + results.size,
                             style = MaterialTheme.typography.labelMedium
                         )
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
@@ -109,9 +109,9 @@ internal fun ReaderNavigationDialog(
         },
         dismissButton = {
             if (mode == ReaderNavigationMode.CONTENTS && restoreHidden != null) {
-                TextButton(onClick = restoreHidden) { Text(label("Вернуть скрытые главы", "Restore hidden chapters")) }
+                TextButton(onClick = restoreHidden) { Text(uiString(R.string.rc_restore)) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(label("Закрыть", "Close")) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(uiString(R.string.ui_close)) } }
     )
 }

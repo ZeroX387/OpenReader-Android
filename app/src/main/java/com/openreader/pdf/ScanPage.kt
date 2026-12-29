@@ -17,11 +17,12 @@ import kotlin.math.sqrt
 
 private val scanLock = Mutex()
 
-/** One local Latin OCR request at a time. An in-flight native call can finish after dismissal. */
-internal suspend fun scanPage(context: Context, file: File, index: Int): String = withContext(Dispatchers.IO) {
+/** One local OCR request at a time. An in-flight native call can finish after dismissal. */
+internal suspend fun scanPage(context: Context, file: File, index: Int, russian: Boolean = false, download: Boolean = false): String = withContext(Dispatchers.IO) {
     scanLock.withLock {
         openTextPdf(context, file).use { check(it.currentAccessPermission.canExtractContent()) }
         ensureActive()
+        if (russian) prepareRussianModel(context, download)
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
             PdfRenderer(fd).use { renderer ->
                 renderer.openPage(index).use { page ->
@@ -35,6 +36,7 @@ internal suspend fun scanPage(context: Context, file: File, index: Int): String 
                         image.eraseColor(Color.WHITE)
                         page.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         ensureActive()
+                        if (russian) return@withLock recognizeRussian(context, image)
                         val reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                         try {
                             val result = Tasks.await(reader.process(InputImage.fromBitmap(image, 0)))

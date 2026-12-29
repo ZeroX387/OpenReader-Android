@@ -44,3 +44,34 @@ internal fun uiString(id: Int): String = (LocalStrings.current ?: LocalContext.c
 @Composable
 internal fun bookCount(count: Int): String =
     (LocalStrings.current ?: LocalContext.current.resources).getQuantityString(R.plurals.books_count, count, count)
+
+// Older parsers report diagnostics in several languages. Never show raw paths, XML or stack traces.
+internal fun importProblem(resources: Resources, cause: Throwable): String {
+    val detail = cause.message.orEmpty().lowercase(Locale.ROOT)
+    val id = when {
+        cause is OutOfMemoryError -> R.string.rc_oom
+        cause is kotlinx.coroutines.TimeoutCancellationException -> R.string.rc_time
+        cause is SecurityException || cause is java.io.FileNotFoundException -> R.string.rc_access
+        cause is StackOverflowError -> R.string.rc_structure
+        "worddocument" in detail -> R.string.rc_doc_missing
+        "до версии 97" in detail -> R.string.rc_doc_old
+        "зашифр" in detail || "encrypted" in detail || "защищ" in detail -> R.string.rc_protected
+        "слишком больш" in detail || "слишком много" in detail || "exceed" in detail ||
+            "лимит" in detail || "limit" in detail || "превыш" in detail -> R.string.rc_size
+        "zip" in detail && ("word" in detail || "docx" in detail) -> R.string.rc_doc_zip
+        "не поддерживается" in detail -> R.string.rc_unsupported
+        "не найден текст" in detail || "не найден основной" in detail || "пуст." in detail ||
+            "no readable" in detail || "не найдены читаемые" in detail -> R.string.rc_empty
+        "структур" in detail || "spine" in detail || "manifest" in detail || "поврежд" in detail -> R.string.rc_structure
+        else -> R.string.rc_file
+    }
+    return resources.getString(id)
+}
+
+internal fun android.content.Context.readerLabels(): Resources {
+    val tag = getSharedPreferences("openreader", 0).getString("language", "system")
+    if (tag == null || tag == "system") return resources
+    return createConfigurationContext(Configuration(resources.configuration).apply {
+        setLocale(Locale.forLanguageTag(tag))
+    }).resources
+}
