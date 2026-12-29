@@ -153,10 +153,14 @@ class SimplePdfActivity : ComponentActivity() {
             return
         }
 
-        pageView = ImageView(this).apply {
+        pageView = object : ImageView(this@SimplePdfActivity) {
+            override fun onTouchEvent(event: MotionEvent) = handlePageTouch(event)
+            override fun performClick(): Boolean = super.performClick()
+        }.apply {
             scaleType = ImageView.ScaleType.MATRIX
             setBackgroundColor(pdfPaper())
-            setOnTouchListener { _, event -> handlePageTouch(event) }
+            contentDescription = this@SimplePdfActivity.readerLabels().getString(com.openreader.R.string.pdf_toggle_controls)
+            setOnClickListener { toggleReaderBars() }
             addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
                 val sizeChanged = (right - left) != (oldRight - oldLeft) ||
                     (bottom - top) != (oldBottom - oldTop)
@@ -382,14 +386,14 @@ class SimplePdfActivity : ComponentActivity() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 val width = pageView.width.toFloat().coerceAtLeast(1f)
                 when {
-                    zoom > 1.02f -> toggleReaderBars()
+                    zoom > 1.02f -> pageView.performClick()
                     e.x < width * 0.28f -> {
                         showPage(currentPage - 1)
                     }
                     e.x > width * 0.72f -> {
                         showPage(currentPage + 1)
                     }
-                    else -> toggleReaderBars()
+                    else -> pageView.performClick()
                 }
                 return true
             }

@@ -267,4 +267,5 @@
     <string name="rc_read_page">无法显示页面。</string>
     <string name="rc_book">图书</string>
     <string name="rc_license">许可证和组件</string>
+    <string name="pdf_toggle_controls">显示或隐藏 PDF 控件</string>
 </resources>
