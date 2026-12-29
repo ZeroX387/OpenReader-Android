@@ -1278,7 +1278,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             content = ""
             italicRanges = emptyList()
             loadedBookUri = null
-        } else if (book.format.equals("pdf", ignoreCase = true)) {
+        } else if (book.format in setOf("pdf", "cbz")) {
             // PDF is a fixed-page document. Never route it through the shared text/reflow engine.
             currentBookUri = null
             prefs.edit().remove("active_book_uri").apply()
@@ -1288,6 +1288,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 android.content.Intent(context, com.openreader.pdf.SimplePdfActivity::class.java).apply {
                     data = Uri.parse(book.uri)
                     putExtra("book_title", book.title)
+                    putExtra("comic", book.format == "cbz")
                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             )
@@ -1295,7 +1296,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         } else if (loadedBookUri != book.uri) {
             try {
                 val (loaded, correctedDocument) = withContext(Dispatchers.IO) {
-                    val usesTextCache = book.format !in setOf("doc", "rtf", "docx", "epub", "fb2", "mobi", "azw3")
+                    val usesTextCache = book.format == "txt"
                     val cachedText = if (usesTextCache) readCachedBookText(context, book.uri) else null
                     val cachedItalicRanges = if (usesTextCache) readCachedItalicRanges(context, book.uri) else null
                     val loaded = if (cachedText != null && cachedItalicRanges != null) {
@@ -1309,6 +1310,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         if (book.format == "epub") {
                         val doc = readEpub(context, Uri.parse(book.uri))
                         ReadingDocument(doc.text, doc.title, doc.author, "epub", doc.italicRanges, doc.blocks, doc.styles, doc.resources)
+                    } else if (book.format in setOf("md", "html", "odt")) {
+                        readExtra(context, Uri.parse(book.uri), book.format)
                     } else if (book.format == "docx") {
                         readDocxText(context, Uri.parse(book.uri))
                     } else if (book.format == "doc" || book.format == "rtf") {
@@ -1319,8 +1322,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             doc.text, doc.title, doc.author, book.format, doc.italicRanges,
                             doc.blocks, doc.styles, doc.resources
                         )
-                    } else if (book.format == "fb2") {
-                        val doc = readFb2(context, Uri.parse(book.uri))
+                    } else if (book.format == "fb2" || book.format == "fbz") {
+                        val doc = readFb2(context, Uri.parse(book.uri), book.format == "fbz")
                         val prefix = if (doc.annotation.isNotBlank()) "Аннотация\n\n${cleanBookText(doc.annotation)}\n\n" else ""
                         val shiftedRanges = doc.italicRanges.map { TextRange(it.start + prefix.length, it.end + prefix.length) }
                         val shiftedStyles = doc.styles.map { style ->
@@ -1492,6 +1495,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 )
                 val mime = context.contentResolver.getType(uri) ?: ""
                 val displayName = nameHintDisplayName(context, uri)
+                val extra = extraFormat(displayName, mime)
                 val isFb2 = mime.contains("fb2", true) || nameHintFb2(context, uri)
                 val isEpub = mime.contains("epub", true) || displayName.endsWith(".epub", ignoreCase = true)
                 val isPdf = mime.contains("pdf", true) || displayName.endsWith(".pdf", ignoreCase = true)
@@ -1500,8 +1504,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 val isDoc = mime.contains("msword", true) || displayName.endsWith(".doc", ignoreCase = true)
                 val isMobi = displayName.endsWith(".mobi", true) || displayName.endsWith(".prc", true)
                 val isAzw3 = displayName.endsWith(".azw3", true) || displayName.endsWith(".azw", true)
-                require(isFb2 || isEpub || isPdf || isDocx || isRtf || isDoc || isMobi || isAzw3 || mime.startsWith("text/") || mime == "application/octet-stream" || mime.isBlank()) {
-                    "Этот формат пока не поддерживается. Сейчас доступны TXT, FB2, EPUB, PDF, DOC, DOCX, RTF, MOBI и AZW3."
+                require(extra != null || isFb2 || isEpub || isPdf || isDocx || isRtf || isDoc || isMobi || isAzw3 || mime.startsWith("text/") || mime == "application/octet-stream" || mime.isBlank()) {
+                    "Этот формат пока не поддерживается. Сейчас доступны TXT, FB2, FB2.ZIP, EPUB, PDF, DOC, DOCX, ODT, RTF, MD, HTML, CBZ, MOBI и AZW3."
                 }
                 val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { cursor ->
@@ -1514,7 +1518,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     bookIdentity(it.uri, roots) == identity && (broadAccess || !it.uri.startsWith("file:"))
                 }
                 val proposed = existing?.title ?: name.substringBeforeLast(".").ifBlank { name }
-                val format = when { isEpub -> "epub"; isFb2 -> "fb2"; isPdf -> "pdf"; isDocx -> "docx"; isRtf -> "rtf"; isDoc -> "doc"; isMobi -> "mobi"; isAzw3 -> "azw3"; else -> "txt" }
+                val format = extra ?: when { isEpub -> "epub"; isFb2 -> "fb2"; isPdf -> "pdf"; isDocx -> "docx"; isRtf -> "rtf"; isDoc -> "doc"; isMobi -> "mobi"; isAzw3 -> "azw3"; else -> "txt" }
                 val book = existing ?: LocalBook(uri.toString(), proposed, format, addedAt = System.currentTimeMillis())
                 if (existing != null) {
                     books[books.indexOf(existing)] = book
@@ -1535,7 +1539,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             try {
                 val imported = withContext(Dispatchers.IO) {
                     val filename = nameHintDisplayName(context, externalBook).ifBlank { "Книга" }
-                    val format = when {
+                    val format = extraFormat(filename, context.contentResolver.getType(externalBook).orEmpty()) ?: when {
                         filename.endsWith(".epub", true) || context.contentResolver.getType(externalBook)?.contains("epub", true) == true -> "epub"
                         filename.endsWith(".fb2", true) || context.contentResolver.getType(externalBook)?.contains("fb2", true) == true -> "fb2"
                         filename.endsWith(".pdf", true) || context.contentResolver.getType(externalBook)?.contains("pdf", true) == true -> "pdf"
@@ -1556,7 +1560,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                     }
                     val folder = java.io.File(context.filesDir, "imported_books").apply { mkdirs() }
-                    val suffix = when (format) { "epub" -> ".epub"; "fb2" -> ".fb2"; "pdf" -> ".pdf"; "docx" -> ".docx"; "doc" -> ".doc"; "rtf" -> ".rtf"; "mobi" -> ".mobi"; "azw3" -> ".azw3"; else -> ".txt" }
+                    val suffix = if (format in setOf("md","html","odt","fbz","cbz")) ".$format" else when (format) { "epub" -> ".epub"; "fb2" -> ".fb2"; "pdf" -> ".pdf"; "docx" -> ".docx"; "doc" -> ".doc"; "rtf" -> ".rtf"; "mobi" -> ".mobi"; "azw3" -> ".azw3"; else -> ".txt" }
                     val file = java.io.File.createTempFile("openreader_", suffix, folder)
                     try {
                         context.contentResolver.openInputStream(externalBook)?.use { source ->
@@ -1567,7 +1571,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     val count = source.read(buffer)
                                     if (count < 0) break
                                     total += count
-                                    val limit = if (format == "pdf") 512 else 35
+                                    val limit = if (format == "pdf" || format == "cbz") 512 else 35
                                     if (total > limit * 1_000_000L) error(tr("Лимит файла — $limit МБ.", "File limit: $limit MB."))
                                     target.write(buffer, 0, count)
                                 }
@@ -2140,7 +2144,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 Text("+ Добавить книгу")
                             }
                             ScanControls(scanFolders, books, { folderPicker.launch(null) }, scanMessage) { scanMessage = it }
-                            Text("TXT, FB2, EPUB, PDF, DOC, DOCX, RTF, MOBI и AZW3", style = MaterialTheme.typography.bodySmall)
+                            Text("TXT, FB2, FB2.ZIP, EPUB, PDF, DOC, DOCX, ODT, RTF, MD, HTML, CBZ, MOBI и AZW3", style = MaterialTheme.typography.bodySmall)
                             if (booksLoaded && books.isEmpty()) {
                                 Text("Книг пока нет. Нажмите кнопку выше, чтобы добавить книгу.")
                             }

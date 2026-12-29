@@ -107,7 +107,7 @@ internal fun scanBookFoldersDetailed(
                     }
                 } else {
                     val extension = name.substringAfterLast('.', "").lowercase()
-                    val format = supportedBookFormats[extension] ?: continue
+                    val format = extraFormat(name, mime) ?: supportedBookFormats[extension] ?: continue
                     val key = documentUri.toString()
                     found.putIfAbsent(key, ScannedBook(key, name.substringBeforeLast('.').ifBlank { name }, format))
                 }

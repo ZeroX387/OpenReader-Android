@@ -36,7 +36,7 @@ internal fun safeCover(context: Context, raw: String): Bitmap? = runCatching {
 internal fun bookPercent(context: Context, book: LocalBook): Int? {
     if (book.finished) return 100
     val hash = book.uri.hashCode()
-    if (book.format == "pdf") {
+    if (book.format in setOf("pdf", "cbz")) {
         val prefs = context.getSharedPreferences("pdf_progress", 0)
         val total = prefs.getInt("pages_$hash", 0)
         if (total <= 0) return null

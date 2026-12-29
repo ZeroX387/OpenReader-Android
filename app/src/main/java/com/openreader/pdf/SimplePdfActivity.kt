@@ -92,6 +92,7 @@ class SimplePdfActivity : ComponentActivity() {
 
     @Volatile private var destroyed = false
     @Volatile private var requestedPage = 0
+    private var comic: ComicArchive? = null
     private var renderer: PdfRenderer? = null
     private var fileDescriptor: android.os.ParcelFileDescriptor? = null
     private var openedPdfFile: File? = null
@@ -185,8 +186,8 @@ class SimplePdfActivity : ComponentActivity() {
                             onIncreaseText = {},
                             showTextSizeControls = false,
                             showQuotesAction = false,
-                            onContents = if (pageCountState.intValue > 0) ({ showContents = true }) else null,
-                            onSearch = if (pageCountState.intValue > 0) ({ showSearch = true }) else null,
+                            onContents = if (pageCountState.intValue > 0 && comic == null) ({ showContents = true }) else null,
+                            onSearch = if (pageCountState.intValue > 0 && comic == null) ({ showSearch = true }) else null,
                             english = english
                         )
                     }
@@ -457,26 +458,32 @@ class SimplePdfActivity : ComponentActivity() {
                     copy
                 }
 
-                val descriptor = android.os.ParcelFileDescriptor.open(
-                    localFile,
-                    android.os.ParcelFileDescriptor.MODE_READ_ONLY
-                )
-                val opened = try {
-                    traceReaderSection("OR.pdf.open") { PdfRenderer(descriptor) }
-                } catch (openError: Throwable) {
-                    descriptor.close()
-                    throw openError
-                }
-                openedPdfFile = localFile
-                if (opened.pageCount <= 0) {
-                    opened.close()
-                    descriptor.close()
-                    error("В PDF нет страниц.")
-                }
-                synchronized(rendererLock) {
-                    fileDescriptor = descriptor
-                    renderer = opened
-                    pageCount = opened.pageCount
+                if (intent.getBooleanExtra("comic", false)) {
+                    val archive = ComicArchive(localFile)
+                    comic = archive
+                    pageCount = archive.count
+                } else {
+                    val descriptor = android.os.ParcelFileDescriptor.open(
+                        localFile,
+                        android.os.ParcelFileDescriptor.MODE_READ_ONLY
+                    )
+                    val opened = try {
+                        traceReaderSection("OR.pdf.open") { PdfRenderer(descriptor) }
+                    } catch (openError: Throwable) {
+                        descriptor.close()
+                        throw openError
+                    }
+                    openedPdfFile = localFile
+                    if (opened.pageCount <= 0) {
+                        opened.close()
+                        descriptor.close()
+                        error("В PDF нет страниц.")
+                    }
+                    synchronized(rendererLock) {
+                        fileDescriptor = descriptor
+                        renderer = opened
+                        pageCount = opened.pageCount
+                    }
                 }
                 val saved = progressPrefs.getInt(progressKey, 0).coerceIn(0, pageCount - 1)
                 mainHandler.post {
@@ -568,6 +575,7 @@ class SimplePdfActivity : ComponentActivity() {
     }
 
     private fun renderPageBitmap(index: Int): Bitmap? = synchronized(rendererLock) {
+        comic?.let { return@synchronized it.render(index) }
         val activeRenderer = renderer ?: return@synchronized null
         if (index !in 0 until activeRenderer.pageCount) return@synchronized null
         activeRenderer.openPage(index).use { page ->
@@ -775,6 +783,8 @@ class SimplePdfActivity : ComponentActivity() {
             synchronized(rendererLock) {
                 try { renderer?.close() } catch (_: Exception) {}
                 try { fileDescriptor?.close() } catch (_: Exception) {}
+                runCatching { comic?.close() }
+                comic = null
                 renderer = null
                 fileDescriptor = null
                 providerCopy?.let { file ->

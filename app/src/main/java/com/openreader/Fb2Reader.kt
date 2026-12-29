@@ -38,10 +38,11 @@ internal fun decodeFb2Bytes(bytes: ByteArray): String {
     return String(bytes, charset).removePrefix("\uFEFF")
 }
 
-internal fun readFb2(context: Context, uri: Uri): Fb2Document {
+internal fun readFb2(context: Context, uri: Uri, zipped: Boolean = false): Fb2Document {
     val input = context.contentResolver.openInputStream(uri)
         ?: error("Не удалось открыть FB2-файл.")
     val bytes = input.use { stream ->
+        if (zipped) return@use zipText(stream, true)
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {

@@ -99,7 +99,7 @@ internal fun BookDetails(
                         TextButton(onClick = collection) { Text("Коллекция") }
                         TextButton(onClick = chooseCover) { Text("Обложка с устройства") }
                     }
-                    if (book.format != "pdf") TextButton(onClick = notes) { Text("Закладки и цитаты") }
+                    if (book.format !in setOf("pdf", "cbz")) TextButton(onClick = notes) { Text("Закладки и цитаты") }
                     TextButton(onClick = {
                         shareError = runCatching { shareBook(context, book) }.isFailure
                     }) { Text("Поделиться файлом…") }

@@ -65,7 +65,7 @@ internal fun walkSharedBooks(
                     if (!skipSharedDirectory(file.name, dir.name)) stack.add(file)
                     continue
                 }
-                val format = supportedBookFormats[file.extension.lowercase()] ?: continue
+                val format = extraFormat(file.name) ?: supportedBookFormats[file.extension.lowercase()] ?: continue
                 if (!file.isFile || !file.canRead()) continue
                 val uri = uriFor(file)
                 found.putIfAbsent(uri, ScannedBook(uri, file.nameWithoutExtension, format))
