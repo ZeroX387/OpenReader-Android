@@ -1,0 +1,69 @@
+name: Signed update smoke
+on:
+  push:
+    branches: ["qa/pr-12-signed-update"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52528903688
+          name: OpenReader-debug
+          path: previous
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52534526806
+          name: OpenReader-universal
+          path: candidate
+      - name: Install, open, update and verify
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-30;google_apis;x86_64"
+          if [ "30" = 26 ]; then image="system-images;android-26;google_apis;x86"; fi
+          sdkmanager "emulator" "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n library -k "$image" --device pixel_4
+          if [ ! -s "$ANDROID_AVD_HOME/library.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name library.ini -type f -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          emulator -list-avds | grep -Fx library
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          emulator -avd library -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true' EXIT
+          sleep 6
+          kill -0 "$emulator_pid" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell input keyevent 82
+          # First-run immersive-mode education can take focus on Android 8.
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb install previous/app-debug-signed.apk
+          launch() {
+            adb shell am start -W -n com.openreader/.MainActivity | tee "$RUNNER_TEMP/start.txt"
+            grep 'Status: ok' "$RUNNER_TEMP/start.txt"
+            sleep 5
+            adb shell pidof com.openreader
+          }
+          launch
+          adb shell dumpsys package com.openreader | grep 'versionCode=776'
+          adb shell am force-stop com.openreader
+          adb shell run-as com.openreader mkdir -p files
+          echo 'OpenReader-676-fixture' | adb shell run-as com.openreader tee files/signed-update.txt
+          adb install -r candidate/app-debug-signed.apk
+          adb shell dumpsys package com.openreader | grep 'versionCode=778'
+          launch
+          adb shell run-as com.openreader cat files/signed-update.txt | grep 'OpenReader-676-fixture'
