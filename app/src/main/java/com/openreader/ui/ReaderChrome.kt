@@ -62,6 +62,7 @@ fun ReaderTopBar(
     onBack: () -> Unit,
     onBookmark: () -> Unit,
     onQuotes: () -> Unit,
+    onTranslate: (() -> Unit)? = null,
     onDecreaseText: () -> Unit,
     onSettings: () -> Unit,
     onIncreaseText: () -> Unit,
@@ -154,6 +155,10 @@ fun ReaderTopBar(
                                 leadingIcon = { Icon(Icons.Outlined.FormatQuote, null) },
                                 onClick = { menuOpen = false; onQuotes() }
                             )
+                            onTranslate?.let { action ->
+                                DropdownMenuItem(text = { Text(label("Перевести", "Translate")) },
+                                    onClick = { menuOpen = false; action() })
+                            }
                         }
                     }
                 }

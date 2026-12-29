@@ -1870,6 +1870,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             // Persist the current position without blocking the UI thread.
                             prefs.edit().putInt(positionKey, charPosition).apply()
                         }
+                        var translating by remember(book.uri) { mutableStateOf(false) }
+                        if (translating) TranslationDialog(englishUi, content.substring(safePosition,
+                            minOf(content.length, safePosition + 1800)), content, null) { translating = false }
                         val host = context as? MainActivity
                         DisposableEffect(host, book.uri, pageMap, boundsStable) {
                             val starts = pageMap?.starts
@@ -1879,7 +1882,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         content.isEmpty() || pageMap?.starts !== starts ||
                                         wordCorrectionEditMode || showCorrectionModePicker || wordToCorrect != null ||
                                         showReaderSettings || showSettings || showWhatsNew || quoteEditor ||
-                                        navigationMode != null || notesBook != null ||
+                                        translating || navigationMode != null || notesBook != null ||
                                         availableUpdate != null || error != null
                                     ) return@turn false
                                     // Read live state even for two presses before the next composition.
@@ -1937,6 +1940,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         prefs.edit().putFloat("font_size", fontSize).apply()
                                     },
                                     onSettings = { showReaderSettings = true },
+                                    onTranslate = { translating = true },
                                     onContents = { navigationMode = ReaderNavigationMode.CONTENTS },
                                     onSearch = { navigationMode = ReaderNavigationMode.SEARCH },
                                     english = englishUi,

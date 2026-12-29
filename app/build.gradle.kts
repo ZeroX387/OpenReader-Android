@@ -31,6 +31,7 @@ android {
 }
 
 dependencies {
+    implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("org.commonmark:commonmark:0.24.0")
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))

@@ -85,4 +85,7 @@ jobs:
             upgrade_check before
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             upgrade_check after
+            # Separate network diagnostic. A missing model is not evidence of a successful translation.
+            timeout 180 adb shell am instrument -w -e phase model -e class com.openreader.TranslationProbe com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/model.txt" || true
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/model.txt" || echo "::warning::Real ML Kit translation not verified"
           fi

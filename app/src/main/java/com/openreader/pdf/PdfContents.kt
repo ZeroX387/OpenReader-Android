@@ -52,6 +52,11 @@ internal suspend fun pdfSections(doc: PDDocument): List<PdfSection> {
 internal fun PdfContents(context: Context, file: File, page: Int, count: Int, english: Boolean,
                          close: () -> Unit, go: (Int) -> Unit) {
     fun label(ru: String, en: String) = if (english) en else ru
+    var translating by remember { mutableStateOf(false) }
+    if (translating) {
+        com.openreader.TranslationDialog(english, text.orEmpty().take(1800), null, file) { translating = false }
+        return
+    }
     var reading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var sections by remember { mutableStateOf<List<PdfSection>?>(null) }
@@ -81,7 +86,10 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
                 if (reading) {
                     if (!error) text?.let { value ->
                         if (value.isBlank()) Text(label("Нет текста. Для скана нужен OCR.", "No text. Scans require OCR."))
-                        else SelectionContainer { Text(value, Modifier.verticalScroll(rememberScrollState())) }
+                        else {
+                            TextButton(onClick = { translating = true }) { Text(label("Перевести", "Translate")) }
+                            SelectionContainer { Text(value, Modifier.verticalScroll(rememberScrollState())) }
+                        }
                     } ?: LinearProgressIndicator()
                 } else {
                     val rows = sections.orEmpty()
