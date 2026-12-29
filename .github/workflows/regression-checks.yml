@@ -91,6 +91,9 @@ jobs:
           adb shell input keyevent 82
           # First-run immersive-mode education can take focus on Android 8.
           adb shell settings put secure immersive_mode_confirmations confirmed
+          mkdir -p app/src/androidTest/assets
+          curl --fail --retry 3 -o app/src/androidTest/assets/rus.traineddata https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/rus.traineddata
+          echo "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225  app/src/androidTest/assets/rus.traineddata" | sha256sum -c -
           gradle connectedDebugAndroidTest || {
             adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
             adb logcat -d -s ORMeasure:I || true

@@ -51,6 +51,9 @@ class PdfLoadTest {
                     }
                     JPEGFactory.createFromImage(doc, bitmap)
                 }
+                canvas.drawColor(android.graphics.Color.WHITE)
+                canvas.drawText("Солнечный день", 120f, 480f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 130f })
+                val russian = JPEGFactory.createFromImage(doc, bitmap)
                 bitmap.recycle()
                 repeat(300) { n ->
                     val page = PDPage(if (n % 3 == 0) PDRectangle.A4 else PDRectangle.LETTER)
@@ -58,7 +61,7 @@ class PdfLoadTest {
                     doc.addPage(page)
                     PDPageContentStream(doc, page).use { stream ->
                         if (n % 10 == 0) stream.drawImage(
-                            if (n == 10) scan else photos[(n / 10) % photos.size], 0f, 0f, 540f, 720f)
+                            if (n == 20) russian else if (n == 10) scan else photos[(n / 10) % photos.size], 0f, 0f, 540f, 720f)
                         else {
                             stream.beginText()
                             stream.setFont(PDType1Font.HELVETICA, 10f)
@@ -118,6 +121,19 @@ class PdfLoadTest {
             val recognized = runBlocking { scanPage(context, file, 10) }
             assertTrue("OCR fixture: $recognized", recognized.contains("Scan", ignoreCase = true))
             Log.i("ORMeasure", "OCR fixture=" + recognized.take(30))
+            runBlocking {
+                val offline = InstrumentationRegistry.getArguments().getString("viewport") == "small"
+                if (offline) {
+                    InstrumentationRegistry.getInstrumentation().context.assets.open("rus.traineddata").use {
+                        installRussianModel(context, it)
+                    }
+                }
+                val result = scanPage(context, file, 20, russian = true, download = !offline)
+                Log.i("ORMeasure", "Russian OCR offline=$offline result=" + result.take(25))
+                assertTrue(result.contains("Солнечный день", ignoreCase = true))
+                check(runCatching { installRussianModel(context, byteArrayOf(1).inputStream()) }.isFailure)
+                prepareRussianModel(context, false)
+            }
             val oldStart = elapsedRealtime()
             val expected = openTextPdf(context, file).use { doc ->
                 val stripper = PDFTextStripper()
