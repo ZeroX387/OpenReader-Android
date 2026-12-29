@@ -1,0 +1,125 @@
+name: Signed update smoke
+on:
+  push:
+    branches: ["qa/pr-13-tap"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52534526806
+          name: OpenReader-universal
+          path: previous
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52603336472
+          name: OpenReader-rc1-universal
+          path: candidate
+      - name: Install, open, update and verify
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-30;google_apis;x86_64"
+          if [ "30" = 26 ]; then image="system-images;android-26;google_apis;x86"; fi
+          sdkmanager "emulator" "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n library -k "$image" --device pixel_4
+          if [ ! -s "$ANDROID_AVD_HOME/library.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name library.ini -type f -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          emulator -list-avds | grep -Fx library
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          emulator -avd library -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true' EXIT
+          sleep 6
+          kill -0 "$emulator_pid" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell input keyevent 82
+          # First-run immersive-mode education can take focus on Android 8.
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb install previous/app-debug-signed.apk
+          launch() {
+            adb shell am start -W -n com.openreader/.MainActivity | tee "$RUNNER_TEMP/start.txt"
+            grep 'Status: ok' "$RUNNER_TEMP/start.txt"
+            sleep 5
+            adb shell pidof com.openreader
+          }
+          launch
+          adb shell dumpsys package com.openreader | grep 'versionCode=778'
+          adb shell am force-stop com.openreader
+          adb shell run-as com.openreader mkdir -p files shared_prefs
+          echo 'OpenReader-678-fixture' | adb shell run-as com.openreader tee files/signed-update.txt
+          echo '<map><string name="language">en</string><string name="last_seen_version">0.4.20-rc1</string><string name="books">[{"uri":"file:///data/user/0/com.openreader/files/signed-update.txt","title":"SignedFixture","format":"txt","length":22}]</string></map>' | adb shell run-as com.openreader tee shared_prefs/openreader.xml
+          adb shell wm density 320
+          adb install -r candidate/OpenReader-rc1-signed.apk
+          adb shell dumpsys package com.openreader | grep 'versionCode=779'
+          launch
+          if adb shell run-as com.openreader id; then exit 1; fi
+          dump() {
+            sleep 3
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb exec-out cat /sdcard/ui.xml > ui.xml
+            grep -o 'text="[^"]\+"' ui.xml | head -35 || true
+          }
+          dump
+          grep -q SignedFixture ui.xml
+          python3 -m pip install reportlab
+          python3 -c 'from reportlab.pdfgen.canvas import Canvas; p=Canvas("Sample.pdf"); p.drawString(60,700,"Release sample"); p.save()'
+          adb push Sample.pdf /sdcard/Download/
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Sample.pdf || true
+          sleep 2
+          adb shell am start -W -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload -t vnd.android.document/directory -p com.google.android.documentsui
+          dump
+          tap() {
+            xy=$(python3 -c 'import sys,re,xml.etree.ElementTree as ET; n=next(n for n in ET.parse("ui.xml").iter("node") if sys.argv[1].lower() in n.get("text","").lower()); a,b,c,d=map(int,re.findall("[0-9]+",n.get("bounds")));print((a+c)//2,(b+d)//2)' "$1")
+            echo "$xy"
+            adb shell input swipe $xy $xy 120
+            dump
+          }
+          adb logcat -c
+          adb shell cmd package query-activities -a android.intent.action.VIEW -t application/pdf -d content://com.android.providers.downloads.documents/document/1 | head -20
+          adb shell input swipe 210 750 210 750 115
+          dump
+          if grep -q 'FILES IN DOWNLOAD' ui.xml; then
+            adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_MOVE_END KEYCODE_ENTER
+            dump
+          fi
+          adb logcat -d -s ActivityTaskManager AndroidRuntime DocumentsUI DocumentsActivity ActionHandler Downloads | tail -45
+          adb exec-out screencap -p > after.png
+          if grep -qi 'text="OpenReader"' ui.xml && ! grep -q SimplePdfActivity ui.xml; then
+            tap OpenReader
+          fi
+          if grep -qi 'Just once' ui.xml; then tap 'Just once'; fi
+          adb shell dumpsys activity activities | grep mResumedActivity | tee resumed
+          if grep -q SimplePdfActivity resumed; then
+          adb exec-out screencap -p > page.png
+          if ! grep -q '100%' ui.xml; then adb shell input swipe 540 900 540 900 105; dump; fi
+          grep -q '100%' ui.xml
+          adb exec-out screencap -p > controls.png
+          fi
+          adb uninstall com.openreader
+          adb install candidate/OpenReader-rc1-signed.apk
+          launch
+          dump
+          grep -q com.openreader ui.xml
+          if grep -q SignedFixture ui.xml; then exit 1; fi
+          grep SimplePdfActivity resumed
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: synthetic-pdf
+          path: "*.png"
