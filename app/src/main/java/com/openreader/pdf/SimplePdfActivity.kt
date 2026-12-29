@@ -453,7 +453,18 @@ class SimplePdfActivity : ComponentActivity() {
                     val copy = File.createTempFile("openreader_", ".pdf", directory)
                     providerCopy = copy
                     contentResolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(copy).use { output -> input.copyTo(output, 64 * 1024) }
+                        FileOutputStream(copy).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (!destroyed) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                total += n
+                                require(total <= (512L shl 20))
+                                output.write(buffer, 0, n)
+                            }
+                        }
+                        if (destroyed) return@execute
                     } ?: error("Не удалось прочитать PDF-файл.")
                     copy
                 }
@@ -492,23 +503,21 @@ class SimplePdfActivity : ComponentActivity() {
                     showPage(saved)
                 }
             } catch (error: Throwable) {
-                android.util.Log.e("OpenReaderPDF", "PDF opening failed", error)
+                android.util.Log.e("OpenReaderPDF", "Open failed " + error.javaClass.simpleName)
                 mainHandler.post {
                     if (!destroyed) {
                         progress.visibility = View.GONE
                         pageView.visibility = View.GONE
                         val root = pageView.parent as? FrameLayout
-                        val cause = generateSequence(error as Throwable?) { it.cause }.lastOrNull()
-                        val details = buildString {
-                            append(error.javaClass.simpleName)
-                            error.message?.takeIf { it.isNotBlank() }?.let { append(": ").append(it) }
-                            if (cause != null && cause !== error) {
-                                append("\\nПричина: ").append(cause.javaClass.simpleName)
-                                cause.message?.takeIf { it.isNotBlank() }?.let { append(": ").append(it) }
-                            }
+                        val lang = getSharedPreferences("openreader", MODE_PRIVATE).getString("language", "system")
+                        val ru = (if (lang == "system") resources.configuration.locales[0].language else lang) == "ru"
+                        val detail = when {
+                            intent.getBooleanExtra("comic", false) -> if (ru) "Не удалось открыть CBZ. Проверьте доступ и изображения в архиве." else "Cannot open CBZ. Check access and images in the archive."
+                            error is SecurityException -> if (ru) "PDF защищён или доступ запрещён." else "PDF is protected or access was denied."
+                            else -> if (ru) "Не удалось открыть PDF. Проверьте файл, доступ и свободное место." else "Cannot open PDF. Check file, access and free space."
                         }
                         val message = TextView(this).apply {
-                            text = "Не удалось открыть PDF\\n\\n$details\\n\\nВернитесь назад и попробуйте другой файл. Сообщите нам этот текст."
+                            text = detail
                             textSize = 16f
                             gravity = Gravity.CENTER
                             setPadding(dp(28), dp(28), dp(28), dp(28))
@@ -537,7 +546,6 @@ class SimplePdfActivity : ComponentActivity() {
         renderGeneration++
         val generation = renderGeneration
         zoom = progressPrefs.getFloat(zoomKey(safeIndex), 1f).coerceIn(1f, 4f)
-        progressPrefs.edit().putInt(progressKey, safeIndex).putInt("pages_" + documentKey, pageCount).apply()
         getSharedPreferences("openreader", MODE_PRIVATE).edit().putLong("lastRead_" + documentKey, System.currentTimeMillis()).apply()
         progress.visibility = View.VISIBLE
 
@@ -630,6 +638,7 @@ class SimplePdfActivity : ComponentActivity() {
         pageView.post {
             if (!destroyed && generation == renderGeneration) {
                 displayedPage = currentPage
+                progressPrefs.edit().putInt(progressKey, currentPage).putInt("pages_" + documentKey, pageCount).apply()
                 restorePageTransform()
             }
         }

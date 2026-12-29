@@ -19,15 +19,16 @@ internal fun ScanControls(
     folders: Set<String>, books: androidx.compose.runtime.snapshots.SnapshotStateList<LocalBook>,
     pick: () -> Unit, message: String, report: (String) -> Unit
 ) {
+    val strings = uiResources()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
     var explain by remember { mutableStateOf(false) }
-    val denied = "Доступ не дан. Добавьте книгу вручную или выберите папку."
+    val denied = strings.getString(R.string.reader_permission_denied_add_a_book_manually_or_sele)
     fun scan(all: Boolean) {
         if (job != null) return
         job = scope.launch {
-            report("Поиск книг…")
+            report(strings.getString(R.string.reader_searching_for_books))
             try {
                 val (result, roots) = withContext(Dispatchers.IO) {
                     val roots = sharedVolumes(context)
@@ -37,7 +38,7 @@ internal fun ScanControls(
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (now - last > 250) {
                             last = now
-                            report("Проверено: $checked · найдено: $count")
+                            report(strings.getString(R.string.reader_checked_s_found_s, checked, count))
                         }
                     }
                     val result = if (all) walkSharedBooks(roots.values, hasSharedAccess(context), progress) {
@@ -60,15 +61,15 @@ internal fun ScanControls(
                         context.getSharedPreferences("openreader", 0).edit().putString("books", encoded).apply()
                         books.addAll(newBooks)
                     }
-                    report("Найдено: ${result.books.size} · новых: ${newBooks.size}. " +
+                    report(strings.getString(R.string.reader_found_s_new_s, result.books.size, newBooks.size) +
                         describeScanWarnings(result).joinToString(". "))
                     break
                 }
             } catch (cancelled: CancellationException) {
-                report("Поиск отменён. Книги не добавлены.")
+                report(strings.getString(R.string.reader_search_cancelled_no_books_added))
                 throw cancelled
             } catch (_: Exception) {
-                report("Поиск не завершён. Проверьте разрешение или выберите папку.")
+                report(strings.getString(R.string.reader_could_not_complete_search_check_permissions_o))
             } finally { job = null }
         }
     }
@@ -79,7 +80,7 @@ internal fun ScanControls(
         if (it) scan(true) else report(denied)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = pick, enabled = job == null) { Text("+ Выбрать папку") }
+        OutlinedButton(onClick = pick, enabled = job == null) { Text(strings.getString(R.string.reader_select_folder)) }
         Button(onClick = { scan(false) }, enabled = job == null && folders.isNotEmpty()) { Text(com.openreader.uiString(com.openreader.R.string.ui_scan)) }
     }
     if (job == null) OutlinedButton(onClick = { explain = true }) { Text(com.openreader.uiString(com.openreader.R.string.ui_search_phone_and_sd_card)) }
@@ -92,7 +93,7 @@ internal fun ScanControls(
     if (explain) AlertDialog(
         onDismissRequest = { explain = false },
         title = { Text(com.openreader.uiString(com.openreader.R.string.ui_search_all_storage)) },
-        text = { Text("Android может запросить управление всеми файлами. Поиск только читает доступные общие папки и добавляет ссылки на книги. Файлы не копируются и не отправляются. Можно ограничиться выбранной папкой.") },
+        text = { Text(strings.getString(R.string.reader_android_may_ask_for_all_files_access_the_scan)) },
         confirmButton = { TextButton(onClick = {
             explain = false
             when {

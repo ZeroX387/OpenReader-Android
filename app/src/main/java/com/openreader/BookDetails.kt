@@ -26,6 +26,7 @@ internal fun BookDetails(
     update: ((LocalBook) -> LocalBook) -> Unit, collection: () -> Unit,
     chooseCover: () -> Unit, notes: () -> Unit, remove: () -> Unit
 ) {
+    val strings = uiResources()
     val context = LocalContext.current
     val uri = Uri.parse(book.uri)
     val document = book.format in setOf("pdf", "doc", "docx", "rtf")
@@ -47,9 +48,9 @@ internal fun BookDetails(
             Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 18.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { if (editor) editor = false else onBack() }) {
-                        Text(if (editor) "Отмена" else "‹ Назад")
+                        Text(if (editor) strings.getString(R.string.reader_cancel) else strings.getString(R.string.reader_back))
                     }
-                    Text(if (editor) "Сведения" else if (document) "О документе" else "О книге",
+                    Text(if (editor) strings.getString(R.string.reader_details) else if (document) strings.getString(R.string.reader_about_this_document) else strings.getString(R.string.reader_about_this_book),
                         Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     if (!editor) Button(onClick = onRead) { Text(com.openreader.uiString(com.openreader.R.string.ui_read)) }
                 }
@@ -63,36 +64,36 @@ internal fun BookDetails(
                     Surface(Modifier.align(Alignment.CenterHorizontally).size(148.dp, 204.dp),
                         shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
                         val bitmap = cover
-                        if (bitmap != null) Image(bitmap.asImageBitmap(), "Обложка", Modifier.fillMaxSize())
+                        if (bitmap != null) Image(bitmap.asImageBitmap(), strings.getString(R.string.reader_cover), Modifier.fillMaxSize())
                         else Box(contentAlignment = Alignment.Center) {
                             Text(book.format.uppercase(), style = MaterialTheme.typography.headlineMedium)
                         }
                     }
                     Text(book.title, style = MaterialTheme.typography.headlineSmall)
-                    Text(book.author.ifBlank { "Автор неизвестен" })
-                    Text(com.openreader.uiString(com.openreader.R.string.ui_series) + book.series.ifBlank { "не указана" } + book.number.takeIf { it.isNotBlank() }?.let { " · № $it" }.orEmpty())
+                    Text(book.author.ifBlank { strings.getString(R.string.reader_unknown_author) })
+                    Text(com.openreader.uiString(com.openreader.R.string.ui_series) + book.series.ifBlank { strings.getString(R.string.reader_not_specified) } + book.number.takeIf { it.isNotBlank() }?.let { " · № $it" }.orEmpty())
                     val percent = bookPercent(context, book)
                     if (percent != null) LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
-                    Text((percent?.let { "Прочитано $it%" } ?: "Прогресс неизвестен") + " · " +
+                    Text((percent?.let { strings.getString(R.string.reader_reading_progress_s, it) } ?: strings.getString(R.string.reader_progress_unknown)) + " · " +
                         if (last > 0) DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(last))
-                        else "Нет даты чтения")
-                    Text(book.format.uppercase() + " · " + (size?.let { android.text.format.Formatter.formatFileSize(context, it) } ?: "Размер неизвестен"))
+                        else strings.getString(R.string.reader_no_reading_date))
+                    Text(book.format.uppercase() + " · " + (size?.let { android.text.format.Formatter.formatFileSize(context, it) } ?: strings.getString(R.string.reader_unknown_size)))
                     Text(if (uri.scheme == "file") uri.path.orEmpty() else
-                        (uri.authority ?: "Поставщик") + " · " + (uri.lastPathSegment ?: "Путь недоступен"),
+                        (uri.authority ?: strings.getString(R.string.reader_provider)) + " · " + (uri.lastPathSegment ?: strings.getString(R.string.reader_path_unavailable)),
                         style = MaterialTheme.typography.bodySmall)
-                    Text(com.openreader.uiString(com.openreader.R.string.ui_collection_alt) + book.collection.ifBlank { "не выбрана" })
+                    Text(com.openreader.uiString(com.openreader.R.string.ui_collection_alt) + book.collection.ifBlank { strings.getString(R.string.reader_none) })
                     Text(com.openreader.uiString(com.openreader.R.string.ui_note_review), style = MaterialTheme.typography.titleMedium)
-                    Text(book.review.ifBlank { "Пока нет заметки" })
+                    Text(book.review.ifBlank { strings.getString(R.string.reader_no_notes_yet) })
                     FilledTonalButton(onClick = { editor = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(com.openreader.uiString(com.openreader.R.string.ui_edit_details_and_cover))
                     }
                     HorizontalDivider()
                     Row {
                         TextButton(onClick = { update { it.copy(favorite = !it.favorite) } }) {
-                            Text(if (book.favorite) "★ В избранном" else "☆ В избранное")
+                            Text(if (book.favorite) strings.getString(R.string.reader_in_favorites) else strings.getString(R.string.reader_add_to_favorites))
                         }
                         TextButton(onClick = { update { it.copy(finished = !it.finished) } }) {
-                            Text(if (book.finished) "Снять отметку" else "Прочитано")
+                            Text(if (book.finished) strings.getString(R.string.reader_mark_unread) else strings.getString(R.string.reader_mark_as_read))
                         }
                     }
                     Row {
@@ -113,6 +114,7 @@ internal fun BookDetails(
 
 @Composable
 private fun BookEditor(book: LocalBook, save: ((LocalBook) -> LocalBook) -> Unit) {
+    val strings = uiResources()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf(book.title) }
@@ -139,7 +141,7 @@ private fun BookEditor(book: LocalBook, save: ((LocalBook) -> LocalBook) -> Unit
         OutlinedTextField(review, { review = it }, label = { Text(com.openreader.uiString(com.openreader.R.string.ui_note_review)) }, modifier = Modifier.fillMaxWidth())
         TextButton(onClick = { pickCover.launch("image/*") }) { Text(com.openreader.uiString(com.openreader.R.string.ui_choose_custom_cover)) }
         cover?.let {
-            Image(it.asImageBitmap(), "Выбранная обложка", Modifier.height(128.dp))
+            Image(it.asImageBitmap(), strings.getString(R.string.reader_selected_cover), Modifier.height(128.dp))
             TextButton(onClick = { cover = null }) { Text(com.openreader.uiString(com.openreader.R.string.ui_keep_current_cover)) }
         }
         Button(enabled = !saving && title.isNotBlank(), onClick = {
@@ -162,7 +164,7 @@ private fun BookEditor(book: LocalBook, save: ((LocalBook) -> LocalBook) -> Unit
                         length = current.length) }
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
-                    error = "Не удалось сохранить. Попробуйте без обложки."
+                    error = strings.getString(R.string.reader_could_not_save_try_without_the_cover)
                 } finally { saving = false }
             }
         }) { Text(com.openreader.uiString(com.openreader.R.string.ui_save_on_device)) }

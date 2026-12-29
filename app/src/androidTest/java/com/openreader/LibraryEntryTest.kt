@@ -224,7 +224,11 @@ class LibraryEntryTest {
                     val handled = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
                     activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
                     assertTrue("$state enabled=${prefs.getBoolean(PAGE_KEYS, false)} editor=${activity.currentFocus?.onCheckIsTextEditor()}", handled)
-                    assertEquals(state, expected, pages.getInt(pageKey, -1))
+                }
+                ui.waitUntil(20000) {
+                    var displayed = false
+                    scenario.onActivity { displayed = it.displayedPage == expected }
+                    displayed && pages.getInt(pageKey, -1) == expected
                 }
             }
             turn(KeyEvent.KEYCODE_PAGE_UP, 0)

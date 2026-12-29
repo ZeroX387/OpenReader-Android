@@ -131,6 +131,9 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
                 } else LinearProgressIndicator()
                 Text(status)
                 Text("Translated by Google", style = MaterialTheme.typography.labelSmall)
+                var terms by remember { mutableStateOf(false) }
+                TextButton(onClick = { terms = !terms }) { Text(t("О машинном переводе", "Translation disclaimer")) }
+                if (terms) Text("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.")
             }
         }, confirmButton = { TextButton(onClick = { job?.cancel(); close() }) {
             Text(if (job == null) t("Закрыть", "Close") else t("Отмена", "Cancel"))

@@ -35,6 +35,9 @@ internal fun UiLanguage(content: @Composable () -> Unit) {
 }
 
 @Composable
+internal fun uiResources(): Resources = LocalStrings.current ?: LocalContext.current.resources
+
+@Composable
 internal fun uiString(id: Int): String = (LocalStrings.current ?: LocalContext.current.resources).getString(id)
 
 @Composable

@@ -984,6 +984,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     val defaultReaderMargin = 8f
     var languageChoice by remember { mutableStateOf(prefs.getString("language", "system") ?: "system") }
     val systemLanguage = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
+    val quoteLabel = uiString(R.string.ui_quote)
     val englishUi = (if (languageChoice == "system") systemLanguage else languageChoice) != "ru"
     fun tr(ru: String, en: String) = if (englishUi) en else ru
     val books = remember { mutableStateListOf<LocalBook>() }
@@ -1157,10 +1158,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         else androidx.compose.ui.graphics.Color(0xFF292722)
     val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
     var availableUpdate by remember { mutableStateOf<String?>(null) }
-    var updateStatus by remember { mutableStateOf("Ещё не проверяли") }
+    var updateStatus by remember { mutableStateOf("") }
     var updateCheck by remember { mutableIntStateOf(0) }
     LaunchedEffect(updateCheck) {
-        updateStatus = "Проверяем..."
+        if (updateCheck == 0) return@LaunchedEffect
+        updateStatus = tr("Проверяем...", "Checking…")
         try {
             val latest = withContext(Dispatchers.IO) {
                 val connection = java.net.URL("https://api.github.com/repos/ZeroX387/OpenReader-Android/releases?per_page=10").openConnection() as java.net.HttpURLConnection
@@ -1181,15 +1183,15 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             val b = numbers(installed)
             val firstDifference = (0..2).firstOrNull { a.getOrElse(it) { 0 } != b.getOrElse(it) { 0 } }
             if (latest.isBlank()) {
-                updateStatus = "Не удалось получить номер последней версии"
+                updateStatus = tr("Не удалось получить номер последней версии", "Latest version unavailable")
             } else if (firstDifference != null && a.getOrElse(firstDifference) { 0 } > b.getOrElse(firstDifference) { 0 }) {
-                updateStatus = "Доступна версия $latest (установлена $installed)"
+                updateStatus = tr("Доступна версия $latest (установлена $installed)", "$latest available (installed $installed)")
                 if (prefs.getString("update_notice_seen", "") != latest) availableUpdate = latest
             } else {
-                updateStatus = "Установлена актуальная версия $installed"
+                updateStatus = tr("Установлена актуальная версия $installed", "Up to date ($installed)")
             }
         } catch (e: Exception) {
-            updateStatus = "Ошибка проверки (" + e.javaClass.simpleName + "): " + (e.message ?: "нет подробностей")
+            updateStatus = tr("Не удалось проверить обновления", "Update check failed")
         }
     }
     // Release notes belong to the installed version, never to a fixed old announcement.
@@ -2201,6 +2203,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         if (selectedTab != 0 || books.isNotEmpty()) {
+                            fun sortLabel(value: String) = if (!englishUi) value else when (value) {
+                                "Название" -> "Title"
+                                "Автор" -> "Author"
+                                "Жанр" -> "Genre"
+                                "Формат" -> "Format"
+                                "Прогресс" -> "Progress"
+                                else -> "Date added"
+                            }
                             val sortedBooks = when (sortMode) {
                                 "Название" -> books.sortedBy { it.title.lowercase() }
                                 "Автор" -> books.sortedWith(compareBy<LocalBook> { it.author.lowercase() }.thenBy { it.title.lowercase() })
@@ -2211,10 +2221,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                             if (selectedTab == 0) {
                                 Box {
-                                    OutlinedButton(onClick = { sortExpanded = true }) { Text(com.openreader.uiString(com.openreader.R.string.ui_sort_by) + sortMode + " ▾") }
+                                    OutlinedButton(onClick = { sortExpanded = true }) { Text(com.openreader.uiString(com.openreader.R.string.ui_sort_by) + sortLabel(sortMode) + " ▾") }
                                     DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
                                         listOf("Добавление", "Название", "Автор", "Жанр", "Формат", "Прогресс").forEach { option ->
-                                            DropdownMenuItem(text = { Text(option) }, onClick = {
+                                            DropdownMenuItem(text = { Text(sortLabel(option)) }, onClick = {
                                                 sortMode = option; prefs.edit().putString("sort_mode", option).apply(); sortExpanded = false
                                             })
                                         }
@@ -2407,7 +2417,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 }) { Text(com.openreader.uiString(com.openreader.R.string.ui_open)) }
                                                 TextButton(onClick = {
                                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(com.openreader.uiString(com.openreader.R.string.ui_quote), entry.optString("text")))
+                                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(quoteLabel, entry.optString("text")))
                                                 }) { Text(com.openreader.uiString(com.openreader.R.string.ui_copy)) }
                                                 TextButton(onClick = {
                                                     val updated = org.json.JSONArray()
@@ -2828,7 +2838,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     }) { Text(com.openreader.uiString(com.openreader.R.string.ui_go_to)) }
                                     TextButton(onClick = {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(com.openreader.uiString(com.openreader.R.string.ui_quote), entry.optString("text")))
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(quoteLabel, entry.optString("text")))
                                     }) { Text(com.openreader.uiString(com.openreader.R.string.ui_copy)) }
                                     TextButton(onClick = {
                                         val updated = org.json.JSONArray()
@@ -3003,7 +3013,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                         HorizontalDivider()
                         Text(tr("Обновления OpenReader", "OpenReader updates"))
-                        Text(updateStatus, style = MaterialTheme.typography.bodySmall)
+                        Text(updateStatus.ifBlank { tr("Ещё не проверяли", "Not checked yet") }, style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = { updateCheck++ }) { Text(tr("Проверить обновления", "Check for updates")) }
                     }
                 },

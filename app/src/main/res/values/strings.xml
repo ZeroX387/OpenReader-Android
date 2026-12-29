@@ -96,4 +96,34 @@
         <item quantity="one">%d book</item>
         <item quantity="other">%d books</item>
     </plurals>
+    <string name="reader_cancel">"Cancel"</string>
+    <string name="reader_back">"‹ Back"</string>
+    <string name="reader_details">"Details"</string>
+    <string name="reader_about_this_document">"About this document"</string>
+    <string name="reader_about_this_book">"About this book"</string>
+    <string name="reader_cover">"Cover"</string>
+    <string name="reader_unknown_author">"Unknown author"</string>
+    <string name="reader_not_specified">"not specified"</string>
+    <string name="reader_reading_progress_s">"Reading progress %1$s%%"</string>
+    <string name="reader_progress_unknown">"Progress unknown"</string>
+    <string name="reader_no_reading_date">"No reading date"</string>
+    <string name="reader_unknown_size">"Unknown size"</string>
+    <string name="reader_provider">"Provider"</string>
+    <string name="reader_path_unavailable">"Path unavailable"</string>
+    <string name="reader_none">"none"</string>
+    <string name="reader_no_notes_yet">"No notes yet"</string>
+    <string name="reader_in_favorites">"★ In favorites"</string>
+    <string name="reader_add_to_favorites">"☆ Add to favorites"</string>
+    <string name="reader_mark_unread">"Mark unread"</string>
+    <string name="reader_mark_as_read">"Mark as read"</string>
+    <string name="reader_selected_cover">"Selected cover"</string>
+    <string name="reader_could_not_save_try_without_the_cover">"Could not save. Try without the cover."</string>
+    <string name="reader_permission_denied_add_a_book_manually_or_sele">"Permission denied. Add a book manually or select a folder."</string>
+    <string name="reader_searching_for_books">"Searching for books…"</string>
+    <string name="reader_checked_s_found_s">"Checked %1$s · found %2$s"</string>
+    <string name="reader_found_s_new_s">"Found %1$s · new %2$s. "</string>
+    <string name="reader_search_cancelled_no_books_added">"Search cancelled. No books added."</string>
+    <string name="reader_could_not_complete_search_check_permissions_o">"Could not complete search. Check permissions or select a folder."</string>
+    <string name="reader_select_folder">"+ Select folder"</string>
+    <string name="reader_android_may_ask_for_all_files_access_the_scan">"Android may ask for all files access. The scan only reads accessible shared folders and adds links to books. No files are copied or uploaded. You may select just one folder."</string>
 </resources>

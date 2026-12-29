@@ -98,4 +98,34 @@
         <item quantity="many">%d книг</item>
         <item quantity="other">%d книги</item>
     </plurals>
+    <string name="reader_cancel">"Отмена"</string>
+    <string name="reader_back">"‹ Назад"</string>
+    <string name="reader_details">"Сведения"</string>
+    <string name="reader_about_this_document">"О документе"</string>
+    <string name="reader_about_this_book">"О книге"</string>
+    <string name="reader_cover">"Обложка"</string>
+    <string name="reader_unknown_author">"Автор неизвестен"</string>
+    <string name="reader_not_specified">"не указана"</string>
+    <string name="reader_reading_progress_s">"Прочитано %1$s%%"</string>
+    <string name="reader_progress_unknown">"Прогресс неизвестен"</string>
+    <string name="reader_no_reading_date">"Нет даты чтения"</string>
+    <string name="reader_unknown_size">"Размер неизвестен"</string>
+    <string name="reader_provider">"Поставщик"</string>
+    <string name="reader_path_unavailable">"Путь недоступен"</string>
+    <string name="reader_none">"не выбрана"</string>
+    <string name="reader_no_notes_yet">"Пока нет заметки"</string>
+    <string name="reader_in_favorites">"★ В избранном"</string>
+    <string name="reader_add_to_favorites">"☆ В избранное"</string>
+    <string name="reader_mark_unread">"Снять отметку"</string>
+    <string name="reader_mark_as_read">"Прочитано"</string>
+    <string name="reader_selected_cover">"Выбранная обложка"</string>
+    <string name="reader_could_not_save_try_without_the_cover">"Не удалось сохранить. Попробуйте без обложки."</string>
+    <string name="reader_permission_denied_add_a_book_manually_or_sele">"Доступ не дан. Добавьте книгу вручную или выберите папку."</string>
+    <string name="reader_searching_for_books">"Поиск книг…"</string>
+    <string name="reader_checked_s_found_s">"Проверено: %1$s · найдено: %2$s"</string>
+    <string name="reader_found_s_new_s">"Найдено: %1$s · новых: %2$s. "</string>
+    <string name="reader_search_cancelled_no_books_added">"Поиск отменён. Книги не добавлены."</string>
+    <string name="reader_could_not_complete_search_check_permissions_o">"Поиск не завершён. Проверьте разрешение или выберите папку."</string>
+    <string name="reader_select_folder">"+ Выбрать папку"</string>
+    <string name="reader_android_may_ask_for_all_files_access_the_scan">"Android может запросить управление всеми файлами. Поиск только читает доступные общие папки и добавляет ссылки на книги. Файлы не копируются и не отправляются. Можно ограничиться выбранной папкой."</string>
 </resources>
