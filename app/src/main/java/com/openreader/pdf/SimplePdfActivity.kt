@@ -736,7 +736,9 @@ class SimplePdfActivity : ComponentActivity() {
         }
     }
 
-    private fun toggleReaderBars() {
+    internal val cachedBytes get() = pageCache.size()
+    internal val viewportSnapshot get() = listOf(pageView.width.toFloat(), pageView.height.toFloat(), zoom, panX, panY)
+    internal fun toggleReaderBars() {
         val visible = topBar.visibility != View.VISIBLE
         topBar.visibility = if (visible) View.VISIBLE else View.INVISIBLE
         bottomBar.visibility = if (visible) View.VISIBLE else View.INVISIBLE

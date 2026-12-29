@@ -24,7 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.openreader.searchReaderText
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import java.io.StringWriter
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -50,19 +51,24 @@ internal suspend fun searchPdf(context: Context, file: File, query: String): Pdf
         val hits = mutableListOf<PdfSearchHit>()
         var hasText = false
         openTextPdf(context, file).use { document ->
-                require(document.currentAccessPermission.canExtractContent())
-                val stripper = PDFTextStripper()
-                for (page in 1..document.numberOfPages) {
-                    currentCoroutineContext().ensureActive()
-                    stripper.startPage = page
-                    stripper.endPage = page
-                    val text = stripper.getText(document).replace(Regex("\\s+"), " ").trim()
+            require(document.currentAccessPermission.canExtractContent())
+            val job = currentCoroutineContext()
+            val buffer = StringWriter()
+            val whitespace = Regex("\\s+")
+            val stripper = object : PDFTextStripper() {
+                override fun processPage(page: PDPage) {
+                    job.ensureActive()
+                    if (hits.size >= 200) return
+                    buffer.buffer.setLength(0)
+                    super.processPage(page)
+                    val text = buffer.toString().replace(whitespace, " ").trim()
                     if (text.isNotEmpty()) hasText = true
                     searchReaderText(text, query, 200 - hits.size).forEach {
-                        hits += PdfSearchHit(page - 1, it.excerpt)
+                        hits += PdfSearchHit(currentPageNo - 1, it.excerpt)
                     }
-                    if (hits.size >= 200) break
                 }
+            }
+            stripper.writeText(document, buffer)
         }
         PdfSearchState(query = query, hits = hits, hasText = hasText)
     }

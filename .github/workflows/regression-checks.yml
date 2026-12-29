@@ -91,6 +91,17 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
+          adb shell wm size 758x1024
+          adb shell wm density 212
+          adb install -t app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
+          adb logcat -d -s ORMeasure:I
+          grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
+          adb shell wm size reset
+          adb shell wm density reset
+          adb uninstall com.openreader.test
+          adb uninstall com.openreader
           if [ -d previous676 ]; then
             # Both builds use the runner's debug keystore. Never load signing secrets in PR jobs.
             test_path=app/src/androidTest/java/com/openreader/UpgradeTest.kt

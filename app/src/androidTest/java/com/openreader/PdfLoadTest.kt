@@ -1,0 +1,131 @@
+package com.openreader
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Debug
+import android.os.SystemClock.elapsedRealtime
+import android.util.Log
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import com.openreader.pdf.*
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.*
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.encryption.*
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.After
+import java.io.File
+
+class PdfLoadTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @After fun clearTestReadingTime() {
+        val prefs = context.getSharedPreferences("openreader", 0)
+        prefs.all.keys.filter { it.startsWith("lastRead_") && it in readingKeys }.forEach { prefs.edit().remove(it).commit() }
+    }
+    private val readingKeys = mutableSetOf<String>()
+
+    @Test fun mixedPages() {
+        PDFBoxResourceLoader.init(context)
+        val file = File.createTempFile("mixed", ".pdf", context.cacheDir)
+        try {
+            PDDocument().use { doc ->
+                val bitmap = Bitmap.createBitmap(1800, 2400, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bitmap)
+                canvas.drawColor(android.graphics.Color.WHITE)
+                canvas.drawText("Scan only", 60f, 180f, android.graphics.Paint().apply { textSize = 84f })
+                val scan = JPEGFactory.createFromImage(doc, bitmap)
+                bitmap.recycle()
+                repeat(300) { n ->
+                    val page = PDPage(if (n % 3 == 0) PDRectangle.A4 else PDRectangle.LETTER)
+                    if (n % 5 == 0) page.rotation = 90
+                    doc.addPage(page)
+                    PDPageContentStream(doc, page).use { stream ->
+                        if (n % 10 == 0) stream.drawImage(scan, 0f, 0f, 540f, 720f)
+                        else {
+                            stream.beginText()
+                            stream.setFont(PDType1Font.HELVETICA, 10f)
+                            stream.newLineAtOffset(32f, 710f)
+                            if (n == 299) stream.showText("UniqueMarker")
+                            repeat(16) {
+                                stream.newLineAtOffset(0f, -18f)
+                                stream.showText("The river runs through the quiet valley. The sun rises over the hills.")
+                            }
+                            stream.endText()
+                        }
+                    }
+                }
+                doc.save(file)
+            }
+            val uri = Uri.fromFile(file)
+            val prefs = context.getSharedPreferences("pdf_progress", 0)
+            val key = uri.toString().hashCode()
+            readingKeys.add("lastRead_$key")
+            prefs.edit().putInt("page_$key", 299).putBoolean("transform_v2_" + key + "_299", true)
+                .putFloat("zoom_" + key + "_299", 2f).commit()
+            val start = elapsedRealtime()
+            val intent = Intent(context, SimplePdfActivity::class.java).setData(uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ActivityScenario.launch<SimplePdfActivity>(intent).use { scenario ->
+                fun waitPage() {
+                    val deadline = elapsedRealtime() + 20000
+                    while (elapsedRealtime() < deadline) {
+                        var ready = false
+                        scenario.onActivity { ready = it.displayedPage == 299 }
+                        if (ready) return
+                        Thread.sleep(50)
+                    }
+                    fail("Page 300 was not displayed")
+                }
+                waitPage()
+                var before = emptyList<Float>()
+                scenario.onActivity {
+                    before = it.viewportSnapshot
+                    assertEquals(2f, before[2])
+                    Log.i("ORMeasure", "PDF300 last ms=" + (elapsedRealtime()-start) + " PSS=" + Debug.getPss() + " cache=" + it.cachedBytes + " viewport=$before")
+                    it.toggleReaderBars()
+                }
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                scenario.onActivity {
+                    assertEquals(before, it.viewportSnapshot)
+                    assertTrue(it.cachedBytes <= 12 * 1024 * 1024)
+                }
+                scenario.recreate()
+                waitPage()
+                scenario.onActivity { assertEquals(before, it.viewportSnapshot) }
+            }
+            val oldStart = elapsedRealtime()
+            val expected = openTextPdf(context, file).use { doc ->
+                val stripper = PDFTextStripper()
+                (1..doc.numberOfPages).filter {
+                    stripper.startPage = it
+                    stripper.endPage = it
+                    stripper.getText(doc).contains("UniqueMarker")
+                }.map { it - 1 }
+            }
+            val newStart = elapsedRealtime()
+            val result = runBlocking { searchPdf(context, file, "UniqueMarker") }
+            Log.i("ORMeasure", "PDF300 baseline=" + (newStart-oldStart) + " singlePass=" + (elapsedRealtime()-newStart) + " PSS=" + Debug.getPss() + " bytes=" + file.length())
+            assertEquals(listOf(299), expected)
+            assertEquals(expected, result.hits.map { it.page })
+        } finally { file.delete() }
+    }
+
+    @Test fun passwordRequired() {
+        PDFBoxResourceLoader.init(context)
+        val file = File.createTempFile("locked", ".pdf", context.cacheDir)
+        try {
+            PDDocument().use { doc ->
+                doc.addPage(PDPage())
+                doc.protect(StandardProtectionPolicy("fixture-owner", "fixture-reader", AccessPermission()))
+                doc.save(file)
+            }
+            assertThrows(InvalidPasswordException::class.java) { openTextPdf(context, file).close() }
+        } finally { file.delete() }
+    }
+}
