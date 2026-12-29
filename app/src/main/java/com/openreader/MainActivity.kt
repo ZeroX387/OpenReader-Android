@@ -1874,7 +1874,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                         var translating by remember(book.uri) { mutableStateOf(false) }
                         if (translating) TranslationDialog(englishUi, content.substring(safePosition,
-                            minOf(content.length, safePosition + 1800)), content, null) { translating = false }
+                            minOf(content.length, safePosition + 1800)), content, null, report?.chapters.orEmpty()) { translating = false }
                         val host = context as? MainActivity
                         DisposableEffect(host, book.uri, pageMap, boundsStable) {
                             val starts = pageMap?.starts

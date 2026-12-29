@@ -53,7 +53,7 @@ internal suspend fun translatedCopy(dir: File, pair: String, pages: Sequence<Str
                                     check(tmp.renameTo(cached) || cached.exists())
                                 } finally { tmp.delete() }
                             }
-                            writer.append(cached.readText())
+                            writer.append(cached.readText().replace('\n', ' ').replace('\r', ' '))
                             writer.append(line.takeLastWhile { it.isWhitespace() })
                             done++
                             progress(done)
@@ -67,4 +67,30 @@ internal suspend fun translatedCopy(dir: File, pair: String, pages: Sequence<Str
         require(done > 0)
         return output
     } catch (e: Throwable) { output.delete(); throw e }
+}
+
+/** One source line maps to one translated line. Only trusted chapter offsets create headings. */
+internal suspend fun exportChapterHtml(source: String, chapters: List<ReaderChapter>, copy: File,
+                                       output: java.io.OutputStream) {
+    val levels = chapters.associate { it.offset to it.level.coerceIn(1, 6) }
+    fun escape(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    output.bufferedWriter().use { html ->
+        html.appendLine("<!doctype html><meta charset=utf-8><title>Translated by Google</title>")
+        html.appendLine("<style>body{max-width:42em;margin:auto;padding:1em;overflow-wrap:anywhere}p{white-space:pre-wrap}</style>")
+        copy.bufferedReader().use { input ->
+            html.appendLine("<small>" + escape(requireNotNull(input.readLine())) + "</small>")
+            input.readLine()
+            var start = 0
+            while (start < source.length) {
+                currentCoroutineContext().ensureActive()
+                val end = source.indexOf('\n', start).let { if (it < 0) source.length else it }
+                var offset = start
+                while (offset < end && source[offset].isWhitespace()) offset++
+                val tag = (levels[start] ?: levels[offset])?.let { "h$it" } ?: "p"
+                val line = requireNotNull(input.readLine())
+                html.appendLine("<$tag>" + escape(line) + "</$tag>")
+                start = end + 1
+            }
+        }
+    }
 }

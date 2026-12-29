@@ -121,5 +121,14 @@ jobs:
             upgrade_check after
             # Separate network diagnostic. A missing model is not evidence of a successful translation.
             timeout 180 adb shell am instrument -w -e phase model -e class com.openreader.TranslationProbe com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/model.txt" || true
-            grep -F 'OK (1 test)' "$RUNNER_TEMP/model.txt" || echo "::warning::Real ML Kit translation not verified"
+            if grep -F 'OK (1 test)' "$RUNNER_TEMP/model.txt"; then
+              adb shell svc wifi disable
+              adb shell svc data disable
+              sleep 4
+              timeout 240 adb shell am instrument -w -e phase offline -e class com.openreader.TranslationProbe com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/offline.txt"
+              adb logcat -d -s ORMeasure:I
+              grep -F 'OK (1 test)' "$RUNNER_TEMP/offline.txt"
+            else
+              echo "::warning::Real ML Kit translation not verified"
+            fi
           fi

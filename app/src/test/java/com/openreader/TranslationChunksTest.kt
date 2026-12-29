@@ -6,6 +6,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TranslationChunksTest {
+    @Test fun exportUsesKnownOffsetsAndEscapesMarkup() {
+        val dir = Files.createTempDirectory("html").toFile()
+        try {
+            val source = "Intro\nChapter one\n<unsafe>&\n\nPart two\nText"
+            val html = java.io.ByteArrayOutputStream()
+            runBlocking {
+                val copy = translatedCopy(dir, "en-ru", sequenceOf(source), {}) { it }
+                exportChapterHtml(source, listOf(ReaderChapter("Chapter one", 6, 1),
+                    ReaderChapter("Part two", source.indexOf("Part"), 2)), copy, html)
+            }
+            val text = html.toString("UTF-8")
+            assertTrue(text.contains("<h1>Chapter one</h1>"))
+            assertTrue(text.contains("<h2>Part two</h2>"))
+            assertTrue(text.contains("&lt;unsafe&gt;&amp;"))
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun boundariesAndResume() {
         val input = "a".repeat(1199) + "📚" + "試".repeat(1300)
         val chunks = translationChunks(input).toList()
