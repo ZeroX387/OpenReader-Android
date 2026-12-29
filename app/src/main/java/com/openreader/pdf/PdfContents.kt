@@ -52,6 +52,7 @@ internal suspend fun pdfSections(doc: PDDocument): List<PdfSection> {
 internal fun PdfContents(context: Context, file: File, page: Int, count: Int, english: Boolean,
                          close: () -> Unit, go: (Int) -> Unit) {
     fun label(ru: String, en: String) = if (english) en else ru
+    var text by remember { mutableStateOf<String?>(null) }
     var translating by remember { mutableStateOf(false) }
     if (translating) {
         com.openreader.TranslationDialog(english, text.orEmpty().take(1800), null, file) { translating = false }
@@ -60,7 +61,6 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
     var reading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var sections by remember { mutableStateOf<List<PdfSection>?>(null) }
-    var text by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(file, reading) {
         error = false
         try {

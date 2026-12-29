@@ -80,18 +80,18 @@ internal fun ScanControls(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = pick, enabled = job == null) { Text("+ Выбрать папку") }
-        Button(onClick = { scan(false) }, enabled = job == null && folders.isNotEmpty()) { Text("Сканировать") }
+        Button(onClick = { scan(false) }, enabled = job == null && folders.isNotEmpty()) { Text(com.openreader.uiString(com.openreader.R.string.ui_scan)) }
     }
-    if (job == null) OutlinedButton(onClick = { explain = true }) { Text("Искать на телефоне и SD-карте") }
+    if (job == null) OutlinedButton(onClick = { explain = true }) { Text(com.openreader.uiString(com.openreader.R.string.ui_search_phone_and_sd_card)) }
     else {
         LinearProgressIndicator(Modifier.fillMaxWidth())
-        TextButton(onClick = { job?.cancel() }) { Text("Отменить поиск") }
+        TextButton(onClick = { job?.cancel() }) { Text(com.openreader.uiString(com.openreader.R.string.ui_cancel_search)) }
     }
-    if (folders.isNotEmpty()) Text("Папок для поиска: ${folders.size}", style = MaterialTheme.typography.bodySmall)
+    if (folders.isNotEmpty()) Text(com.openreader.uiString(com.openreader.R.string.ui_folders_to_scan) + ": ${folders.size}", style = MaterialTheme.typography.bodySmall)
     if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
     if (explain) AlertDialog(
         onDismissRequest = { explain = false },
-        title = { Text("Поиск на всех накопителях") },
+        title = { Text(com.openreader.uiString(com.openreader.R.string.ui_search_all_storage)) },
         text = { Text("Android может запросить управление всеми файлами. Поиск только читает доступные общие папки и добавляет ссылки на книги. Файлы не копируются и не отправляются. Можно ограничиться выбранной папкой.") },
         confirmButton = { TextButton(onClick = {
             explain = false
@@ -105,7 +105,7 @@ internal fun ScanControls(
                     catch (_: Exception) { report(denied) }
                 }
             }
-        }) { Text("Продолжить") } },
-        dismissButton = { TextButton(onClick = { explain = false }) { Text("Отмена") } }
+        }) { Text(com.openreader.uiString(com.openreader.R.string.ui_continue)) } },
+        dismissButton = { TextButton(onClick = { explain = false }) { Text(com.openreader.uiString(com.openreader.R.string.ui_cancel)) } }
     )
 }
