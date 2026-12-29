@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678" ]
 
 permissions:
   contents: read
@@ -44,12 +44,12 @@ jobs:
             app/build/reports/lint-results-release.*
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'release/candidate-678'
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'release/audit-679'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        api: ${{ fromJSON(github.head_ref == 'release/candidate-678' && '[30,26]' || '[30]') }}
+        api: ${{ fromJSON(github.head_ref == 'release/audit-679' && '[30,26]' || '[30]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -61,10 +61,10 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: github.head_ref == 'release/candidate-678' && matrix.api == 30
+        if: github.head_ref == 'release/audit-679' && matrix.api == 30
         with:
-          ref: 90a3b8a3a1574532291d70f1298b5175adfa7bdd
-          path: previous678
+          ref: 21fab34409edfe31e1fa87ce879992ad81f6b3fa
+          path: previous679
           persist-credentials: false
       - name: Test library entry on a clean Android ${{ matrix.api }} emulator
         run: |
@@ -105,7 +105,7 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
-          if [ -d previous678 ]; then
+          if [ -d previous679 ]; then
             adb shell svc wifi disable
             adb shell svc data disable
             sleep 4
@@ -119,7 +119,7 @@ jobs:
           adb shell am instrument -w -e viewport small -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
           adb logcat -d -s ORMeasure:I
           grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
-          if [ -d previous678 ]; then
+          if [ -d previous679 ]; then
             adb shell svc wifi enable
             adb shell svc data enable
             sleep 4
@@ -128,15 +128,15 @@ jobs:
           adb shell wm density reset
           adb uninstall com.openreader.test
           adb uninstall com.openreader
-          if [ -d previous678 ]; then
+          if [ -d previous679 ]; then
             # Both builds use the runner's debug keystore. Never load signing secrets in PR jobs.
             test_path=app/src/androidTest/java/com/openreader/UpgradeTest.kt
-            cp "$test_path" "previous678/$test_path"
-            GITHUB_RUN_NUMBER=678 gradle -p previous678 assembleDebug assembleDebugAndroidTest
-            GITHUB_RUN_NUMBER=679 gradle assembleDebug assembleDebugAndroidTest
-            python3 app/apk_sizes.py previous678/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r previous678/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t previous678/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            cp "$test_path" "previous679/$test_path"
+            GITHUB_RUN_NUMBER=679 gradle -p previous679 assembleDebug assembleDebugAndroidTest
+            GITHUB_RUN_NUMBER=680 gradle assembleDebug assembleDebugAndroidTest
+            python3 app/apk_sizes.py previous679/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r previous679/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t previous679/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             upgrade_check() {
               adb shell am instrument -w -e phase "$1" -e class com.openreader.UpgradeTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$1.txt"
               grep -F 'OK (1 test)' "$RUNNER_TEMP/$1.txt"

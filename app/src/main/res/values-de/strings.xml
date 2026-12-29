@@ -188,7 +188,7 @@
     <string name="act_scan">Keine Textebene. OCR erforderlich.</string>
     <string name="act_none">Keine Treffer.</string>
     <string name="act_first">Erste 200 Treffer</string>
-    <string name="rc_summary">PDF-Suche, Offline-Texterkennung für lateinische Schrift, Übersetzung und Kapitelexport.</string>
+    <string name="rc_summary">PDF-Suche, Übersetzung und Export mit Kapiteln. Die Erkennung lateinischer Schrift ist integriert. Für russischen Text genügt ein einmaliger Modelldownload.</string>
     <string name="rc_local_edit">Lokale Korrektur</string>
     <string name="rc_selected_only">Nur diese Stelle</string>
     <string name="rc_global_edit">Überall ersetzen</string>

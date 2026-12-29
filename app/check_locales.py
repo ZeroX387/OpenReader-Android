@@ -14,8 +14,11 @@ def keys(locale):
     return result
 
 base = keys("")
+assert not re.search("[а-яА-ЯёЁ]", (root / "values/strings.xml").read_text())
 for language in ["ru", "de", "es", "fr", "zh", "ja"]:
     assert keys("-" + language) == base, language
+    if language != "ru":
+        assert not re.search("[а-яА-ЯёЁ]", (root / ("values-" + language) / "strings.xml").read_text()), language
 print("Verified keys and format arguments", len(base), "x 7")
 
 sources = list((root.parent / "java").rglob("*.kt"))

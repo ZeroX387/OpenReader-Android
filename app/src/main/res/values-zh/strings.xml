@@ -187,7 +187,7 @@
     <string name="act_scan">没有文本层，请使用 OCR。</string>
     <string name="act_none">无匹配项。</string>
     <string name="act_first">前 200 条结果</string>
-    <string name="rc_summary">PDF 搜索、离线拉丁字母识别、翻译和章节导出。</string>
+    <string name="rc_summary">支持 PDF 搜索、翻译和按章节导出。内置拉丁字母识别功能。下载一次俄语模型后即可离线识别俄语。</string>
     <string name="rc_local_edit">局部修改</string>
     <string name="rc_selected_only">仅此处</string>
     <string name="rc_global_edit">全局替换</string>
