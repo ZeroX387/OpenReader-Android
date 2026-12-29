@@ -1,0 +1,111 @@
+package com.openreader.pdf
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import java.io.File
+import kotlinx.coroutines.*
+
+internal fun openTextPdf(context: Context, file: File): PDDocument {
+    PDFBoxResourceLoader.init(context.applicationContext)
+    return PDDocument.load(file, MemoryUsageSetting.setupMixed(8L shl 20, 512L shl 20).setTempDir(context.cacheDir))
+}
+
+internal data class PdfSection(val page: Int, val title: String, val depth: Int)
+
+internal suspend fun pdfSections(doc: PDDocument): List<PdfSection> {
+    val result = mutableListOf<PdfSection>()
+    val visited = mutableSetOf<Any>()
+    suspend fun visit(first: PDOutlineItem?, depth: Int) {
+        if (depth > 12) return
+        var item = first
+        while (item != null && visited.size < 2000) {
+            currentCoroutineContext().ensureActive()
+            val entry = item
+            if (!visited.add(entry.cosObject)) break
+            val page = runCatching { entry.findDestinationPage(doc)?.let { doc.pages.indexOf(it) } }.getOrNull()
+            if (page != null && page in 0 until doc.numberOfPages) {
+                result += PdfSection(page, entry.title.orEmpty().take(200), depth)
+            }
+            visit(entry.firstChild, depth + 1)
+            item = entry.nextSibling
+        }
+    }
+    visit(doc.documentCatalog.documentOutline?.firstChild, 0)
+    return result
+}
+
+@Composable
+internal fun PdfContents(context: Context, file: File, page: Int, count: Int, english: Boolean,
+                         close: () -> Unit, go: (Int) -> Unit) {
+    fun label(ru: String, en: String) = if (english) en else ru
+    var text by remember { mutableStateOf<String?>(null) }
+    var translating by remember { mutableStateOf(false) }
+    if (translating) {
+        com.openreader.TranslationDialog(english, text.orEmpty().take(1800), null, file) { translating = false }
+        return
+    }
+    var reading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    var sections by remember { mutableStateOf<List<PdfSection>?>(null) }
+    LaunchedEffect(file, reading) {
+        error = false
+        try {
+            if (reading) text = withContext(Dispatchers.IO) {
+                openTextPdf(context, file).use { doc ->
+                    require(doc.currentAccessPermission.canExtractContent())
+                    PDFTextStripper().apply { startPage = page + 1; endPage = page + 1 }.getText(doc).trim()
+                }
+            } else if (sections == null) sections = withContext(Dispatchers.IO) {
+                openTextPdf(context, file).use { pdfSections(it) }
+            }
+        } catch (e: CancellationException) { throw e }
+          catch (_: Exception) { error = true }
+    }
+    AlertDialog(onDismissRequest = close,
+        title = { Text(label("Страница", "Page") + " ${page + 1} / $count") },
+        text = {
+            Column {
+                TextButton(onClick = { reading = !reading }) {
+                    Text(if (reading) label("Оглавление", "Contents") else label("Выделить текст страницы", "Select page text"))
+                }
+                if (error) Text(label("Слой недоступен или защищён.", "Unavailable or protected."))
+                if (reading) {
+                    if (!error) text?.let { value ->
+                        if (value.isBlank()) Text(label("Нет текста. Для скана нужен OCR.", "No text. Scans require OCR."))
+                        else {
+                            TextButton(onClick = { translating = true }) { Text(label("Перевести", "Translate")) }
+                            SelectionContainer { Text(value, Modifier.verticalScroll(rememberScrollState())) }
+                        }
+                    } ?: LinearProgressIndicator()
+                } else {
+                    val rows = sections.orEmpty()
+                    if (sections == null && !error) LinearProgressIndicator()
+                    if (sections != null && rows.isEmpty()) Text(label("Нет встроенного оглавления", "No embedded outline"))
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(rows) { item ->
+                            Text("${item.page + 1}  ${item.title}", Modifier.fillMaxWidth().clickable { go(item.page) }
+                                .padding(start = (item.depth * 8).dp, top = 10.dp, bottom = 10.dp))
+                        }
+                        items(count) { index ->
+                            Text((if (index == page) "● " else "") + label("Страница", "Page") + " ${index + 1}",
+                                Modifier.fillMaxWidth().clickable { go(index) }.padding(vertical = 10.dp))
+                        }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = close) { Text(label("Закрыть", "Close")) } })
+}

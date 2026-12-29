@@ -62,6 +62,7 @@ fun ReaderTopBar(
     onBack: () -> Unit,
     onBookmark: () -> Unit,
     onQuotes: () -> Unit,
+    onTranslate: (() -> Unit)? = null,
     onDecreaseText: () -> Unit,
     onSettings: () -> Unit,
     onIncreaseText: () -> Unit,
@@ -154,6 +155,10 @@ fun ReaderTopBar(
                                 leadingIcon = { Icon(Icons.Outlined.FormatQuote, null) },
                                 onClick = { menuOpen = false; onQuotes() }
                             )
+                            onTranslate?.let { action ->
+                                DropdownMenuItem(text = { Text(label("Перевести", "Translate")) },
+                                    onClick = { menuOpen = false; action() })
+                            }
                         }
                     }
                 }
@@ -279,7 +284,7 @@ private fun PageKeySettings() {
         },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("Перелистывание кнопками", Modifier.weight(1f))
+        Text(com.openreader.uiString(com.openreader.R.string.ui_turn_pages_with_buttons), Modifier.weight(1f))
         Switch(checked = enabled, onCheckedChange = null)
     }
     if (enabled) {
@@ -295,7 +300,7 @@ private fun PageKeySettings() {
             },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Обратное направление", Modifier.weight(1f))
+            Text(com.openreader.uiString(com.openreader.R.string.ui_reverse_direction), Modifier.weight(1f))
             Switch(checked = reverse, onCheckedChange = null)
         }
     }
@@ -340,7 +345,7 @@ fun ReaderAppearanceSettings(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PageKeySettings()
-        Text("Цвет страниц", style = MaterialTheme.typography.titleSmall)
+        Text(com.openreader.uiString(com.openreader.R.string.ui_page_color), style = MaterialTheme.typography.titleSmall)
         listOf("paper" to "Бумажный", "light" to "Белый", "sepia" to "Сепия", "dark" to "Тёмный").forEach { (value, label) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.RadioButton(
@@ -360,7 +365,7 @@ fun ReaderAppearanceSettings(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-                    Text("Перенос слов")
+                    Text(com.openreader.uiString(com.openreader.R.string.ui_hyphenation))
                     Text(
                         "Автоматически по правилам языка",
                         style = MaterialTheme.typography.bodySmall,
@@ -377,14 +382,14 @@ fun ReaderAppearanceSettings(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Красная строка")
+                Text(com.openreader.uiString(com.openreader.R.string.ui_paragraph_indent))
                 androidx.compose.material3.Switch(
                     checked = paragraphIndentEnabled,
                     onCheckedChange = onParagraphIndentEnabledChange
                 )
             }
             if (paragraphIndentEnabled) {
-                Text("Отступ первой строки: ${paragraphIndent.toInt()} sp")
+                Text(com.openreader.uiString(com.openreader.R.string.ui_first_line_indent) + ": ${paragraphIndent.toInt()} sp")
                 androidx.compose.material3.Slider(
                     value = paragraphIndent,
                     onValueChange = onParagraphIndentChange,
@@ -392,7 +397,7 @@ fun ReaderAppearanceSettings(
                     steps = 11
                 )
             }
-            Text("Шрифт текста")
+            Text(com.openreader.uiString(com.openreader.R.string.ui_text_font))
             val fontMenuExpanded = remember { androidx.compose.runtime.mutableStateOf(false) }
             val fontOptions = listOf(
                 "merriweather" to "Merriweather",
@@ -424,17 +429,17 @@ fun ReaderAppearanceSettings(
                         )
                     }
                     if (hasCustomFont) androidx.compose.material3.DropdownMenuItem(
-                        text = { Text("Мой шрифт") },
+                        text = { Text(com.openreader.uiString(com.openreader.R.string.ui_my_font)) },
                         onClick = { onFontChoiceChange("custom"); fontMenuExpanded.value = false }
                     )
                 }
             }
-            androidx.compose.material3.TextButton(onClick = onChooseCustomFont) { Text("Добавить свой шрифт (TTF / OTF)") }
-            Text("Размер шрифта: ${fontSize.toInt()} sp")
+            androidx.compose.material3.TextButton(onClick = onChooseCustomFont) { Text(com.openreader.uiString(com.openreader.R.string.ui_add_font_ttf_otf)) }
+            Text(com.openreader.uiString(com.openreader.R.string.ui_font_size) + ": ${fontSize.toInt()} sp")
             androidx.compose.material3.Slider(value = fontSize, onValueChange = onFontSizeChange, valueRange = 12f..32f, steps = 19)
-            Text("Межстрочный интервал: ${String.format(java.util.Locale.US, "%.2f", readerSpacing)}")
+            Text(com.openreader.uiString(com.openreader.R.string.ui_line_spacing) + ": ${String.format(java.util.Locale.US, "%.2f", readerSpacing)}")
             androidx.compose.material3.Slider(value = readerSpacing, onValueChange = onSpacingChange, valueRange = 1.1f..2.0f)
-            Text("Предпросмотр", style = MaterialTheme.typography.titleSmall)
+            Text(com.openreader.uiString(com.openreader.R.string.ui_preview), style = MaterialTheme.typography.titleSmall)
             val previewTypeface = when (fontChoice) {
                 "merriweather" -> null
                 "serif" -> Typeface.create("serif", Typeface.NORMAL)
@@ -461,10 +466,10 @@ fun ReaderAppearanceSettings(
                 modifier = Modifier.fillMaxWidth().background(pageBackground).padding(12.dp)
             )
             androidx.compose.material3.TextButton(onClick = { onFontSizeChange(18f); onSpacingChange(1.2f) }) {
-                Text("Вернуть стандарт: 18 sp / 1,2")
+                Text(com.openreader.uiString(com.openreader.R.string.ui_restore_defaults_sp))
             }
-            Text("Отступы страницы: 32 dp слева и справа, 32 dp сверху, 16 dp снизу")
-            Text("Одинаковые отступы для всех форматов чтения.", style = MaterialTheme.typography.bodySmall)
+            Text(com.openreader.uiString(com.openreader.R.string.ui_page_margins_are_dp_on_the_sides_and_top_and_dp_))
+            Text(com.openreader.uiString(com.openreader.R.string.ui_the_same_margins_apply_to_all_reading_formats), style = MaterialTheme.typography.bodySmall)
             androidx.compose.foundation.layout.Box(
                 Modifier.fillMaxWidth().background(pageBackground).padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
             ) {

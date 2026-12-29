@@ -34,8 +34,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-private data class PdfSearchHit(val page: Int, val excerpt: String)
-private data class PdfSearchState(
+internal data class PdfSearchHit(val page: Int, val excerpt: String)
+internal data class PdfSearchState(
     val query: String = "",
     val hits: List<PdfSearchHit> = emptyList(),
     val searching: Boolean = false,
@@ -44,13 +44,13 @@ private data class PdfSearchState(
 )
 
 /** Search is explicit and page-by-page. Opening a PDF still uses the fixed-page renderer. */
-private suspend fun searchPdf(context: Context, file: File, query: String): PdfSearchState =
+internal suspend fun searchPdf(context: Context, file: File, query: String): PdfSearchState =
     withContext(Dispatchers.IO) {
         PDFBoxResourceLoader.init(context.applicationContext)
         val hits = mutableListOf<PdfSearchHit>()
         var hasText = false
-        file.inputStream().use { input ->
-            PDDocument.load(input).use { document ->
+        openTextPdf(context, file).use { document ->
+                require(document.currentAccessPermission.canExtractContent())
                 val stripper = PDFTextStripper()
                 for (page in 1..document.numberOfPages) {
                     currentCoroutineContext().ensureActive()
@@ -63,7 +63,6 @@ private suspend fun searchPdf(context: Context, file: File, query: String): PdfS
                     }
                     if (hits.size >= 200) break
                 }
-            }
         }
         PdfSearchState(query = query, hits = hits, hasText = hasText)
     }

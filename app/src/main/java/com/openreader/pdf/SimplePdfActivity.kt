@@ -67,6 +67,7 @@ import kotlin.math.abs
 class SimplePdfActivity : ComponentActivity() {
     private val readerKeys = ReaderKeys()
     private var showAppearanceSettings by mutableStateOf(false)
+    private var showContents by mutableStateOf(false)
     private var showSearch by mutableStateOf(false)
     private var showBookmarks by mutableStateOf(false)
     internal var displayedPage = -1
@@ -75,7 +76,7 @@ class SimplePdfActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         readerKeys.dispatch(this, event) { delta ->
             if (destroyed || displayedPage != currentPage || showAppearanceSettings ||
-                showSearch || showBookmarks || pageCount <= 0
+                showContents || showSearch || showBookmarks || pageCount <= 0
             ) false else {
                 pageTarget(currentPage, pageCount, delta)?.let { showPage(it) }
                 true
@@ -85,12 +86,13 @@ class SimplePdfActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val rendererExecutor = Executors.newSingleThreadExecutor()
     private val rendererLock = Any()
-    private val pageCache = object : LruCache<Int, Bitmap>(12 * 1024 * 1024) {
+    private val pageCache = object : LruCache<Int, Bitmap>(minOf(12L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 8).toInt()) {
         override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount
     }
 
     @Volatile private var destroyed = false
     @Volatile private var requestedPage = 0
+    private var comic: ComicArchive? = null
     private var renderer: PdfRenderer? = null
     private var fileDescriptor: android.os.ParcelFileDescriptor? = null
     private var openedPdfFile: File? = null
@@ -125,9 +127,10 @@ class SimplePdfActivity : ComponentActivity() {
         get() = (intent.data?.toString() ?: "unknown").hashCode().toString()
     private val progressKey: String
         get() = "page_" + documentKey
-    private fun zoomKey(page: Int) = "zoom_" + documentKey + "_" + page
-    private fun panXKey(page: Int) = "pan_x_" + documentKey + "_" + page
-    private fun panYKey(page: Int) = "pan_y_" + documentKey + "_" + page
+    private fun transformSuffix(page: Int) = documentKey + "_" + page + if (fitToPage) "_fit" else ""
+    private fun zoomKey(page: Int) = "zoom_" + transformSuffix(page)
+    private fun panXKey(page: Int) = "pan_x_" + transformSuffix(page)
+    private fun panYKey(page: Int) = "pan_y_" + transformSuffix(page)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -135,7 +138,7 @@ class SimplePdfActivity : ComponentActivity() {
         enterImmersiveMode()
         val appearancePrefs = getSharedPreferences("openreader", MODE_PRIVATE)
         readerThemeState.value = appearancePrefs.getString("reader_theme", "paper") ?: "paper"
-        fitToPage = progressPrefs.getBoolean("pdf_fit_to_page", false)
+        fitToPage = progressPrefs.getBoolean("fit_$documentKey", progressPrefs.getBoolean("pdf_fit_to_page", false))
         pageBackground = pdfBackgroundFor(readerThemeState.value)
 
         val uri = intent.data ?: intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
@@ -183,9 +186,14 @@ class SimplePdfActivity : ComponentActivity() {
                             onIncreaseText = {},
                             showTextSizeControls = false,
                             showQuotesAction = false,
-                            onSearch = if (pageCountState.intValue > 0) ({ showSearch = true }) else null,
+                            onContents = if (pageCountState.intValue > 0 && comic == null) ({ showContents = true }) else null,
+                            onSearch = if (pageCountState.intValue > 0 && comic == null) ({ showSearch = true }) else null,
                             english = english
                         )
+                    }
+                    if (showContents) openedPdfFile?.let { file ->
+                        PdfContents(this@SimplePdfActivity, file, pageIndexState.intValue, pageCount, english,
+                            { showContents = false }, { showContents = false; showPage(it) })
                     }
                     if (showSearch) {
                         openedPdfFile?.let { file ->
@@ -231,10 +239,10 @@ class SimplePdfActivity : ComponentActivity() {
                     if (showAppearanceSettings) {
                         AlertDialog(
                             onDismissRequest = { showAppearanceSettings = false },
-                            title = { Text("Настройки PDF") },
+                            title = { Text(if (english) "PDF settings" else "Настройки PDF") },
                             text = {
                                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                                    Text("Масштаб страницы", style = MaterialTheme.typography.titleSmall)
+                                    Text(if (english) "Page scale" else "Масштаб страницы", style = MaterialTheme.typography.titleSmall)
                                     androidx.compose.foundation.layout.Row(
                                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                                     ) {
@@ -244,14 +252,14 @@ class SimplePdfActivity : ComponentActivity() {
                                                 updateFitMode(false)
                                             }
                                         )
-                                        Text("По ширине")
+                                        Text(if (english) "Fit width" else "По ширине")
                                         androidx.compose.material3.RadioButton(
                                             selected = fitToPage,
                                             onClick = {
                                                 updateFitMode(true)
                                             }
                                         )
-                                        Text("Целиком")
+                                        Text(if (english) "Fit page" else "Целиком")
                                     }
                                     com.openreader.ui.ReaderAppearanceSettings(
                                         readerTheme = readerThemeState.value,
@@ -272,7 +280,7 @@ class SimplePdfActivity : ComponentActivity() {
                                     )
                                 }
                             },
-                            confirmButton = { TextButton(onClick = { showAppearanceSettings = false }) { Text("Готово") } }
+                            confirmButton = { TextButton(onClick = { showAppearanceSettings = false }) { Text(if (english) "Done" else "Готово") } }
                         )
                     }
                 }
@@ -357,7 +365,6 @@ class SimplePdfActivity : ComponentActivity() {
                 panX = next.panX
                 panY = next.panY
                 applyCurrentImageMatrix()
-                savePageTransform()
                 return true
             }
         })
@@ -404,7 +411,6 @@ class SimplePdfActivity : ComponentActivity() {
                 panX = next.panX
                 panY = next.panY
                 applyCurrentImageMatrix()
-                savePageTransform()
                 return true
             }
         })
@@ -447,31 +453,48 @@ class SimplePdfActivity : ComponentActivity() {
                     val copy = File.createTempFile("openreader_", ".pdf", directory)
                     providerCopy = copy
                     contentResolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(copy).use { output -> input.copyTo(output, 64 * 1024) }
+                        FileOutputStream(copy).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var total = 0L
+                            while (!destroyed) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                total += n
+                                require(total <= (512L shl 20))
+                                output.write(buffer, 0, n)
+                            }
+                        }
+                        if (destroyed) return@execute
                     } ?: error("Не удалось прочитать PDF-файл.")
                     copy
                 }
 
-                val descriptor = android.os.ParcelFileDescriptor.open(
-                    localFile,
-                    android.os.ParcelFileDescriptor.MODE_READ_ONLY
-                )
-                val opened = try {
-                    traceReaderSection("OR.pdf.open") { PdfRenderer(descriptor) }
-                } catch (openError: Throwable) {
-                    descriptor.close()
-                    throw openError
-                }
-                openedPdfFile = localFile
-                if (opened.pageCount <= 0) {
-                    opened.close()
-                    descriptor.close()
-                    error("В PDF нет страниц.")
-                }
-                synchronized(rendererLock) {
-                    fileDescriptor = descriptor
-                    renderer = opened
-                    pageCount = opened.pageCount
+                if (intent.getBooleanExtra("comic", false)) {
+                    val archive = ComicArchive(localFile)
+                    comic = archive
+                    pageCount = archive.count
+                } else {
+                    val descriptor = android.os.ParcelFileDescriptor.open(
+                        localFile,
+                        android.os.ParcelFileDescriptor.MODE_READ_ONLY
+                    )
+                    val opened = try {
+                        traceReaderSection("OR.pdf.open") { PdfRenderer(descriptor) }
+                    } catch (openError: Throwable) {
+                        descriptor.close()
+                        throw openError
+                    }
+                    openedPdfFile = localFile
+                    if (opened.pageCount <= 0) {
+                        opened.close()
+                        descriptor.close()
+                        error("В PDF нет страниц.")
+                    }
+                    synchronized(rendererLock) {
+                        fileDescriptor = descriptor
+                        renderer = opened
+                        pageCount = opened.pageCount
+                    }
                 }
                 val saved = progressPrefs.getInt(progressKey, 0).coerceIn(0, pageCount - 1)
                 mainHandler.post {
@@ -480,23 +503,21 @@ class SimplePdfActivity : ComponentActivity() {
                     showPage(saved)
                 }
             } catch (error: Throwable) {
-                android.util.Log.e("OpenReaderPDF", "PDF opening failed", error)
+                android.util.Log.e("OpenReaderPDF", "Open failed " + error.javaClass.simpleName)
                 mainHandler.post {
                     if (!destroyed) {
                         progress.visibility = View.GONE
                         pageView.visibility = View.GONE
                         val root = pageView.parent as? FrameLayout
-                        val cause = generateSequence(error as Throwable?) { it.cause }.lastOrNull()
-                        val details = buildString {
-                            append(error.javaClass.simpleName)
-                            error.message?.takeIf { it.isNotBlank() }?.let { append(": ").append(it) }
-                            if (cause != null && cause !== error) {
-                                append("\\nПричина: ").append(cause.javaClass.simpleName)
-                                cause.message?.takeIf { it.isNotBlank() }?.let { append(": ").append(it) }
-                            }
+                        val lang = getSharedPreferences("openreader", MODE_PRIVATE).getString("language", "system")
+                        val ru = (if (lang == "system") resources.configuration.locales[0].language else lang) == "ru"
+                        val detail = when {
+                            intent.getBooleanExtra("comic", false) -> if (ru) "Не удалось открыть CBZ. Проверьте доступ и изображения в архиве." else "Cannot open CBZ. Check access and images in the archive."
+                            error is SecurityException -> if (ru) "PDF защищён или доступ запрещён." else "PDF is protected or access was denied."
+                            else -> if (ru) "Не удалось открыть PDF. Проверьте файл, доступ и свободное место." else "Cannot open PDF. Check file, access and free space."
                         }
                         val message = TextView(this).apply {
-                            text = "Не удалось открыть PDF\\n\\n$details\\n\\nВернитесь назад и попробуйте другой файл. Сообщите нам этот текст."
+                            text = detail
                             textSize = 16f
                             gravity = Gravity.CENTER
                             setPadding(dp(28), dp(28), dp(28), dp(28))
@@ -516,7 +537,7 @@ class SimplePdfActivity : ComponentActivity() {
     }
 
     private fun showPage(index: Int) {
-        if (destroyed || pageCount <= 0) return
+        if (destroyed || pageCount <= 0 || index !in 0 until pageCount || index == displayedPage) return
         val safeIndex = index.coerceIn(0, pageCount - 1)
         displayedPage = -1
         currentPage = safeIndex
@@ -525,7 +546,6 @@ class SimplePdfActivity : ComponentActivity() {
         renderGeneration++
         val generation = renderGeneration
         zoom = progressPrefs.getFloat(zoomKey(safeIndex), 1f).coerceIn(1f, 4f)
-        progressPrefs.edit().putInt(progressKey, safeIndex).putInt("pages_" + documentKey, pageCount).apply()
         getSharedPreferences("openreader", MODE_PRIVATE).edit().putLong("lastRead_" + documentKey, System.currentTimeMillis()).apply()
         progress.visibility = View.VISIBLE
 
@@ -563,14 +583,21 @@ class SimplePdfActivity : ComponentActivity() {
     }
 
     private fun renderPageBitmap(index: Int): Bitmap? = synchronized(rendererLock) {
+        comic?.let { return@synchronized it.render(index) }
         val activeRenderer = renderer ?: return@synchronized null
         if (index !in 0 until activeRenderer.pageCount) return@synchronized null
         activeRenderer.openPage(index).use { page ->
             val display = resources.displayMetrics
+            require(page.width > 0 && page.height > 0)
             // Render to the available width after the page inset on both sides.
             var width = (display.widthPixels - dp(horizontalPaddingDp * 2)).coerceAtLeast(1)
             var height = (width.toDouble() * page.height / page.width).toInt().coerceAtLeast(1)
-            val maxPixels = 1_800_000L
+            val maxSide = 4096
+            val maxPixels = minOf(1_800_000L, Runtime.getRuntime().maxMemory() / 48)
+            if (height > maxSide) {
+                height = maxSide
+                width = (height.toDouble() * page.width / page.height).toInt().coerceAtLeast(1)
+            }
             val pixels = width.toLong() * height
             if (pixels > maxPixels) {
                 val factor = kotlin.math.sqrt(maxPixels.toDouble() / pixels)
@@ -596,6 +623,9 @@ class SimplePdfActivity : ComponentActivity() {
                 if (requestedPage != center) return
                 val bitmap = renderPageBitmap(index) ?: continue
                 pageCache.put(index, bitmap)
+            } catch (_: OutOfMemoryError) {
+                pageCache.evictAll()
+                return
             } catch (_: Exception) {
                 // Prefetch is optional; the requested page remains usable.
             }
@@ -607,34 +637,17 @@ class SimplePdfActivity : ComponentActivity() {
         pageView.setImageBitmap(bitmap)
         pageView.post {
             if (!destroyed && generation == renderGeneration) {
-                resetImageMatrix()
-                restorePageTransform()
                 displayedPage = currentPage
+                progressPrefs.edit().putInt(progressKey, currentPage).putInt("pages_" + documentKey, pageCount).apply()
+                restorePageTransform()
             }
         }
     }
 
-    private fun resetImageMatrix() {
-        val bitmap = pageView.drawable ?: return
-        val viewWidth = pageView.width.toFloat()
-        val viewHeight = pageView.height.toFloat()
-        if (viewWidth <= 0f || viewHeight <= 0f) return
-        // PDF pages are fitted to the available width (not contained by height).
-        // Tall pages start at the top and can be zoomed; short pages stay vertically centered.
-        val scale = viewWidth / bitmap.intrinsicWidth
-        val dx = 0f
-        val scaledHeight = bitmap.intrinsicHeight * scale
-        val dy = ((viewHeight - scaledHeight) / 2f).coerceAtLeast(0f)
-        pageView.imageMatrix = Matrix().apply {
-            setScale(scale, scale)
-            postTranslate(dx, dy)
-        }
-    }
-
-    private fun transformVersionKey(page: Int) = "transform_v2_" + documentKey + "_" + page
+    private fun transformVersionKey(page: Int) = "transform_v2_" + transformSuffix(page)
 
     private fun savePageTransform() {
-        if (!::pageView.isInitialized || pageView.width <= 0 || pageView.height <= 0) return
+        if (displayedPage != currentPage || !::pageView.isInitialized || pageView.width <= 0 || pageView.height <= 0) return
         val safe = PdfViewportTransform.normalized(PdfViewportState(zoom, panX, panY))
         zoom = safe.zoom
         panX = safe.panX
@@ -650,19 +663,14 @@ class SimplePdfActivity : ComponentActivity() {
     private fun updateFitMode(enabled: Boolean) {
         if (fitToPage == enabled) return
         fitToPage = enabled
-        progressPrefs.edit().putBoolean("pdf_fit_to_page", enabled).apply()
-        val editor = progressPrefs.edit()
-        for (page in 0 until pageCount) {
-            editor.remove(zoomKey(page))
-            editor.remove(panXKey(page))
-            editor.remove(panYKey(page))
-            editor.remove(transformVersionKey(page))
-        }
-        editor.apply()
+        progressPrefs.edit().putBoolean("fit_$documentKey", enabled).apply()
         zoom = 1f
         panX = 0f
         panY = 0f
-        pageView.post { applyCurrentImageMatrix(); savePageTransform() }
+        if (displayedPage == currentPage) {
+            applyCurrentImageMatrix()
+            savePageTransform()
+        }
     }
 
     private fun currentViewportGeometry(): PdfViewportGeometry? {
@@ -737,9 +745,7 @@ class SimplePdfActivity : ComponentActivity() {
     private fun handlePageTouch(event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP && zoom <= 1.02f) {
-            // GestureDetector handles taps and horizontal flings.
-        }
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) savePageTransform()
         return true
     }
 
@@ -775,12 +781,19 @@ class SimplePdfActivity : ComponentActivity() {
         if (hasFocus) enterImmersiveMode()
     }
 
+    override fun onPause() {
+        savePageTransform()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         destroyed = true
         rendererExecutor.execute {
             synchronized(rendererLock) {
                 try { renderer?.close() } catch (_: Exception) {}
                 try { fileDescriptor?.close() } catch (_: Exception) {}
+                runCatching { comic?.close() }
+                comic = null
                 renderer = null
                 fileDescriptor = null
                 providerCopy?.let { file ->

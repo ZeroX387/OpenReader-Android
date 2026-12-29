@@ -38,4 +38,8 @@ class ChapterBodyTest {
         assertEquals((947..952).map { "Глава $it" }, analyzeBook(text, emptyList()).chapters.map { it.title })
         assertEquals("Глава 1150", analyzeBook("$list\nНет!\n$normal", emptyList()).chapters.first().title)
     }
+    @Test fun bodyEndingInNumberIsNotPageNumber() {
+        val text = "Глава 947\nМне было 17\nГлава 948\nДа!"
+        assertEquals(listOf(0, text.indexOf("Глава 948")), analyzeBook(text, emptyList()).chapters.map { it.offset })
+    }
 }

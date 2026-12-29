@@ -100,8 +100,7 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
         val lines = if (start >= end) emptyList() else text.substring(start, minOf(end, start + 4096))
             .lineSequence().map { it.trim() }.filter { line ->
                 line.any(Char::isLetter) && !contentsLabel.matches(line) &&
-                    !pageLeader.containsMatchIn(line) && !numberedRow.containsMatchIn(line) &&
-                    !pageSuffix.containsMatchIn(line)
+                    !pageLeader.containsMatchIn(line) && !numberedRow.containsMatchIn(line)
             }.take(3).toList()
         val repeated = lastHeading.getValue(keys[index]) > chapter.offset
         val dense = lines.size <= 1 && end - start < 60 && lines.none { it.last() in ".!?…»" }
