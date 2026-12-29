@@ -3,15 +3,19 @@ name: Build OpenReader APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "fix/reader-formats-regression-631" ]
+    branches: [ "main", "fix/reader-formats-regression-631", "build/pr-12-verified-apk" ]
     tags: [ "v*" ]
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        variant: [universal, arm]
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -26,7 +30,7 @@ jobs:
       - name: Run JVM unit tests
         run: gradle testDebugUnitTest
       - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug -PreaderArm=${{ matrix.variant == 'arm' }}
       - name: Sign APK with permanent OpenReader key
         env:
           KEYSTORE_BASE64: ${{ secrets.OPENREADER_KEYSTORE_BASE64 }}
@@ -47,25 +51,24 @@ jobs:
             --out app/build/outputs/apk/debug/app-debug-signed.apk \
             app/build/outputs/apk/debug/app-debug.apk
           "$APKSIGNER" verify app/build/outputs/apk/debug/app-debug-signed.apk
+      - name: Verify signer against signed build 676
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh run download 52528903688 -n OpenReader-debug -D previous
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          for f in previous/app-debug-signed.apk app/build/outputs/apk/debug/app-debug-signed.apk; do
+            "$APKSIGNER" verify --print-certs "$f" | grep 'Signer #1 certificate SHA-256 digest' > "$f.fingerprint"
+            test -s "$f.fingerprint"
+          done
+          cmp previous/app-debug-signed.apk.fingerprint app/build/outputs/apk/debug/app-debug-signed.apk.fingerprint
+          python3 app/apk_sizes.py app/build/outputs/apk/debug/app-debug-signed.apk
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
-          name: OpenReader-debug
+          name: OpenReader-${{ matrix.variant }}
           path: app/build/outputs/apk/debug/app-debug-signed.apk
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
-      - name: Publish versioned APK
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
-          test -n "$VERSION"
-          TAG="v$VERSION"
-          FILE="OpenReader-$VERSION.apk"
-          cp app/build/outputs/apk/debug/app-debug-signed.apk "$FILE"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "OpenReader $VERSION" --notes "Настройки оформления чтения: цвета страниц, размер текста, интервал и поля. Независимая тема приложения." --prerelease --target "${GITHUB_SHA}"
-          fi
-          gh release upload "$TAG" "$FILE" --clobber
