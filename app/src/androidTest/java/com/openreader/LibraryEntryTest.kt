@@ -149,6 +149,11 @@ class LibraryEntryTest {
             ui.onNodeWithText("Цитаты").assertExists()
             ui.onNodeWithText("Мини-помощник").assertDoesNotExist()
             ui.onNodeWithText("Определить по тексту").assertDoesNotExist()
+            ui.onNodeWithText("Перевести").performClick()
+            await(hasText("Перевести отрывок"))
+            ui.onNodeWithText("Весь текст в TXT / продолжить").assertExists()
+            press(KeyEvent.KEYCODE_PAGE_DOWN)
+            assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
         }
@@ -233,8 +238,10 @@ class LibraryEntryTest {
             }
             turn(KeyEvent.KEYCODE_PAGE_UP, 0)
             android.util.Log.i("ORMeasure", "PDF 64 pages ms=" + (android.os.SystemClock.elapsedRealtime() - pdfStarted))
+            android.util.Log.i("ORMeasure", "PDF first PSS KiB=" + android.os.Debug.getPss())
             turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
             turn(KeyEvent.KEYCODE_PAGE_UP, 0)
+            android.util.Log.i("ORMeasure", "PDF return PSS KiB=" + android.os.Debug.getPss())
         }
     }
 }

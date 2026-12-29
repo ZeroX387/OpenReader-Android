@@ -17,6 +17,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FixedPagesTest {
+    @Test fun localizedLibrary() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        fun strings(code: String) = context.createConfigurationContext(
+            android.content.res.Configuration(context.resources.configuration).apply {
+                setLocale(java.util.Locale.forLanguageTag(code))
+            }).resources
+        val ru = strings("ru")
+        val en = strings("en")
+        assertEquals("Читать", ru.getString(R.string.ui_read))
+        assertEquals("Read", en.getString(R.string.ui_read))
+        assertEquals("21 книга", ru.getQuantityString(R.plurals.books_count, 21, 21))
+        assertEquals("2 книги", ru.getQuantityString(R.plurals.books_count, 2, 2))
+        assertEquals("11 книг", ru.getQuantityString(R.plurals.books_count, 11, 11))
+        assertEquals("2 books", en.getQuantityString(R.plurals.books_count, 2, 2))
+    }
+
     @Test fun outlinePointsAtTextPage() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         PDFBoxResourceLoader.init(context)
