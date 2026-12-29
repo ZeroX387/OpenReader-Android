@@ -153,14 +153,14 @@ class SimplePdfActivity : ComponentActivity() {
             return
         }
 
-        pageView = object : ImageView(this@SimplePdfActivity) {
-            override fun onTouchEvent(event: MotionEvent) = handlePageTouch(event)
-            override fun performClick(): Boolean = super.performClick()
-        }.apply {
+        pageView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.MATRIX
             setBackgroundColor(pdfPaper())
             contentDescription = this@SimplePdfActivity.readerLabels().getString(com.openreader.R.string.pdf_toggle_controls)
             setOnClickListener { toggleReaderBars() }
+            // onSingleTapConfirmed calls performClick after excluding pinches and double taps.
+            val gestures = View.OnTouchListener { _, event -> handlePageTouch(event) }
+            setOnTouchListener(gestures)
             addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
                 val sizeChanged = (right - left) != (oldRight - oldLeft) ||
                     (bottom - top) != (oldBottom - oldTop)
