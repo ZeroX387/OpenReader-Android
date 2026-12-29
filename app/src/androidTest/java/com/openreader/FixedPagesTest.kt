@@ -23,6 +23,17 @@ class FixedPagesTest {
             android.content.res.Configuration(context.resources.configuration).apply {
                 setLocale(java.util.Locale.forLanguageTag(code))
             }).resources
+        for ((code, read) in mapOf("fr" to "Lire", "es" to "Leer", "de" to "Lesen", "zh" to "阅读", "ja" to "読む")) {
+            val localized = strings(code)
+            assertEquals(read, localized.getString(R.string.ui_read))
+            assertTrue(localized.getString(R.string.reader_reading_progress_s, 25).contains("25"))
+            assertTrue(localized.getQuantityString(R.plurals.books_count, 2, 2).isNotBlank())
+            val paint = android.text.TextPaint().apply { textSize = 32f }
+            val text = localized.getString(R.string.reader_android_may_ask_for_all_files_access_the_scan)
+            val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 580).build()
+            assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1))
+            assertTrue((0 until layout.lineCount).all { layout.getLineRight(it) <= 581f })
+        }
         val ru = strings("ru")
         val en = strings("en")
         assertEquals("Читать", ru.getString(R.string.ui_read))

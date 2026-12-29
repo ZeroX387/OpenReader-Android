@@ -160,7 +160,7 @@ class SimplePdfActivity : ComponentActivity() {
         }
         progress = ProgressBar(this)
         topBar = ComposeView(this).apply {
-            setContent {
+            setContent { com.openreader.UiLanguage {
                 var bookmarks by remember { mutableStateOf(emptyList<Int>()) }
                 val appearancePrefs = getSharedPreferences("openreader", MODE_PRIVATE)
                 val language = appearancePrefs.getString("language", "system") ?: "system"
@@ -284,7 +284,7 @@ class SimplePdfActivity : ComponentActivity() {
                         )
                     }
                 }
-            }
+            } }
         }
 
         bottomBar = ComposeView(this).apply {
