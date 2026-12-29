@@ -64,6 +64,8 @@ class FixedPagesTest {
                 stripper.endPage = stripper.startPage
                 assertEquals("The second page", stripper.getText(doc).trim())
             }
+            val hits = runBlocking { searchPdf(context, file, "second") }.hits
+            assertEquals(listOf(1), hits.map { it.page })
             file.writeText("%PDF-1.4 broken")
             assertTrue(runCatching { openTextPdf(context, file).close() }.isFailure)
         } finally { file.delete() }

@@ -25,6 +25,10 @@ jobs:
   library-ui:
     if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'feature/pdf-formats-674'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON(github.head_ref == 'feature/pdf-formats-674' && '[30,26]' || '[30]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -36,16 +40,17 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: github.head_ref == 'feature/pdf-formats-674'
+        if: github.head_ref == 'feature/pdf-formats-674' && matrix.api == 30
         with:
           ref: 124e080f0793df051c35c5c17db7bc6e62f69947
           path: previous674
           persist-credentials: false
-      - name: Test library entry on a clean Android 30 emulator
+      - name: Test library entry on a clean Android ${{ matrix.api }} emulator
         run: |
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          image="system-images;android-30;google_apis;x86_64"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          if [ "${{ matrix.api }}" = 26 ]; then image="system-images;android-26;google_apis;x86"; fi
           sdkmanager "emulator" "$image"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
