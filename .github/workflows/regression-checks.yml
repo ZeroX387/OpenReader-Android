@@ -79,16 +79,21 @@ jobs:
 
           if [ -d previous674 ]; then
             # Both builds use the runner's debug keystore. Never load signing secrets in PR jobs.
-            GITHUB_RUN_NUMBER=674 gradle -p previous674 assembleDebug
+            # Compile the same test against each dependency graph. Espresso needs
+            # javax.inject in the old test APK, whereas ML Kit now supplies it in-app.
+            test_path=app/src/androidTest/java/com/openreader/UpgradeTest.kt
+            cp "$test_path" "previous674/$test_path"
+            GITHUB_RUN_NUMBER=674 gradle -p previous674 assembleDebug assembleDebugAndroidTest
             GITHUB_RUN_NUMBER=675 gradle assembleDebug assembleDebugAndroidTest
             adb install -r previous674/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb install -r -t previous674/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             upgrade_check() {
               adb shell am instrument -w -e phase "$1" -e class com.openreader.UpgradeTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$1.txt"
               grep -F 'OK (1 test)' "$RUNNER_TEMP/$1.txt"
             }
             upgrade_check before
             adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             upgrade_check after
             # Separate network diagnostic. A missing model is not evidence of a successful translation.
             timeout 180 adb shell am instrument -w -e phase model -e class com.openreader.TranslationProbe com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/model.txt" || true

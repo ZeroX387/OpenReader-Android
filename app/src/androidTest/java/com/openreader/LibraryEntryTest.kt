@@ -45,7 +45,9 @@ class LibraryEntryTest {
             ui.onNodeWithContentDescription("Меню книги").performScrollTo().performClick()
             ui.onNodeWithText("Изменить название и автора").assertExists()
             ui.onNodeWithText("О книге").assertDoesNotExist()
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            ui.onNodeWithText("Изменить название и автора").performClick()
+            await(hasText("Сведения о книге"))
+            ui.onNodeWithText("Отмена").performClick()
             ui.waitUntil(10000) { ui.onAllNodesWithText("Изменить название и автора").fetchSemanticsNodes().isEmpty() }
             ui.onNodeWithText("Fixture", useUnmergedTree = true).performScrollTo().performTouchInput { click() }
             await(hasText("О книге"))
@@ -154,7 +156,7 @@ class LibraryEntryTest {
             ui.onNodeWithText("Весь текст в TXT / продолжить").assertExists()
             press(KeyEvent.KEYCODE_PAGE_DOWN)
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
-            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            ui.onNodeWithText("Закрыть").performClick()
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
         }
         for (action in listOf(Intent.ACTION_VIEW, Intent.ACTION_SEND)) {

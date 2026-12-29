@@ -10,7 +10,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
-/** Run the same test APK before and after adb install -r on a disposable emulator. */
+/** Run the same test source before and after adb install -r on a disposable emulator. */
 class UpgradeTest {
     @get:Rule val ui = createEmptyComposeRule()
 
