@@ -55,6 +55,8 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1652,14 +1654,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             topBar = {
                 if (currentBook == null && booksLoaded && !libraryTransitioning) {
                     TopAppBar(
-                        title = { Text("OpenReader beta") },
+                        title = { Text("OpenReader") },
                         navigationIcon = {
-                            IconButton(onClick = { drawerScope.launch { drawerState.open() } }) {
+                            IconButton(modifier = Modifier.semantics { contentDescription = labels.getString(R.string.nav_library) }, onClick = { drawerScope.launch { drawerState.open() } }) {
                                 Text("☰", style = MaterialTheme.typography.headlineMedium)
                             }
                         },
                         actions = {
-                            IconButton(onClick = { showSettings = true }) {
+                            IconButton(modifier = Modifier.testTag("librarySettings").semantics { contentDescription = labels.getString(R.string.ui_settings) }, onClick = { showSettings = true }) {
                                 Text("⚙️", style = MaterialTheme.typography.titleLarge)
                             }
                         }
@@ -2955,12 +2957,25 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 confirmButton = { TextButton(onClick = { showReaderSettings = false }) { Text(com.openreader.uiString(com.openreader.R.string.ui_done)) } }
             )
         }
-        if (showSettings) {
+        var showLicenses by remember { mutableStateOf(false) }
+        if (showLicenses) {
+            val notices by produceState("", context) {
+                value = withContext(Dispatchers.IO) {
+                    listOf(R.raw.third_party, R.raw.merriweather_license).joinToString("\n\n") { id ->
+                        context.resources.openRawResource(id).bufferedReader().use { it.readText() }
+                    }
+                }
+            }
+            AlertDialog(onDismissRequest = { showLicenses = false },
+                title = { Text(labels.getString(R.string.rc_license)) },
+                text = { Text(notices, modifier = Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = { TextButton(onClick = { showLicenses = false }) { Text(labels.getString(R.string.ui_close)) } })
+        } else if (showSettings) {
             AlertDialog(
                 onDismissRequest = { showSettings = false },
                 title = { Text(labels.getString(R.string.ui_settings)) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(labels.getString(R.string.nav_appearance))
                         listOf("system" to labels.getString(R.string.nav_system), "light" to labels.getString(R.string.nav_light), "dark" to labels.getString(R.string.nav_dark)).forEach { (value, label) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2980,12 +2995,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             "ru" to "Русский", "en" to "English", "es" to "Español", "de" to "Deutsch",
                             "fr" to "Français", "zh" to "简体中文", "ja" to "日本語")
                         var languageExpanded by remember { mutableStateOf(false) }
-                        OutlinedButton(onClick = { languageExpanded = true }) {
+                        OutlinedButton(modifier = Modifier.testTag("chooseLanguage"), onClick = { languageExpanded = true }) {
                             Text(languages[languageChoice].orEmpty() + " ▾")
                         }
                         DropdownMenu(expanded = languageExpanded, onDismissRequest = { languageExpanded = false }) {
                             languages.forEach { (code, label) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                DropdownMenuItem(modifier = Modifier.testTag("lang_$code"), text = { Text(label) }, onClick = {
                                     languageChoice = code
                                     prefs.edit().putString("language", code).apply()
                                     languageExpanded = false
@@ -2993,6 +3008,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         HorizontalDivider()
+                        TextButton(onClick = { showLicenses = true }) { Text(labels.getString(R.string.rc_license)) }
                         if (BuildConfig.DEBUG) {
                             Text(labels.getString(R.string.nav_updates))
                             Text(updateStatus.ifBlank { labels.getString(R.string.nav_unchecked) }, style = MaterialTheme.typography.bodySmall)

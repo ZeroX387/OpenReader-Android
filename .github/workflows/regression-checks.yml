@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
-      - run: python3 app/check_locales.py
+      - run: python3 app/check_locales.py > locale-inventory.txt
       - run: gradle testDebugUnitTest
       - name: Validate release, ABI and manifest
         run: |
@@ -39,6 +39,7 @@ jobs:
         with:
           name: release-audit
           path: |
+            locale-inventory.txt
             runtime.txt
             app/build/reports/lint-results-release.*
 
@@ -113,6 +114,8 @@ jobs:
           adb shell wm density 212
           adb install -t app/build/outputs/apk/debug/app-debug.apk
           adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -e phase languages -e class com.openreader.LocaleRouteTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/languages.txt"
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/languages.txt"
           adb shell am instrument -w -e viewport small -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
           adb logcat -d -s ORMeasure:I
           grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
