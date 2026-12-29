@@ -1530,8 +1530,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         }
     }
 
-    LaunchedEffect(externalBook) {
-        if (externalBook != null) {
+    LaunchedEffect(externalBook, booksLoaded) {
+        if (externalBook != null && booksLoaded) {
             try {
                 val imported = withContext(Dispatchers.IO) {
                     val filename = nameHintDisplayName(context, externalBook).ifBlank { "Книга" }
@@ -1567,7 +1567,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     val count = source.read(buffer)
                                     if (count < 0) break
                                     total += count
-                                    if (total > 35_000_000) error("Книга слишком большая (лимит 35 МБ).")
+                                    val limit = if (format == "pdf") 512 else 35
+                                    if (total > limit * 1_000_000L) error(tr("Лимит файла — $limit МБ.", "File limit: $limit MB."))
                                     target.write(buffer, 0, count)
                                 }
                             }

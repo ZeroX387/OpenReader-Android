@@ -49,8 +49,7 @@ private suspend fun searchPdf(context: Context, file: File, query: String): PdfS
         PDFBoxResourceLoader.init(context.applicationContext)
         val hits = mutableListOf<PdfSearchHit>()
         var hasText = false
-        file.inputStream().use { input ->
-            PDDocument.load(input).use { document ->
+        openTextPdf(context, file).use { document ->
                 val stripper = PDFTextStripper()
                 for (page in 1..document.numberOfPages) {
                     currentCoroutineContext().ensureActive()
@@ -63,7 +62,6 @@ private suspend fun searchPdf(context: Context, file: File, query: String): PdfS
                     }
                     if (hits.size >= 200) break
                 }
-            }
         }
         PdfSearchState(query = query, hits = hits, hasText = hasText)
     }

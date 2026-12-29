@@ -46,11 +46,11 @@ class UpgradeTest {
                 .putString("bookmarks_$hash", "[12]").commit())
         } else {
             assertTrue(index.isFile)
-            assertEquals("v3", version())
+            assertEquals("v4", version())
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             ui.waitUntil(30000) {
-                index.isFile && version() == (if (phase == "before") "v3" else "v4") &&
+                index.isFile && version() == "v4" &&
                     ui.onAllNodesWithText("Глава 1133", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
             ui.waitUntil(10000) {
@@ -76,15 +76,18 @@ class UpgradeTest {
                 ui.onAllNodesWithContentDescription("Оглавление").fetchSemanticsNodes().isNotEmpty()
             }
             ui.onNodeWithContentDescription("Оглавление").performClick()
-            if (phase == "before") {
-                ui.waitUntil(10000) { ui.onAllNodesWithText("Глава 1150").fetchSemanticsNodes().isNotEmpty() }
-                ui.onNodeWithText("Глава 1150").assertExists()
-            } else {
-                ui.waitUntil(10000) { ui.onAllNodesWithText("Глава 947").fetchSemanticsNodes().isNotEmpty() }
-                ui.onNode(hasText("Глава 1150", substring = true) and hasAnyAncestor(isDialog())).assertDoesNotExist()
+            ui.waitUntil(10000) { ui.onAllNodesWithText("Глава 947").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNode(hasText("Глава 1150", substring = true) and hasAnyAncestor(isDialog())).assertDoesNotExist()
+            if (phase == "after") {
                 ui.onNodeWithText("Глава 947").performClick()
                 assertEquals(text.indexOf("Глава 947"), prefs.getInt(key, -1))
-                assertEquals("v4", version())
+            }
+            val mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            for (action in listOf(android.content.Intent.ACTION_VIEW, android.content.Intent.ACTION_SEND)) {
+                val probe = android.content.Intent(action).setPackage(context.packageName)
+                if (action == android.content.Intent.ACTION_VIEW) probe.setDataAndType(Uri.parse("content://fixture/doc"), mime)
+                else probe.type = mime
+                assertEquals(phase == "after", probe.resolveActivity(context.packageManager) != null)
             }
         }
     }

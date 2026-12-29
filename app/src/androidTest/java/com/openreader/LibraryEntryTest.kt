@@ -57,8 +57,10 @@ class LibraryEntryTest {
             ui.onNodeWithText("Отмена").performClick()
             assertEquals(12, prefs.getInt(key, -1))
             ui.onNodeWithText("‹ Назад").performClick()
+            val libraryStart = android.os.SystemClock.elapsedRealtime()
             ui.onNodeWithTag("readCover").performScrollTo().performTouchInput { click() }
             await(hasText("Начало текста.", substring = true))
+            android.util.Log.i("ORMeasure", "library TXT ms=" + (android.os.SystemClock.elapsedRealtime() - libraryStart))
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             ui.waitUntil(15000) {
                 layouts.clear()
@@ -150,12 +152,44 @@ class LibraryEntryTest {
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
         }
+        for (action in listOf(Intent.ACTION_VIEW, Intent.ACTION_SEND)) {
+            val name = action.substringAfterLast('.')
+            val docx = File(context.filesDir, "$name.docx")
+            java.util.zip.ZipOutputStream(docx.outputStream()).use { zip ->
+                fun part(path: String, xml: String) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(path))
+                    zip.write(xml.toByteArray())
+                    zip.closeEntry()
+                }
+                part("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""")
+                part("_rels/.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""")
+                part("word/document.xml", """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Document $name ready</w:t></w:r></w:p></w:body></w:document>""")
+            }
+            context.getSharedPreferences("shared_books", 0).edit().putString(name, docx.canonicalPath).commit()
+            val source = Uri.parse("content://${context.packageName}.bookshare/$name")
+            val mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            val external = Intent(action).setPackage(context.packageName).apply {
+                if (action == Intent.ACTION_VIEW) setDataAndType(source, mime)
+                else { type = mime; putExtra(Intent.EXTRA_STREAM, source) }
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            assertNotNull(external.resolveActivity(context.packageManager))
+            val started = android.os.SystemClock.elapsedRealtime()
+            ActivityScenario.launch<MainActivity>(external).use {
+                ui.waitUntil(30000) { ui.onAllNodesWithText("Document $name ready", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                android.util.Log.i("ORMeasure", "$name DOCX ms=" + (android.os.SystemClock.elapsedRealtime() - started))
+                assertTrue(decodeBooks(prefs.getString("books", null)!!).any { it.format == "docx" })
+            }
+        }
         val pdf = File(context.filesDir, "keys.pdf")
         val doc = PdfDocument()
         try {
-            for (number in 1..2) {
-                val page = doc.startPage(PdfDocument.PageInfo.Builder(300, 450, number).create())
-                page.canvas.drawText("Page $number", 10f, 40f, android.graphics.Paint())
+            for (number in 1..64) {
+                val page = doc.startPage(PdfDocument.PageInfo.Builder(if (number % 2 == 0) 680 else 300, 450, number).create())
+                val paint = android.graphics.Paint()
+                if (number != 2) page.canvas.drawText("Page $number", 10f, 40f, paint)
+                else page.canvas.drawBitmap(android.graphics.Bitmap.createBitmap(80, 80, android.graphics.Bitmap.Config.RGB_565), 0f, 0f, paint)
+                for (i in 0..10) page.canvas.drawLine(10f, 50f + i * 20, 280f, 50f + i * 20, paint)
                 doc.finishPage(page)
             }
             pdf.outputStream().use { doc.writeTo(it) }
@@ -169,6 +203,7 @@ class LibraryEntryTest {
             data = pdfUri
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        val pdfStarted = android.os.SystemClock.elapsedRealtime()
         ActivityScenario.launch<SimplePdfActivity>(intent).use { scenario ->
             fun turn(code: Int, expected: Int) {
                 var state = ""
@@ -192,7 +227,8 @@ class LibraryEntryTest {
                     assertEquals(state, expected, pages.getInt(pageKey, -1))
                 }
             }
-            turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
+            turn(KeyEvent.KEYCODE_PAGE_UP, 0)
+            android.util.Log.i("ORMeasure", "PDF 64 pages ms=" + (android.os.SystemClock.elapsedRealtime() - pdfStarted))
             turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
             turn(KeyEvent.KEYCODE_PAGE_UP, 0)
         }
