@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -88,6 +87,9 @@ class MainActivity : ComponentActivity() {
     private val readerKeys = ReaderKeys()
     internal var pageTurn: ((Int) -> Boolean)? = null
 
+    // Override the public Activity/Window.Callback method to handle keys before Compose.
+    // AndroidX Core marks its implementation restricted. Only forward unhandled events to super.
+    @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         readerKeys.dispatch(this, event) { pageTurn?.invoke(it) == true } || super.dispatchKeyEvent(event)
 
@@ -520,25 +522,6 @@ private fun createChunkedPageMap(
     }
     return ReaderPageMap(starts.ifEmpty { listOf(0) }, tops, heights, layoutStarts, layoutEnds, leftAlignedParagraphs)
 }
-
-private val closingBookPhrases = listOf(
-    "Книга возвращается на своё место…",
-    "Возвращаем книгу на полку…",
-    "Бережно убираем книгу…",
-    "Полка снова ждёт свою книгу…"
-)
-private val openingBookPhrases = listOf(
-    "Ищем нужную страницу…",
-    "Пора вернуться к чтению…",
-    "Открываем книгу… История продолжается…",
-    "Находим место, на котором остановились…"
-)
-private val startupPhrases = listOf(
-    "Проверяем, все ли книги на месте…",
-    "Библиотека просыпается…",
-    "Открываем библиотеку…",
-    "Подготавливаем книги к чтению…"
-)
 
 @Composable
 private fun LibraryLoadingState(
@@ -990,7 +973,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     fun tr(ru: String, en: String) = if (englishUi) en else ru
     val books = remember { mutableStateListOf<LocalBook>() }
     var booksLoaded by remember { mutableStateOf(false) }
-    val startupMessage = rememberSaveable {
+    val startupPhrases = listOf(labels.getString(R.string.rc_library), labels.getString(R.string.rc_library_alt))
+    val openingBookPhrases = listOf(labels.getString(R.string.rc_open_book), labels.getString(R.string.rc_open_alt))
+    val closingBookPhrases = listOf(labels.getString(R.string.rc_close_book), labels.getString(R.string.rc_close_alt))
+    val startupMessage = rememberSaveable(labels.configuration.locales[0].language) {
         val previousStartupMessage = prefs.getString("last_startup_loading_phrase", null)
         startupPhrases.filter { it != previousStartupMessage }.random().also { chosen ->
             prefs.edit().putString("last_startup_loading_phrase", chosen).apply()
@@ -1465,12 +1451,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 inlineStyles = emptyList()
                 semanticBlocks = emptyList()
                 semanticResources = emptyList()
-                error = when (e) {
-                    is OutOfMemoryError -> "Не хватило памяти для открытия книги. Попробуй файл меньшего размера."
-                    is StackOverflowError -> "Не удалось прочитать структуру книги."
-                    is kotlinx.coroutines.TimeoutCancellationException -> "PDF загружается слишком долго. Возможно, файл большой или повреждён."
-                    else -> e.message ?: "Не удалось открыть книгу."
-                }
+                error = book.format.uppercase() + " · " + importProblem(labels, e)
             }
         }
     }
@@ -1483,9 +1464,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 )
                 scanFolders = scanFolders + uri.toString()
                 prefs.edit().putStringSet("book_folders", scanFolders.toSet()).apply()
-                scanMessage = "Папка добавлена. Нажмите «Сканировать», чтобы найти книги."
+                scanMessage = labels.getString(R.string.rc_folder_ok)
             } catch (e: Exception) {
-                error = e.message ?: "Не удалось сохранить доступ к папке."
+                error = labels.getString(R.string.rc_access)
             }
         }
     }
@@ -1513,7 +1494,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { cursor ->
                         if (cursor.moveToFirst()) cursor.getString(0) else null
-                    } ?: "Книга TXT"
+                    } ?: labels.getString(R.string.rc_book) + " TXT"
                 val roots = sharedVolumes(context)
                 val identity = bookIdentity(uri.toString(), roots)
                 val broadAccess = hasSharedAccess(context)
@@ -1532,7 +1513,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 }
                 openBook(book)
             } catch (e: Exception) {
-                error = e.message ?: "Не удалось добавить книгу."
+                error = importProblem(labels, e)
             }
         }
     }
@@ -1541,7 +1522,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         if (externalBook != null && booksLoaded) {
             try {
                 val imported = withContext(Dispatchers.IO) {
-                    val filename = nameHintDisplayName(context, externalBook).ifBlank { "Книга" }
+                    val filename = nameHintDisplayName(context, externalBook).ifBlank { labels.getString(R.string.rc_book) }
                     val format = extraFormat(filename, context.contentResolver.getType(externalBook).orEmpty()) ?: when {
                         filename.endsWith(".epub", true) || context.contentResolver.getType(externalBook)?.contains("epub", true) == true -> "epub"
                         filename.endsWith(".fb2", true) || context.contentResolver.getType(externalBook)?.contains("fb2", true) == true -> "fb2"
@@ -1589,7 +1570,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             } catch (e: Exception) {
                 // Preserve coroutine cancellation; it is not an import failure.
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                error = e.message ?: "Не удалось импортировать книгу."
+                error = importProblem(labels, e)
             }
         }
     }
@@ -1610,7 +1591,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 prefs.edit().putString("custom_reader_font_path", target.absolutePath).putString("reader_font", "custom").apply()
                 paginationRevision++
             } catch (e: Exception) {
-                error = e.message ?: "Не удалось загрузить шрифт."
+                error = labels.getString(R.string.rc_font)
             }
         }
     }
@@ -1622,7 +1603,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 val index = books.indexOfFirst { it.uri == target }
                 if (index >= 0) { books[index] = books[index].copy(coverUri = uri.toString(), manual = true); saveBooks(context, books) }
-            } catch (e: Exception) { error = e.message ?: "Не удалось выбрать обложку." }
+            } catch (e: Exception) { error = labels.getString(R.string.rc_cover) }
         }
         coverTargetUri = null
     }
@@ -1743,7 +1724,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     var pageTextLayout by remember(book.uri) { mutableStateOf<TextLayoutResult?>(null) }
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer(cacheSize = 0)
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize()) {
                         // Measure the exact inner viewport using the same padding modifier as
                         // the clipped text layer. This avoids estimating its size from the outer slot.
                         var readerContentViewportSize by remember(book.uri) {
@@ -1840,8 +1821,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         if (e !is Exception && e !is OutOfMemoryError && e !is StackOverflowError) throw e
                                         if (com.openreader.BuildConfig.DEBUG) android.util.Log.e("OpenReader", "Pagination failed: ${e.javaClass.simpleName}")
                                         paginationError = if (e is OutOfMemoryError) {
-                                            "Не хватило памяти для отображения книги."
-                                        } else "Не удалось подготовить страницы книги."
+                                            labels.getString(R.string.rc_oom)
+                                        } else labels.getString(R.string.rc_layout)
                                         return@produceState
                                     }
                                     if (pageMapCache.size >= 4) pageMapCache.remove(pageMapCache.keys.first())
@@ -2257,7 +2238,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             )
                                             Box(
                                                 Modifier.width(96.dp).height(136.dp).testTag("readCover")
-                                                    .clickable(onClickLabel = "Читать") { openBook(book) }
+                                                    .clickable(onClickLabel = labels.getString(R.string.ui_read)) { openBook(book) }
                                                     .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(6.dp)),
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -2379,7 +2360,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     val key = "bookmarks_" + sourceBook.uri.hashCode()
                                     val data = org.json.JSONArray(prefs.getString(key, "[]") ?: "[]")
                                     val raw = data.opt(index)
-                                    val label = if (raw is org.json.JSONObject) raw.optString("label").ifBlank { "Закладка" } else "Закладка"
+                                    val label = if (raw is org.json.JSONObject) raw.optString("label").ifBlank { labels.getString(R.string.nav_bookmark) } else labels.getString(R.string.nav_bookmark)
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(label, style = MaterialTheme.typography.titleMedium)
@@ -2463,9 +2444,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                             Text(
                                 if (historyScopeTab == "local")
-                                    "Исправления только в одном выбранном месте книги."
+                                    labels.getString(R.string.rc_local_help)
                                 else
-                                    "Глобальные замены всех совпадений в книге. Замены также применяются к книгам этой коллекции.",
+                                    labels.getString(R.string.rc_global_help),
 
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2473,9 +2454,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             if (visibleCorrections.isEmpty()) {
                                 Text(
                                     if (historyScopeTab == "local")
-                                        "Локальных исправлений пока нет."
+                                        labels.getString(R.string.rc_empty_local)
                                     else
-                                        "Глобальных исправлений пока нет. Включи карандаш и выбери «Глобальная замена»."
+                                        labels.getString(R.string.rc_empty_global)
                                 )
                             }
                             visibleCorrections.forEach { (sourceBook, correction) ->
@@ -2484,8 +2465,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         Text(sourceBook.title, style = MaterialTheme.typography.titleMedium)
                                         Text("«${correction.original}» → «${correction.replacement}»", style = MaterialTheme.typography.bodyLarge)
                                         Text(
-                                            if (correction.position >= 0) "Позиция в книге: ${correction.position}"
-                                            else "Место не сохранено (старое исправление)",
+                                            if (correction.position >= 0) labels.getString(R.string.ui_book_position) + " ${correction.position}"
+                                            else labels.getString(R.string.rc_old),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2678,7 +2659,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     android.widget.Toast.makeText(context, labels.getString(R.string.act_saved), android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (e: Exception) {
                                     if (e is kotlinx.coroutines.CancellationException) throw e
-                                    error = e.message ?: "Не удалось сохранить исправление."
+                                    error = labels.getString(R.string.rc_write_error)
                                 } finally {
                                     saving = false
                                 }
@@ -2710,7 +2691,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     correctionDraft = ""
                                     android.widget.Toast.makeText(context, labels.getString(R.string.act_deleted), android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (e: Exception) {
-                                    error = e.message ?: "Не удалось удалить исправление."
+                                    error = labels.getString(R.string.rc_write_error)
                                 }
                             }) { Text(com.openreader.uiString(com.openreader.R.string.ui_delete_correction)) }
                         }

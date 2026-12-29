@@ -1,5 +1,7 @@
 package com.openreader.pdf
 
+import com.openreader.readerLabels
+
 import com.openreader.traceReaderSection
 import com.openreader.ReaderKeys
 import com.openreader.pageTarget
@@ -73,6 +75,9 @@ class SimplePdfActivity : ComponentActivity() {
     internal var displayedPage = -1
         private set
 
+    // Override the public Activity/Window.Callback method to handle keys before Compose.
+    // AndroidX Core marks its implementation restricted. Only forward unhandled events to super.
+    @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         readerKeys.dispatch(this, event) { delta ->
             if (destroyed || displayedPage != currentPage || showAppearanceSettings ||
@@ -143,7 +148,7 @@ class SimplePdfActivity : ComponentActivity() {
 
         val uri = intent.data ?: intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
         if (uri == null) {
-            Toast.makeText(this, "Не передан PDF-файл", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, readerLabels().getString(com.openreader.R.string.rc_file), Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -509,13 +514,8 @@ class SimplePdfActivity : ComponentActivity() {
                         progress.visibility = View.GONE
                         pageView.visibility = View.GONE
                         val root = pageView.parent as? FrameLayout
-                        val lang = getSharedPreferences("openreader", MODE_PRIVATE).getString("language", "system")
-                        val ru = (if (lang == "system") resources.configuration.locales[0].language else lang) == "ru"
-                        val detail = when {
-                            intent.getBooleanExtra("comic", false) -> if (ru) "Не удалось открыть CBZ. Проверьте доступ и изображения в архиве." else "Cannot open CBZ. Check access and images in the archive."
-                            error is SecurityException -> if (ru) "PDF защищён или доступ запрещён." else "PDF is protected or access was denied."
-                            else -> if (ru) "Не удалось открыть PDF. Проверьте файл, доступ и свободное место." else "Cannot open PDF. Check file, access and free space."
-                        }
+                        val detail = readerLabels().getString(if (error is SecurityException)
+                            com.openreader.R.string.rc_protected else com.openreader.R.string.rc_file)
                         val message = TextView(this).apply {
                             text = detail
                             textSize = 16f
@@ -575,7 +575,7 @@ class SimplePdfActivity : ComponentActivity() {
                 mainHandler.post {
                     if (!destroyed && generation == renderGeneration) {
                         progress.visibility = View.GONE
-                        Toast.makeText(this, "Ошибка страницы: ${error.message ?: "не удалось отрисовать"}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, readerLabels().getString(com.openreader.R.string.rc_read_page), Toast.LENGTH_SHORT).show()
                     }
                 }
             }

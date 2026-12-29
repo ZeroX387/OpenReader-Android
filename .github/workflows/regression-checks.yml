@@ -33,7 +33,7 @@ jobs:
           gradle assembleRelease -PreaderArm=true
           python3 app/apk_sizes.py "$apk"
           gradle :app:dependencies --configuration releaseRuntimeClasspath > runtime.txt
-          gradle lintRelease || { head -100 app/build/reports/lint-results-release.txt; exit 1; }
+          gradle lintRelease || { grep "Error:" app/build/reports/lint-results-release.txt | head -80; exit 1; }
       - uses: actions/upload-artifact@v6
         if: always()
         with:

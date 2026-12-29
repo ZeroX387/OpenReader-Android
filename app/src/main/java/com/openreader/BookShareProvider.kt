@@ -59,5 +59,5 @@ internal fun shareBook(context: Context, book: LocalBook) {
         clipData = ClipData.newRawUri("OpenReader", shared)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, "Поделиться книгой"))
+    context.startActivity(Intent.createChooser(intent, context.readerLabels().getString(R.string.ui_share_file)))
 }
