@@ -27,6 +27,11 @@ jobs:
           python3 app/apk_sizes.py app/build/outputs/apk/debug/app-debug.apk
           gradle assembleDebug -PreaderArm=true
           python3 app/apk_sizes.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Inspect runtime dependencies and merged permissions
+        run: |
+          gradle :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/runtime.txt"
+          grep -E 'mlkit|poi|pdfbox|jsoup|commonmark|bouncycastle|log4j' "$RUNNER_TEMP/runtime.txt" | sort -u | head -80
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest permissions app/build/outputs/apk/debug/app-debug.apk
       - name: Probe release R8 and resource shrinking
         continue-on-error: true
         run: |

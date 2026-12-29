@@ -33,7 +33,7 @@ class TranslationProbe {
                         calls++
                         model.convert(it)
                     }
-                    check(blocks == 4860)
+                    check(blocks == 4860) { "Expected 4860 blocks, got $blocks" }
                     val headings = Regex("(?m)^Chapter [0-9]+").findAll(source).map {
                         ReaderChapter(it.value, it.range.first, 1)
                     }.toList()

@@ -23,6 +23,16 @@ class TranslationChunksTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun noSplitOfShortLinesInLongBook() {
+        val book = (1..60).joinToString("\n") { number ->
+            "Chapter $number\n" + ("The cat is sleeping under the tree.\n".repeat(80))
+        }
+        val chunks = translationChunks(book).toList()
+        assertEquals(book, chunks.joinToString(""))
+        assertTrue(chunks.all { it.endsWith('\n') && it.length <= 1200 })
+        assertEquals(4860, chunks.sumOf { chunk -> chunk.lines().count { it.isNotBlank() } })
+    }
+
     @Test fun boundariesAndResume() {
         val input = "a".repeat(1199) + "📚" + "試".repeat(1300)
         val chunks = translationChunks(input).toList()

@@ -9,8 +9,13 @@ internal fun translationChunks(text: String): Sequence<String> = sequence {
     while (start < text.length) {
         var end = minOf(start + 1200, text.length)
         if (end < text.length) {
-            val split = text.lastIndexOfAny(charArrayOf('\n', ' ', '。', '.', '?', '!'), end - 1)
-            if (split > start + 300) end = split + 1
+            // Prefer a real paragraph boundary, then a sentence, then a word.
+            // Search only within this chunk, even for a single multi-megabyte line.
+            val window = text.substring(start, end)
+            val split = start + (window.lastIndexOf('\n').takeIf { it >= 0 }
+                ?: window.lastIndexOfAny(charArrayOf('。', '.', '?', '!')).takeIf { it > 300 }
+                ?: window.lastIndexOf(' '))
+            if (split >= start) end = split + 1
             if (text[end - 1].isHighSurrogate()) end--
         }
         yield(text.substring(start, end))
