@@ -3,15 +3,20 @@ name: Build OpenReader APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "fix/reader-formats-regression-631" ]
-    tags: [ "v*" ]
+    branches: [ "build/pr-13-rc1" ]
+
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [universal, arm]
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -24,9 +29,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Run JVM unit tests
-        run: gradle testDebugUnitTest
-      - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle testReleaseUnitTest
+      - name: Build non-debuggable release APK
+        run: gradle assembleRelease -PreaderArm=${{ matrix.variant == 'arm' }}
       - name: Sign APK with permanent OpenReader key
         env:
           KEYSTORE_BASE64: ${{ secrets.OPENREADER_KEYSTORE_BASE64 }}
@@ -44,28 +49,62 @@ jobs:
             --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEYSTORE_PASSWORD \
-            --out app/build/outputs/apk/debug/app-debug-signed.apk \
-            app/build/outputs/apk/debug/app-debug.apk
-          "$APKSIGNER" verify app/build/outputs/apk/debug/app-debug-signed.apk
+            --out app/build/outputs/apk/release/OpenReader-rc1-signed.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          "$APKSIGNER" verify app/build/outputs/apk/release/OpenReader-rc1-signed.apk
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52534526806
+          name: OpenReader-universal
+          path: previous
+      - name: Verify signer against signed build 678
+        run: |
+          set -eu
+          ls -lh previous
+          set -x
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          for f in previous/app-debug-signed.apk app/build/outputs/apk/release/OpenReader-rc1-signed.apk; do
+            "$APKSIGNER" verify --print-certs "$f" > "$f.public"
+            grep -i 'sha-256' "$f.public" || true
+            sed -nE 's/.*certificate SHA-256 digest: *([0-9a-fA-F]{64}).*/\1/p' "$f.public" > "$f.fingerprint"
+            if [ ! -s "$f.fingerprint" ]; then
+              "$APKSIGNER" verify --print-certs-pem "$f" | openssl x509 -noout -fingerprint -sha256 > "$f.fingerprint"
+            fi
+            test -s "$f.fingerprint"
+          done
+          cmp previous/app-debug-signed.apk.fingerprint app/build/outputs/apk/release/OpenReader-rc1-signed.apk.fingerprint
+          python3 app/apk_sizes.py app/build/outputs/apk/release/OpenReader-rc1-signed.apk
+      - name: Confirm release flags and contents
+        run: |
+          apk=app/build/outputs/apk/release/OpenReader-rc1-signed.apk
+          check="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$check" manifest debuggable "$apk")" = false
+          test "$("$check" manifest application-id "$apk")" = com.openreader
+          test "$("$check" manifest version-code "$apk")" -gt 778
+          "$check" apk summary "$apk"
+          "$check" manifest permissions "$apk"
+          if unzip -Z1 "$apk" | grep -Ei '([.]p12|[.]jks|[.]keystore|[.]pem|[.]key|google-services[.]json|local[.]properties)$'; then exit 1; fi
+          sha256sum "$apk"
+          python3 - "$apk" <<'PY'
+          import sys,zipfile,struct
+          z=zipfile.ZipFile(sys.argv[1])
+          for f in z.namelist():
+              if f.startswith(('lib/arm64-v8a/','lib/x86_64/')) and f.endswith('.so'):
+                  b=z.read(f)
+                  o=struct.unpack_from('<Q',b,32)[0]
+                  step,n=struct.unpack_from('<HH',b,54)
+                  align=min(struct.unpack_from('<Q',b,i+48)[0] for i in range(o,o+step*n,step) if struct.unpack_from('<I',b,i)[0]==1)
+                  print('ELF',f,align)
+                  if align < 16384: print('::warning::Check 16 KB compatibility '+f)
+          PY
+          aligner=$(find "$ANDROID_HOME/build-tools" -name zipalign | sort -V | tail -1)
+          "$aligner" -c -P 16 4 "$apk" || echo "::warning::Check APK alignment"
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
-          name: OpenReader-debug
-          path: app/build/outputs/apk/debug/app-debug-signed.apk
+          name: OpenReader-rc1-${{ matrix.variant }}
+          path: app/build/outputs/apk/release/OpenReader-rc1-signed.apk
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
-      - name: Publish versioned APK
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
-          test -n "$VERSION"
-          TAG="v$VERSION"
-          FILE="OpenReader-$VERSION.apk"
-          cp app/build/outputs/apk/debug/app-debug-signed.apk "$FILE"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "OpenReader $VERSION" --notes "Настройки оформления чтения: цвета страниц, размер текста, интервал и поля. Независимая тема приложения." --prerelease --target "${GITHUB_SHA}"
-          fi
-          gh release upload "$TAG" "$FILE" --clobber
