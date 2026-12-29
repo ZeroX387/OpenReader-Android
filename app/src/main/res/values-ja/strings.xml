@@ -187,7 +187,7 @@
     <string name="act_scan">文字がありません。OCR が必要です。</string>
     <string name="act_none">一致なし。</string>
     <string name="act_first">最初の 200 件</string>
-    <string name="rc_summary">PDF 検索、ラテン文字のオフライン認識、翻訳、章の書き出し。</string>
+    <string name="rc_summary">PDF 検索、翻訳、章構成を保った書き出しに対応。ラテン文字の認識機能は内蔵されています。ロシア語はモデルを一度ダウンロードするとオフラインで認識できます。</string>
     <string name="rc_local_edit">個別の修正</string>
     <string name="rc_selected_only">選択箇所のみ</string>
     <string name="rc_global_edit">一括置換</string>

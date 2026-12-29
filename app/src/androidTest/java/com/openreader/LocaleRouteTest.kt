@@ -1,6 +1,9 @@
 package com.openreader
 
 import androidx.compose.ui.test.*
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -14,8 +17,13 @@ class LocaleRouteTest {
     @Test fun chooseLanguageOnSmallScreen() {
         if (InstrumentationRegistry.getArguments().getString("phase") != "languages") return
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val bundled = context.assets.open("dependency_notices.txt").bufferedReader().use { it.readText() }
+        assertTrue(bundled.contains("Apache Commons Codec"))
+        assertTrue(bundled.contains("com.google.mlkit:translate"))
         val prefs = context.getSharedPreferences("openreader", 0)
-        prefs.edit().putString("language", "ru").putString("last_seen_version",
+        val file = java.io.File(context.filesDir, "locale.txt").apply { writeText("Chapter 1\nTest page.") }
+        val fixture = LocalBook(android.net.Uri.fromFile(file).toString(), "LocaleFixture")
+        prefs.edit().putString("books", encodeBooks(listOf(fixture))).putString("language", "ru").putString("last_seen_version",
             context.packageManager.getPackageInfo(context.packageName, 0).versionName).commit()
         fun waitFor(matcher: SemanticsMatcher) {
             ui.waitUntil(20000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
@@ -35,9 +43,36 @@ class LocaleRouteTest {
                 waitFor(hasText(labels.getString(R.string.nav_add)))
                 ui.onNodeWithText(labels.getString(R.string.nav_add)).performScrollTo().assertIsDisplayed()
                 assertEquals(code, prefs.getString("language", ""))
+                waitFor(hasText("LocaleFixture"))
+                ui.onNodeWithText("LocaleFixture", useUnmergedTree = true).performScrollTo().performTouchInput { click() }
+                waitFor(hasText(labels.getString(R.string.reader_about_this_book)))
+                ui.onNodeWithText(labels.getString(R.string.ui_read)).assertIsDisplayed()
+                ui.onNodeWithText(labels.getString(R.string.reader_back)).performClick()
+                android.util.Log.i("ORMeasure", "locale library/settings/details $code")
             }
             scenario.recreate()
             waitFor(hasText(context.readerLabels().getString(R.string.nav_add)))
+            val selected = java.util.concurrent.atomic.AtomicInteger(0)
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    UiLanguage {
+                        com.openreader.ui.ReaderBottomBar(1100, 12000, { selected.decrementAndGet() },
+                            { selected.incrementAndGet() }, {}, androidx.compose.ui.Modifier.width(300.dp))
+                    }
+                }
+            }
+            for (code in listOf("fr", "ja", "en", "es", "de", "zh", "ru", "system")) {
+                prefs.edit().putString("language", code).commit()
+                val labels = context.readerLabels()
+                val next = labels.getString(R.string.rc_next)
+                val previous = labels.getString(R.string.rc_previous)
+                waitFor(hasContentDescription(next))
+                ui.onNodeWithText("1101 / 12000").assertIsDisplayed()
+                ui.onNodeWithContentDescription(next).assertIsDisplayed().performClick()
+                assertEquals(1, selected.get())
+                ui.onNodeWithContentDescription(previous).assertIsDisplayed().performClick()
+                assertEquals(0, selected.get())
+            }
         }
     }
 }

@@ -242,23 +242,34 @@ fun ReaderBottomBar(
         androidx.compose.foundation.layout.Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                TextButton(onClick = onPrevious, enabled = safeCount > 0 && safeIndex > 0) {
-                    Icon(Icons.Outlined.ChevronLeft, contentDescription = null)
-                    Text(uiString(R.string.rc_previous))
-                }
-                Text(
-                    if (safeCount > 0) "${safeIndex + 1} / $safeCount" else uiString(R.string.rc_loading),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(onClick = onNext, enabled = safeCount > 0 && safeIndex < safeCount - 1) {
-                    Text(uiString(R.string.rc_next))
-                    Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth.value < 376f * androidx.compose.ui.platform.LocalDensity.current.fontScale
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (compact) {
+                        IconButton(onClick = onPrevious, enabled = safeCount > 0 && safeIndex > 0) {
+                            Icon(Icons.Outlined.ChevronLeft, contentDescription = uiString(R.string.rc_previous))
+                        }
+                    } else TextButton(onClick = onPrevious, enabled = safeCount > 0 && safeIndex > 0) {
+                        Icon(Icons.Outlined.ChevronLeft, contentDescription = null)
+                        Text(uiString(R.string.rc_previous))
+                    }
+                    Text(
+                        if (safeCount > 0) "${safeIndex + 1} / $safeCount" else uiString(R.string.rc_loading),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (compact) {
+                        IconButton(onClick = onNext, enabled = safeCount > 0 && safeIndex < safeCount - 1) {
+                            Icon(Icons.Outlined.ChevronRight, contentDescription = uiString(R.string.rc_next))
+                        }
+                    } else TextButton(onClick = onNext, enabled = safeCount > 0 && safeIndex < safeCount - 1) {
+                        Text(uiString(R.string.rc_next))
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+                    }
                 }
             }
             if (safeCount > 1) {

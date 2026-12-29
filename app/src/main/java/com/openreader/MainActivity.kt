@@ -1221,7 +1221,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     previousVersion != null && compareVersions(version, previousVersion) > 0)
         }
         .sortedWith { a, b -> compareVersions(a.key, b.key) }
-    val currentReleaseNotes = if (appVersion == "0.4.20-rc1") labels.getString(R.string.rc_summary) else if (missedReleaseNotes.isEmpty()) {
+    val currentReleaseNotes = if (appVersion == "0.4.20-rc3") labels.getString(R.string.rc_summary) else if (missedReleaseNotes.isEmpty()) {
         releaseNotes[appVersion] ?: "Обновление OpenReader $appVersion."
     } else missedReleaseNotes.joinToString("\n\n") { (version, description) -> "$version — $description" }
     var showWhatsNew by remember { mutableStateOf(prefs.getString("last_seen_version", null) != appVersion) }
@@ -2959,16 +2959,35 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         }
         var showLicenses by remember { mutableStateOf(false) }
         if (showLicenses) {
-            val notices by produceState("", context) {
+            val notices by produceState(emptyList<String>(), context) {
                 value = withContext(Dispatchers.IO) {
-                    listOf(R.raw.third_party, R.raw.merriweather_license).joinToString("\n\n") { id ->
-                        context.resources.openRawResource(id).bufferedReader().use { it.readText() }
+                    buildList<String> {
+                        fun appendPages(input: java.io.InputStream) {
+                            input.bufferedReader().useLines { lines ->
+                                val page = StringBuilder()
+                                for (line in lines) {
+                                    page.appendLine(line)
+                                    if (page.length >= 1800) {
+                                        add(page.toString())
+                                        page.clear()
+                                    }
+                                }
+                                if (page.isNotEmpty()) add(page.toString())
+                            }
+                        }
+                        appendPages(context.resources.openRawResource(R.raw.third_party))
+                        appendPages(context.resources.openRawResource(R.raw.merriweather_license))
+                        appendPages(context.assets.open("dependency_notices.txt"))
                     }
                 }
             }
             AlertDialog(onDismissRequest = { showLicenses = false },
                 title = { Text(labels.getString(R.string.rc_license)) },
-                text = { Text(notices, modifier = Modifier.verticalScroll(rememberScrollState())) },
+                text = {
+                    androidx.compose.foundation.lazy.LazyColumn {
+                        items(notices.size) { index -> Text(notices[index]) }
+                    }
+                },
                 confirmButton = { TextButton(onClick = { showLicenses = false }) { Text(labels.getString(R.string.ui_close)) } })
         } else if (showSettings) {
             AlertDialog(

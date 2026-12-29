@@ -189,7 +189,7 @@
     <string name="act_scan">Aucun texte. Utilisez la reconnaissance optique.</string>
     <string name="act_none">Aucun résultat.</string>
     <string name="act_first">200 premiers résultats</string>
-    <string name="rc_summary">Recherche PDF, reconnaissance hors ligne des caractères latins, traduction et export avec chapitres.</string>
+    <string name="rc_summary">Recherche PDF, traduction et export avec chapitres. La reconnaissance des caractères latins est intégrée. Pour le russe, téléchargez le modèle une seule fois.</string>
     <string name="rc_local_edit">Correction locale</string>
     <string name="rc_selected_only">Cette occurrence uniquement</string>
     <string name="rc_global_edit">Remplacement global</string>
