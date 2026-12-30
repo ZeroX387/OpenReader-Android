@@ -8,6 +8,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 
 import androidx.compose.foundation.background
@@ -98,7 +99,7 @@ fun ReaderTopBar(
         Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBars)
             .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             val compact = showQuotesAction
-            Column {
+            Column(Modifier.testTag("readerToolbar").padding(bottom = if (compact) 6.dp else 0.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,

@@ -120,7 +120,7 @@ jobs:
             adb shell settings put system accelerometer_rotation 0
             mkdir -p captures
             adb shell cmd overlay list | grep cutout
-            for shape in none tall corner; do
+            for shape in none tall corner hole; do
               if [ "$shape" != none ]; then
                 adb shell cmd overlay enable-exclusive --category "com.android.internal.display.cutout.emulation.$shape"
               fi

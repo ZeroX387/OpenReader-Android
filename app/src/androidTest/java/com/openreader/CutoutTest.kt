@@ -72,7 +72,8 @@ class CutoutTest {
             ui.onNodeWithContentDescription("Настройки").assertIsDisplayed()
             Thread.sleep(500)
             val buttons = listOf("Назад", "Озвучить", "Поиск", "Оглавление", "Настройки", "Ещё")
-                .map { ui.onNodeWithContentDescription(it).assertIsDisplayed().fetchSemanticsNode().boundsInWindow }
+                .map { ui.onNode(hasContentDescription(it) and hasAnyAncestor(hasTestTag("readerToolbar")))
+                    .assertIsDisplayed().fetchSemanticsNode().boundsInWindow }
             scenario.onActivity { activity ->
                 val decor = activity.window.decorView
                 val root = decor.rootWindowInsets

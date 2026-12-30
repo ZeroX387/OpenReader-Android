@@ -3,6 +3,10 @@
 Last checked: 2026-12-30
 Repository: https://github.com/ZeroX387/OpenReader-Android
 
+## RC7 · жест и фронтальная камера
+
+[PR №19](https://github.com/ZeroX387/OpenReader-Android/pull/19) поверх №685, 8c0bedd. [Интерактивный лист, зоны вырезов и приёмка](docs/DRAG_685_RU.md). Схема хранения книг не меняется. Физическая приёмка остаётся открытой.
+
 ## RC6 · проверка чтения
 
 [PR №18](https://github.com/ZeroX387/OpenReader-Android/pull/18) основан на №684, f9abab0. [Режим меню, перелистывание и системная озвучка](docs/READING_684_RU.md). Уточнение Влада о временном перекрытии краёв заменяет масштабирование RC5. Физическая приёмка открыта.
