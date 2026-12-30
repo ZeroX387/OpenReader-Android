@@ -1,5 +1,7 @@
 package com.openreader
 
+import androidx.compose.material.icons.outlined.*
+
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.BitmapFactory
@@ -1016,6 +1018,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var libraryWasAtBottom by rememberSaveable { mutableStateOf(false) }
     var libraryTransitioning by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf(prefs.getString("sort_mode", "Добавление") ?: "Добавление") }
+    var libraryQuery by remember { mutableStateOf("") }
+    var searchingLibrary by remember { mutableStateOf(false) }
     var sortExpanded by remember { mutableStateOf(false) }
     var newCollection by remember { mutableStateOf("") }
     var collectionDialog by remember { mutableStateOf(false) }
@@ -1221,7 +1225,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     previousVersion != null && compareVersions(version, previousVersion) > 0)
         }
         .sortedWith { a, b -> compareVersions(a.key, b.key) }
-    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc4")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
+    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc5")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
         releaseNotes[appVersion] ?: "Обновление OpenReader $appVersion."
     } else missedReleaseNotes.joinToString("\n\n") { (version, description) -> "$version — $description" }
     var showWhatsNew by remember { mutableStateOf(prefs.getString("last_seen_version", null) != appVersion) }
@@ -1611,7 +1615,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     }
 
     var showControls by remember(currentBookUri) { mutableStateOf(false) }
-    MaterialTheme(colorScheme = if (isDark) darkColorScheme() else lightColorScheme()) {
+    BookTheme(if (currentBook == null) bookColors(isDark) else bookColors(readerTheme == "dark", readerBackground)) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         val drawerScope = rememberCoroutineScope()
         ModalNavigationDrawer(
@@ -1623,16 +1627,16 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     HorizontalDivider()
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         listOf(
-                            Triple("📚", labels.getString(R.string.nav_library), 0),
-                            Triple("★", labels.getString(R.string.nav_favorites), 1),
-                            Triple("▤", labels.getString(R.string.ui_collections), 2),
-                            Triple("✓", labels.getString(R.string.nav_finished), 3),
-                            Triple("", labels.getString(R.string.ui_bookmarks_and_quotes), 4),
-                            Triple("✎", labels.getString(R.string.nav_history), 5)
+                            Triple(Icons.Outlined.LibraryBooks, labels.getString(R.string.nav_library), 0),
+                            Triple(Icons.Outlined.Star, labels.getString(R.string.nav_favorites), 1),
+                            Triple(Icons.Outlined.CollectionsBookmark, labels.getString(R.string.ui_collections), 2),
+                            Triple(Icons.Outlined.DoneAll, labels.getString(R.string.nav_finished), 3),
+                            Triple(Icons.Outlined.BookmarkBorder, labels.getString(R.string.ui_bookmarks_and_quotes), 4),
+                            Triple(Icons.Outlined.History, labels.getString(R.string.nav_history), 5)
                         ).forEach { (symbol, label, index) ->
                             NavigationDrawerItem(
                                 label = { Text(label) },
-                                icon = { if (index == 4) Icon(Icons.Outlined.BookmarkBorder, contentDescription = null) else Text(symbol) },
+                                icon = { Icon(symbol, null) },
                                 selected = selectedTab == index,
                                 onClick = { selectedTab = index; drawerScope.launch { drawerState.close() } },
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
@@ -1641,7 +1645,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         NavigationDrawerItem(
                             label = { Text(com.openreader.uiString(com.openreader.R.string.ui_settings)) },
-                            icon = { Text("⚙") },
+                            icon = { Icon(Icons.Outlined.Settings, null) },
                             selected = false,
                             onClick = { drawerScope.launch { drawerState.close() }; showSettings = true },
                             modifier = Modifier.padding(horizontal = 12.dp)
@@ -1654,15 +1658,22 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             topBar = {
                 if (currentBook == null && booksLoaded && !libraryTransitioning) {
                     TopAppBar(
-                        title = { Text("OpenReader") },
+                        title = { Text("OpenReader", style = MaterialTheme.typography.titleLarge) },
                         navigationIcon = {
                             IconButton(modifier = Modifier.semantics { contentDescription = labels.getString(R.string.nav_library) }, onClick = { drawerScope.launch { drawerState.open() } }) {
-                                Text("☰", style = MaterialTheme.typography.headlineMedium)
+                                Icon(Icons.Outlined.Menu, null)
                             }
                         },
                         actions = {
+                            if (selectedTab == 0) IconButton(onClick = {
+                                searchingLibrary = !searchingLibrary
+                                if (!searchingLibrary) libraryQuery = ""
+                            }) {
+                                Icon(if (searchingLibrary) Icons.Outlined.Close else Icons.Outlined.Search,
+                                    labels.getString(if (searchingLibrary) R.string.act_cancel else R.string.nav_search))
+                            }
                             IconButton(modifier = Modifier.testTag("librarySettings").semantics { contentDescription = labels.getString(R.string.ui_settings) }, onClick = { showSettings = true }) {
-                                Text("⚙️", style = MaterialTheme.typography.titleLarge)
+                                Icon(Icons.Outlined.Settings, null)
                             }
                         }
                     )
@@ -2130,11 +2141,15 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             style = MaterialTheme.typography.headlineMedium
                         )
                         if (selectedTab == 0) {
+                            if (searchingLibrary) OutlinedTextField(
+                                value = libraryQuery, onValueChange = { libraryQuery = it },
+                                singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                label = { Text(labels.getString(R.string.nav_search)) })
                             Button(onClick = { picker.launch(arrayOf("*/*")) }) {
                                 Text(labels.getString(R.string.nav_add))
                             }
                             ScanControls(scanFolders, books, { folderPicker.launch(null) }, scanMessage) { scanMessage = it }
-                            Text("TXT, FB2, FB2.ZIP, EPUB, PDF, DOC, DOCX, ODT, RTF, MD, HTML, CBZ, MOBI, AZW3", style = MaterialTheme.typography.bodySmall)
+                            HorizontalDivider()
                             if (booksLoaded && books.isEmpty()) {
                                 Text(com.openreader.uiString(com.openreader.R.string.ui_no_books_yet_use_the_button_above_to_add_a_book))
                             }
@@ -2145,8 +2160,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     books.map { it.collection }.filter { it.isNotBlank() }
                                 ).filter { it.isNotBlank() }.distinct().sorted()
                             if (selectedCollectionName == null) {
-                                Text(com.openreader.uiString(com.openreader.R.string.ui_collections))
-                                OutlinedButton(onClick = { collectionDialog = true }) {
+                                    OutlinedButton(onClick = { collectionDialog = true }) {
                                     Text(labels.getString(R.string.nav_create))
                                 }
                                 if (collectionNames.isEmpty()) {
@@ -2205,7 +2219,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                             if (selectedTab == 0) {
                                 Box {
-                                    OutlinedButton(onClick = { sortExpanded = true }) { Text(com.openreader.uiString(com.openreader.R.string.ui_sort_by) + sortLabel(sortMode) + " ▾") }
+                                    TextButton(onClick = { sortExpanded = true }) { Text(com.openreader.uiString(com.openreader.R.string.ui_sort_by) + sortLabel(sortMode) + " ▾") }
                                     DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
                                         listOf("Добавление", "Название", "Автор", "Жанр", "Формат", "Прогресс").forEach { option ->
                                             DropdownMenuItem(text = { Text(sortLabel(option)) }, onClick = {
@@ -2215,12 +2229,18 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     }
                                 }
                             }
-                            val listed = sortedBooks.filter { (selectedTab == 0 && !it.finished) || (selectedTab == 1 && it.favorite) || (selectedTab == 3 && it.finished) || (selectedTab == 2 && selectedCollectionName != null && it.collection == selectedCollectionName) }
+                            val query = libraryQuery.trim()
+                            val listed = sortedBooks.filter { (selectedTab == 0 && !it.finished &&
+                                (query.isEmpty() || it.title.contains(query, true) || it.author.contains(query, true) || it.format.contains(query, true))) || (selectedTab == 1 && it.favorite) || (selectedTab == 3 && it.finished) || (selectedTab == 2 && selectedCollectionName != null && it.collection == selectedCollectionName) }
+                            if (selectedTab == 0 && query.isNotEmpty() && listed.isEmpty()) Text(com.openreader.bookCount(0))
                             listed.take(visibleBooks).forEach { book ->
                                 key(book.uri) {
-                                Card(onClick = { detailsUri = book.uri }, modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(16.dp)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedCard(onClick = { detailsUri = book.uri }, modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                                    BoxWithConstraints(Modifier.fillMaxWidth().padding(bookGap)) {
+                                        val coverWidth = (maxWidth - 204.dp).coerceIn(48.dp, 92.dp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(bookGap), verticalAlignment = Alignment.CenterVertically) {
                                             val cover by produceState<android.graphics.Bitmap?>(initialValue = null, book.uri, book.format, book.coverUri) {
                                                 val cacheKey = book.coverUri.ifBlank { book.uri }
                                                 value = coverBitmapCache.get(cacheKey) ?: withContext(Dispatchers.IO) {
@@ -2235,11 +2255,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             }
                                             val coverAlpha by animateFloatAsState(
                                                 targetValue = if (cover != null) 1f else 0f,
-                                                animationSpec = tween(280),
+                                                animationSpec = tween(if (monochrome) 0 else 180),
                                                 label = "coverFade"
                                             )
                                             Box(
-                                                Modifier.width(96.dp).height(136.dp).testTag("readCover")
+                                                Modifier.width(coverWidth).height(128.dp).testTag("readCover")
                                                     .clickable(onClickLabel = labels.getString(R.string.ui_read)) { openBook(book) }
                                                     .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(6.dp)),
                                                 contentAlignment = Alignment.Center
@@ -2252,12 +2272,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                         contentScale = ContentScale.Crop
                                                     )
                                                 } else {
-                                                    Text("📖", style = MaterialTheme.typography.headlineMedium)
+                                                    BookSpine(book.title)
                                                 }
                                             }
                                             Column {
-                                                Text(book.title, style = MaterialTheme.typography.titleMedium)
-                                                if (book.author.isNotBlank()) Text(book.author, style = MaterialTheme.typography.bodySmall)
+                                                Text(book.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                                if (book.author.isNotBlank()) Text(book.author, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(book.format.uppercase(), style = MaterialTheme.typography.labelSmall)
                                                  if (book.collection.isNotBlank()) {
                                                      Text(com.openreader.uiString(com.openreader.R.string.ui_collection) + ": ${book.collection}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)

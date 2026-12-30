@@ -80,8 +80,8 @@ fun ReaderTopBar(
     fun label(ru: String, en: String) = if (english) en else ru
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-        shadowElevation = 4.dp
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         androidx.compose.foundation.layout.Column {
             Row(
@@ -236,8 +236,8 @@ fun ReaderBottomBar(
     val sliderValue = remember(safeIndex, safeCount) { mutableFloatStateOf(safeIndex.toFloat()) }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
-        shadowElevation = 4.dp
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         androidx.compose.foundation.layout.Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)

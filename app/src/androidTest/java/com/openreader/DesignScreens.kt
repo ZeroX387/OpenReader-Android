@@ -1,0 +1,66 @@
+package com.openreader
+
+import android.content.Context
+import android.content.Intent
+import android.view.KeyEvent
+import android.graphics.pdf.PdfDocument
+import com.openreader.pdf.SimplePdfActivity
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class DesignScreens {
+    @get:Rule val ui = createEmptyComposeRule()
+
+    @Test fun capture() {
+        if (InstrumentationRegistry.getArguments().getString("phase") != "design") return
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
+        check(prefs.all.isEmpty())
+        val file = File(context.filesDir, "fixture.txt")
+        val intro = "Содержание\nГлава 1Берег далёкого моря и очень длинное название первой главы\nАри\nГлава 2 Море\nРг\n"
+        file.writeText(intro + "Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц в электронной книге.".repeat(170))
+        val uri = Uri.fromFile(file).toString()
+        val key = "page_char_" + uri.hashCode()
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        prefs.edit().putString("language", "ru").putString("last_seen_version", version).putInt(key, 12)
+            .putString("books", """[{"uri":"$uri","title":"Далёкий берег","author":"А. Ветров","format":"txt","length":46}]""").commit()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun await(matcher: SemanticsMatcher) {
+                ui.waitUntil(30000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+            }
+            fun shot(name: String) {
+                ui.waitForIdle()
+                Thread.sleep(650)
+                val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                File(context.filesDir, "$name.png").outputStream().use {
+                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+                bitmap.recycle()
+            }
+            await(hasTestTag("readCover"))
+            shot("library")
+            ui.onNodeWithTag("librarySettings").performClick()
+            await(hasText("Готово"))
+            shot("settings")
+            ui.onNodeWithText("Готово").performClick()
+            ui.waitUntil(10000) { ui.onAllNodesWithText("Готово").fetchSemanticsNodes().isEmpty() }
+            ui.onNodeWithText("Далёкий берег", useUnmergedTree = true).performScrollTo().performTouchInput { click() }
+            await(hasText("О книге"))
+            shot("details")
+            ui.onNodeWithText("‹ Назад").performClick()
+            ui.onNodeWithTag("readCover").performScrollTo().performTouchInput { click() }
+            await(hasText("Начало текста.", substring = true))
+            ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            shot("reading")
+            ui.onNodeWithContentDescription("Оглавление").performClick()
+            shot("contents")
+        }
+    }
+}

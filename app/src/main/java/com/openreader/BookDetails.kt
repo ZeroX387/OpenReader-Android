@@ -45,7 +45,7 @@ internal fun BookDetails(
     Dialog(onDismissRequest = { if (editor) editor = false else onBack() },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 18.dp)) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = gutter)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { if (editor) editor = false else onBack() }) {
                         Text(if (editor) strings.getString(R.string.reader_cancel) else strings.getString(R.string.reader_back))
@@ -65,10 +65,9 @@ internal fun BookDetails(
                         shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
                         val bitmap = cover
                         if (bitmap != null) Image(bitmap.asImageBitmap(), strings.getString(R.string.reader_cover), Modifier.fillMaxSize())
-                        else Box(contentAlignment = Alignment.Center) {
-                            Text(book.format.uppercase(), style = MaterialTheme.typography.headlineMedium)
-                        }
+                        else BookSpine(book.title)
                     }
+                    HorizontalDivider()
                     Text(book.title, style = MaterialTheme.typography.headlineSmall)
                     Text(book.author.ifBlank { strings.getString(R.string.reader_unknown_author) })
                     Text(com.openreader.uiString(com.openreader.R.string.ui_series) + book.series.ifBlank { strings.getString(R.string.reader_not_specified) } + book.number.takeIf { it.isNotBlank() }?.let { " · № $it" }.orEmpty())

@@ -83,6 +83,13 @@ internal fun ScanControls(
     val legacy = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) scan(true) else report(denied)
     }
+    var expanded by remember { mutableStateOf(false) }
+    TextButton(enabled = job == null, onClick = { expanded = !expanded }) {
+        Text(strings.getString(R.string.ui_folders_to_scan) + if (expanded) " ▴" else " ▾")
+    }
+    if (expanded || job != null) {
+    Text("TXT · FB2 · FB2.ZIP · EPUB · PDF · DOC · DOCX · ODT · RTF · MD · HTML · CBZ · MOBI · AZW3",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = pick, enabled = job == null) { Text(strings.getString(R.string.reader_select_folder)) }
         Button(onClick = { scan(false) }, enabled = job == null && folders.isNotEmpty()) { Text(com.openreader.uiString(com.openreader.R.string.ui_scan)) }
@@ -93,6 +100,7 @@ internal fun ScanControls(
         TextButton(onClick = { job?.cancel() }) { Text(com.openreader.uiString(com.openreader.R.string.ui_cancel_search)) }
     }
     if (folders.isNotEmpty()) Text(com.openreader.uiString(com.openreader.R.string.ui_folders_to_scan) + ": ${folders.size}", style = MaterialTheme.typography.bodySmall)
+    }
     if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
     if (explain) AlertDialog(
         onDismissRequest = { explain = false },
