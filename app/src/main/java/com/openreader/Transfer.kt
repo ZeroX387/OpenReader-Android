@@ -113,6 +113,7 @@ internal class Transfer(context: Context, private val books: List<LocalBook>) {
             }
         }
         val data = bytes.toByteArray()
+        require(data.size <= LIMIT)
         output.write(MessageDigest.getInstance("SHA-256").digest(data))
         output.write(data)
         return books.size - indexed.size
@@ -141,6 +142,8 @@ internal class Transfer(context: Context, private val books: List<LocalBook>) {
             val count = number(50000)
             val indexed = index()
             val seen = mutableSetOf<String>()
+            val mainChanges = prefs.edit()
+            val fixedChanges = pdf.edit()
             val actions = mutableListOf<() -> Unit>()
             var total = 0
             repeat(count) {
@@ -158,10 +161,9 @@ internal class Transfer(context: Context, private val books: List<LocalBook>) {
                 val target = if (fixed) pdf else prefs
                 val merged = (target.marks(book.markKey, fixed) + marks).sorted()
                 actions.add {
-                    val edit = target.edit().putInt(book.positionKey, position)
+                    val edit = (if (fixed) fixedChanges else mainChanges).putInt(book.positionKey, position)
                     if (fixed) edit.putStringSet(book.markKey, merged.map { it.toString() }.toSet())
                     else edit.putString(book.markKey, JSONArray(merged).toString()).remove("jump_" + book.uri.hashCode())
-                    edit.apply()
                     own?.write(prefs, scope = localScope(book.uri))
                 }
             }
@@ -175,6 +177,8 @@ internal class Transfer(context: Context, private val books: List<LocalBook>) {
                     if (!prefs.contains("profile.$i.name")) slot?.write(prefs, i, "#${i+1}")
                 }
                 actions.forEach { it() }
+                mainChanges.apply()
+                fixedChanges.apply()
             }
         }
     }

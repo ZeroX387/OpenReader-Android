@@ -1111,7 +1111,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var hyphenationEnabled by remember(currentBookUri, scopeKey) { mutableStateOf(prefs.getBoolean(scopeKey + "hyphenation_enabled", true)) }
     var paragraphIndentEnabled by remember(currentBookUri, scopeKey) { mutableStateOf(prefs.getBoolean(scopeKey + "paragraph_indent_enabled", true)) }
     var paragraphIndent by remember(currentBookUri, scopeKey) { mutableFloatStateOf(prefs.getFloat(scopeKey + "paragraph_indent_sp", 12f).coerceIn(8f, 32f)) }
-    var showSettings by remember { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showReaderSettings by remember { mutableStateOf(false) }
     var pageStyle by remember(currentBookUri, scopeKey) { mutableStateOf(PageStyle.read(prefs, scopeKey + "flow.")) }
     var profileOpen by remember { mutableStateOf(false) }
@@ -2929,21 +2929,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     Column(
                         Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())
                     ) {
-                        Row(Modifier.fillMaxWidth().testTag("personal").toggleable(personal, role = androidx.compose.ui.semantics.Role.Switch) { enabled ->
-                            if (enabled) {
-                                ReadingProfile(pageStyle, fontSize, selectedFont, readerSpacing, textAlignment,
-                                    hyphenationEnabled, paragraphIndentEnabled, paragraphIndent).write(prefs, scope = bookScope)
-                                prefs.edit().putString(bookScope + "custom_reader_font_path", customFontPath).apply()
-                            } else {
-                                val editor = prefs.edit()
-                                prefs.all.keys.filter { it.startsWith(bookScope) }.forEach { editor.remove(it) }
-                                editor.apply()
-                            }
-                            personal = enabled
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                            Text(uiString(R.string.personal), Modifier.weight(1f))
-                            Switch(personal, null)
-                        }
                         Row(Modifier.fillMaxWidth().toggleable(folds, role = androidx.compose.ui.semantics.Role.Switch) {
                             folds = it
                             prefs.edit().putBoolean("page_fold", folds).apply()
@@ -2968,6 +2953,23 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             onChooseCustomFont = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream")) },
                             readerSpacing = readerSpacing,
                             style = pageStyle,
+                            bookOptions = {
+                                Row(Modifier.fillMaxWidth().testTag("personal").toggleable(personal, role = androidx.compose.ui.semantics.Role.Switch) { enabled ->
+                                    if (enabled) {
+                                        ReadingProfile(pageStyle, fontSize, selectedFont, readerSpacing, textAlignment,
+                                            hyphenationEnabled, paragraphIndentEnabled, paragraphIndent).write(prefs, scope = bookScope)
+                                        prefs.edit().putString(bookScope + "custom_reader_font_path", customFontPath).apply()
+                                    } else {
+                                        val editor = prefs.edit()
+                                        prefs.all.keys.filter { it.startsWith(bookScope) }.forEach { editor.remove(it) }
+                                        editor.apply()
+                                    }
+                                    personal = enabled
+                                }, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(uiString(R.string.personal), Modifier.weight(1f))
+                                    Switch(personal, null)
+                                }
+                            },
                             onProfiles = { profileOpen = true },
                             hyphenationEnabled = hyphenationEnabled,
                             onHyphenationChange = {

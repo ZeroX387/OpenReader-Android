@@ -1,6 +1,8 @@
 package com.openreader
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +16,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+
+private class SaveLocal : ActivityResultContracts.CreateDocument("application/octet-stream") {
+    override fun createIntent(context: Context, input: String) =
+        super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+}
+
+private class ReadLocal : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>) =
+        super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+}
 
 @Composable
 internal fun LocalTools(books: List<LocalBook>) {
@@ -49,8 +61,8 @@ internal fun LocalTools(books: List<LocalBook>) {
             finally { busy = false }
         }
     }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { transfer(it,true) }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { transfer(it,false) }
+    val save = rememberLauncherForActivityResult(remember { SaveLocal() }) { transfer(it,true) }
+    val open = rememberLauncherForActivityResult(remember { ReadLocal() }) { transfer(it,false) }
     Text(uiString(R.string.transfer_hint), style = MaterialTheme.typography.bodySmall)
     TextButton({ save.launch("OpenReader.orb") }, enabled = !busy, modifier = Modifier.testTag("backupOut")) {
         Text(uiString(R.string.backup_out))
@@ -58,7 +70,12 @@ internal fun LocalTools(books: List<LocalBook>) {
     TextButton({ open.launch(arrayOf("*/*")) }, enabled = !busy, modifier = Modifier.testTag("backupIn")) {
         Text(uiString(R.string.backup_in))
     }
-    if (busy) LinearProgressIndicator()
+    if (busy) {
+        AlertDialog(onDismissRequest = {}, text = { Column {
+            Text(uiString(R.string.rc_loading))
+            if (!monochrome) LinearProgressIndicator()
+        } }, confirmButton = {})
+    }
     if (message.isNotEmpty()) Text(message)
     pending?.let { plan ->
         AlertDialog(onDismissRequest = { pending = null }, title = { Text(uiString(R.string.backup_in)) },
