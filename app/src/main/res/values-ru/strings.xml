@@ -297,4 +297,21 @@
     <string name="profile_slot">Профиль</string>
     <string name="profile_load">Просмотр</string>
     <string name="profile_replace">Заменить сохранённый профиль?</string>
+    <string name="personal">Только для этой книги · выключите для сброса</string>
+    <string name="fit_ink">Вписать содержимое этой страницы</string>
+    <string name="reset_crop">Сбросить масштаб страницы</string>
+    <string name="scan_mode">Сканы · усилить контраст</string>
+    <string name="backup_out">Экспорт данных чтения</string>
+    <string name="backup_in">Импорт данных чтения</string>
+    <string name="transfer_hint">Выберите локальную папку. Незашифрованная копия содержит позиции, закладки, настройки чтения и отпечатки файлов. Перед импортом добавьте книги.</string>
+    <string name="transfer_confirm">Объединить закладки и заменить позиции и настройки чтения? Занятые слоты профилей сохранятся.</string>
+    <string name="transfer_error">Ошибка чтения или записи. Проверьте формат, доступ и контраст.</string>
+    <string name="matched_books">Совпало</string>
+    <string name="skipped_files">Пропущено</string>
+    <string name="report_issue">Сообщить об ошибке</string>
+    <string name="issue_hint">Опишите шаги и ошибку. Перед копированием удалите личные сведения. Автоматической отправки нет.</string>
+    <string name="tts_engine">Синтезатор речи</string>
+    <string name="dialogue_voice">Реплики с тире в начале абзаца</string>
+    <string name="voice_test">Послушать пример</string>
+    <string name="tts_sample">Алёна, ты видишь замок на горе? На двери новый замок. Как красиво! Для хлеба нужна мука. Какая мука ждать! Я плачу за билет и плачу от счастья.</string>
 </resources>

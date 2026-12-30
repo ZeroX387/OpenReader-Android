@@ -17,7 +17,7 @@ class CutoutTest {
         if (InstrumentationRegistry.getArguments().getString("phase") != "voice35") return
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val text = "Однажды над рекой взошла луна. ".repeat(120)
+        val text = "Алёна видит замок на горе. На двери замок! Где мука? Какая мука ждать! Я плачу за билет и плачу от счастья.\n— Пётр, ты здесь?\n" + "Однажды над рекой взошла луна. ".repeat(120)
         val narrator = Narrator(context, text) { _, _ -> }
         fun shell(command: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand(command)
@@ -31,7 +31,17 @@ class CutoutTest {
                     android.util.Log.i("ORMeasure", "API35 no installed local ru voice")
                     return
                 }
-                scenario.onActivity { narrator.selected = ru; narrator.play(0) }
+                scenario.onActivity {
+                    narrator.chooseVoice(ru, false)
+                    narrator.voices.firstOrNull { it != ru && it.locale.language == "ru" }?.let { narrator.chooseVoice(it,true) }
+                    narrator.preview(context.getString(R.string.tts_sample), ru)
+                }
+                ui.waitUntil(15000) { narrator.generatedAudio }
+                scenario.onActivity {
+                    narrator.pause()
+                    assertNull(narrator.highlight)
+                    narrator.play(0)
+                }
                 ui.waitUntil(15000) { narrator.generatedAudio }
                 shell("input keyevent KEYCODE_SLEEP")
                 Thread.sleep(1800)

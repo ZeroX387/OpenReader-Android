@@ -156,18 +156,19 @@ class LibraryEntryTest {
             press(KeyEvent.KEYCODE_VOLUME_DOWN)
             assertEquals(second, prefs.getInt(key, -1))
             settings()
-            ui.onNodeWithText("Обратное направление").performClick()
+            ui.onNodeWithText("Обратное направление").performScrollTo().performClick()
+            assertTrue(prefs.getBoolean(REVERSE_PAGE_KEYS, false))
             closeSettings()
             press(KeyEvent.KEYCODE_PAGE_DOWN)
             assertEquals(0, prefs.getInt(key, -1))
             settings()
-            ui.onNodeWithText("Обратное направление").performClick()
-            ui.onNodeWithText("Перелистывание кнопками").performClick()
+            ui.onNodeWithText("Обратное направление").performScrollTo().performClick()
+            ui.onNodeWithText("Перелистывание кнопками").performScrollTo().performClick()
             closeSettings()
             press(KeyEvent.KEYCODE_PAGE_DOWN)
             assertEquals(0, prefs.getInt(key, -1))
             settings()
-            ui.onNodeWithText("Перелистывание кнопками").performClick()
+            ui.onNodeWithText("Перелистывание кнопками").performScrollTo().performClick()
             closeSettings()
             press(KeyEvent.KEYCODE_PAGE_DOWN)
             assertEquals(second, prefs.getInt(key, -1))
@@ -303,6 +304,23 @@ class LibraryEntryTest {
             turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
             turn(KeyEvent.KEYCODE_PAGE_UP, 0)
             android.util.Log.i("ORMeasure", "PDF return PSS KiB=" + android.os.Debug.getPss())
+            scenario.onActivity { it.toggleReaderBars() }
+            fun pdfOptions() {
+                ui.onNodeWithContentDescription(context.readerLabels().getString(R.string.ui_settings)).performClick()
+            }
+            pdfOptions()
+            val scan = ui.onNodeWithText(context.readerLabels().getString(R.string.scan_mode))
+            scan.performScrollTo().performClick()
+            scan.assertIsSelected()
+            ui.onNodeWithText(context.readerLabels().getString(R.string.fit_ink)).performScrollTo().performClick()
+            ui.waitUntil(10000) {
+                var fitted = false
+                scenario.onActivity { fitted = it.viewportSnapshot[2] > 1f }
+                fitted
+            }
+            pdfOptions()
+            ui.onNodeWithText(context.readerLabels().getString(R.string.reset_crop)).performScrollTo().performClick()
+            scenario.onActivity { assertEquals(1f,it.viewportSnapshot[2]) }
         }
     }
 }

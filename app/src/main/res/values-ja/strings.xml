@@ -294,4 +294,21 @@
     <string name="profile_slot">プロファイル</string>
     <string name="profile_load">プレビュー</string>
     <string name="profile_replace">保存したプロファイルを上書きしますか？</string>
+    <string name="personal">この本のみ・オフでリセット</string>
+    <string name="fit_ink">このページの内容に合わせる</string>
+    <string name="reset_crop">ページの倍率をリセット</string>
+    <string name="scan_mode">スキャンのコントラストを上げる</string>
+    <string name="backup_out">読書データを書き出す</string>
+    <string name="backup_in">読書データを読み込む</string>
+    <string name="transfer_hint">端末内のフォルダを選択してください。暗号化されていないコピーには位置、しおり、読書設定、ファイルの識別値が含まれます。先に本を追加してください。</string>
+    <string name="transfer_confirm">しおりを統合し、位置と読書設定を置き換えますか？使用中のプロファイルは保持されます。</string>
+    <string name="transfer_error">読み書きできません。形式、権限、コントラストを確認してください。</string>
+    <string name="matched_books">一致</string>
+    <string name="skipped_files">スキップ</string>
+    <string name="report_issue">問題を報告</string>
+    <string name="issue_hint">手順と問題を記入し、個人情報を削除してからコピーしてください。自動送信されません。</string>
+    <string name="tts_engine">音声エンジン</string>
+    <string name="dialogue_voice">ダッシュで始まる会話</string>
+    <string name="voice_test">試聴</string>
+    <string name="tts_sample">もう朝ですか？いい天気ですね！</string>
 </resources>

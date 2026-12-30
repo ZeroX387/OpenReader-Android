@@ -295,4 +295,21 @@
     <string name="profile_slot">Profile</string>
     <string name="profile_load">Preview</string>
     <string name="profile_replace">Replace saved profile?</string>
+    <string name="personal">Style only this book · turn off to reset</string>
+    <string name="fit_ink">Fit visible content on this page</string>
+    <string name="reset_crop">Reset page zoom</string>
+    <string name="scan_mode">Scans · higher contrast</string>
+    <string name="backup_out">Export reading data</string>
+    <string name="backup_in">Import reading data</string>
+    <string name="transfer_hint">Choose a local folder. The unencrypted copy contains positions, bookmarks, reading settings and file fingerprints. Add books before importing.</string>
+    <string name="transfer_confirm">Merge bookmarks and replace positions and reading settings? Occupied profile slots are kept.</string>
+    <string name="transfer_error">Cannot read or save this copy. Check format, access and contrast.</string>
+    <string name="matched_books">Matched</string>
+    <string name="skipped_files">Skipped</string>
+    <string name="report_issue">Report a problem</string>
+    <string name="issue_hint">Describe the steps and what went wrong. Remove private details before copying. Nothing is sent automatically.</string>
+    <string name="tts_engine">Speech engine</string>
+    <string name="dialogue_voice">Dialogue (dash at paragraph start)</string>
+    <string name="voice_test">Listen to sample</string>
+    <string name="tts_sample">Is it morning already? What a beautiful day!</string>
 </resources>

@@ -112,6 +112,7 @@ class SimplePdfActivity : ComponentActivity() {
     private var fitToPage by mutableStateOf(false)
     private val pageIndexState = mutableIntStateOf(0)
     private val pageCountState = mutableIntStateOf(0)
+    private val scan = mutableStateOf(false)
     private val zoomState = mutableFloatStateOf(1f)
 
     private lateinit var pageView: ImageView
@@ -153,6 +154,7 @@ class SimplePdfActivity : ComponentActivity() {
             return
         }
 
+        scan.value = progressPrefs.getBoolean("scan_" + documentKey, false)
         pageView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.MATRIX
             setBackgroundColor(pdfPaper())
@@ -250,6 +252,22 @@ class SimplePdfActivity : ComponentActivity() {
                             title = { Text(com.openreader.uiString(com.openreader.R.string.act_settings)) },
                             text = {
                                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                                    TextButton(onClick = { showAppearanceSettings = false; fitInk() }) {
+                                        Text(com.openreader.uiString(com.openreader.R.string.fit_ink))
+                                    }
+                                    TextButton(onClick = {
+                                        zoom = 1f
+                                        panX = 0f
+                                        panY = 0f
+                                        applyCurrentImageMatrix()
+                                        savePageTransform()
+                                        showAppearanceSettings = false
+                                    }) { Text(com.openreader.uiString(com.openreader.R.string.reset_crop)) }
+                                    androidx.compose.material3.FilterChip(selected = scan.value, onClick = {
+                                        scan.value = !scan.value
+                                        progressPrefs.edit().putBoolean("scan_" + documentKey, scan.value).apply()
+                                        applyScan()
+                                    }, label = { Text(com.openreader.uiString(com.openreader.R.string.scan_mode)) })
                                     Text(com.openreader.uiString(com.openreader.R.string.act_scale), style = MaterialTheme.typography.titleSmall)
                                     androidx.compose.foundation.layout.Row(
                                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
@@ -630,6 +648,7 @@ class SimplePdfActivity : ComponentActivity() {
     private fun displayBitmap(bitmap: Bitmap) {
         val generation = renderGeneration
         pageView.setImageBitmap(bitmap)
+        applyScan()
         pageView.post {
             if (!destroyed && generation == renderGeneration) {
                 displayedPage = currentPage
@@ -710,6 +729,39 @@ class SimplePdfActivity : ComponentActivity() {
         panY = state.panY
         applyCurrentImageMatrix()
         savePageTransform()
+    }
+
+    private fun applyScan() {
+        if (!scan.value) pageView.clearColorFilter()
+        else pageView.colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(
+            .40f,.80f,.15f,0f,-44f,
+            .40f,.80f,.15f,0f,-44f,
+            .40f,.80f,.15f,0f,-44f,
+            0f,0f,0f,1f,0f))
+    }
+
+    private fun fitInk() {
+        if (displayedPage != currentPage) return
+        val bitmap = (pageView.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return
+        val generation = renderGeneration
+        val before = PdfViewportState(zoom, panX, panY)
+        val mode = fitToPage
+        rendererExecutor.execute {
+            val bounds = inkBounds(bitmap.width, bitmap.height) { y, row ->
+                bitmap.getPixels(row, 0, row.size, 0, y, row.size, 1)
+            } ?: return@execute
+            runOnUiThread {
+                if (destroyed || generation != renderGeneration || fitToPage != mode ||
+                    before != PdfViewportState(zoom, panX, panY)) return@runOnUiThread
+                val g = currentViewportGeometry() ?: return@runOnUiThread
+                val target = fitBounds(g, bounds)
+                zoom = target.zoom
+                panX = target.panX
+                panY = target.panY
+                applyCurrentImageMatrix()
+                savePageTransform()
+            }
+        }
     }
 
     private fun restorePageTransform() {

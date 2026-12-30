@@ -105,6 +105,22 @@ class ProfileUiTest {
             assertEquals(18f, prefs.getFloat("font_size", 0f), 0f)
             assertEquals("sepia", prefs.getString("reader_theme", null))
             assertEquals(style, ReadingProfile.load(prefs, 0).style)
+            openOptions()
+            ui.onNodeWithTag("profileCancel").performClick()
+            clickTag("personal")
+            clickTag("profiles")
+            clickTag("profileLoad0")
+            ui.onNodeWithTag("profileApply").performClick()
+            val ownKey = localScope(uri)
+            ui.waitUntil(5000) { prefs.getInt(ownKey + "flow.left", -1) == 20 }
+            assertEquals(32, prefs.getInt("flow.left", -1))
+            scenario.recreate()
+            waitFor(hasText("quiet", substring = true))
+            assertEquals(20 * density, ui.onNodeWithText("quiet", substring = true).fetchSemanticsNode().boundsInWindow.left, 1f)
+            openOptions()
+            ui.onNodeWithTag("profileCancel").performClick()
+            clickTag("personal")
+            assertFalse(prefs.contains(ownKey + "font_size"))
             assertEquals(15, prefs.getInt(anchor, -1))
         }
     }

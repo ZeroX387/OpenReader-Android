@@ -312,6 +312,7 @@ internal fun ReaderAppearanceSettings(
     readerSpacing: Float,
     style: com.openreader.PageStyle? = null,
     onProfiles: () -> Unit = {},
+    bookOptions: @Composable () -> Unit = {},
     onThemeChange: (String) -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onSpacingChange: (Float) -> Unit,
@@ -331,6 +332,7 @@ internal fun ReaderAppearanceSettings(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PageKeySettings()
+        if (showTypography) bookOptions()
         if (showTypography) androidx.compose.material3.OutlinedButton(
             onClick = onProfiles, modifier = Modifier.fillMaxWidth().testTag("profiles")
         ) { Text(uiString(R.string.profiles)) }

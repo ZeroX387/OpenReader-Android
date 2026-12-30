@@ -296,4 +296,21 @@
     <string name="profile_slot">Perfil</string>
     <string name="profile_load">Vista previa</string>
     <string name="profile_replace">¿Reemplazar el perfil guardado?</string>
+    <string name="personal">Solo este libro · desactiva para restablecer</string>
+    <string name="fit_ink">Ajustar el contenido de esta página</string>
+    <string name="reset_crop">Restablecer zoom</string>
+    <string name="scan_mode">Escaneos · más contraste</string>
+    <string name="backup_out">Exportar datos de lectura</string>
+    <string name="backup_in">Importar datos de lectura</string>
+    <string name="transfer_hint">Elige una carpeta local. La copia sin cifrar incluye posiciones, marcadores, ajustes de lectura y huellas de archivos. Añade los libros antes de importar.</string>
+    <string name="transfer_confirm">¿Combinar marcadores y reemplazar posiciones y ajustes de lectura? Se conservan los perfiles ocupados.</string>
+    <string name="transfer_error">Error de lectura o escritura. Revisa formato, acceso y contraste.</string>
+    <string name="matched_books">Coincidencias</string>
+    <string name="skipped_files">Omitidos</string>
+    <string name="report_issue">Informar de un error</string>
+    <string name="issue_hint">Describe los pasos y el error. Elimina datos privados antes de copiar. No se envía nada automáticamente.</string>
+    <string name="tts_engine">Motor de voz</string>
+    <string name="dialogue_voice">Diálogo con raya inicial</string>
+    <string name="voice_test">Escuchar muestra</string>
+    <string name="tts_sample">¿Ya amaneció? ¡Qué día tan bonito!</string>
 </resources>

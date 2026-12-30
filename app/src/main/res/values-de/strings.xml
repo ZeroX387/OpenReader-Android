@@ -295,4 +295,21 @@
     <string name="profile_slot">Profil</string>
     <string name="profile_load">Vorschau</string>
     <string name="profile_replace">Gespeichertes Profil ersetzen?</string>
+    <string name="personal">Nur dieses Buch · zum Zurücksetzen ausschalten</string>
+    <string name="fit_ink">Seiteninhalt einpassen</string>
+    <string name="reset_crop">Zoom zurücksetzen</string>
+    <string name="scan_mode">Scans · höherer Kontrast</string>
+    <string name="backup_out">Lesedaten exportieren</string>
+    <string name="backup_in">Lesedaten importieren</string>
+    <string name="transfer_hint">Lokalen Ordner wählen. Die unverschlüsselte Kopie enthält Positionen, Lesezeichen, Leseeinstellungen und Dateiprüfsummen. Bücher vorher hinzufügen.</string>
+    <string name="transfer_confirm">Lesezeichen zusammenführen und Positionen und Leseeinstellungen ersetzen? Belegte Profile bleiben erhalten.</string>
+    <string name="transfer_error">Lesen oder Speichern fehlgeschlagen. Format, Zugriff und Kontrast prüfen.</string>
+    <string name="matched_books">Gefunden</string>
+    <string name="skipped_files">Übersprungen</string>
+    <string name="report_issue">Fehler melden</string>
+    <string name="issue_hint">Schritte und Fehler beschreiben. Private Angaben vor dem Kopieren entfernen. Kein automatischer Versand.</string>
+    <string name="tts_engine">Sprachsynthese</string>
+    <string name="dialogue_voice">Dialog mit Gedankenstrich am Absatzanfang</string>
+    <string name="voice_test">Stimmprobe</string>
+    <string name="tts_sample">Ist es schon Morgen? Was für ein schöner Tag!</string>
 </resources>
