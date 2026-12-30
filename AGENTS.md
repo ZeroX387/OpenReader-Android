@@ -9,7 +9,7 @@ Before changing code, read:
 5. `AI_TASKS.md`
 6. `docs/BUILD_631_REGRESSION_SPEC.md`
 
-The active work is the #631 regression fix on `fix/reader-formats-regression-631`. The last verified source revision as of 2026-12-26 is `0f39054cd4ffd1eebf146ea32a527a4569ae082e` (CI #665). This is a checkpoint, not a pinned requirement to discard later work. Check branch, status, history and existing changes first; never overwrite local work or start again from main without a reason.
+The verified release candidate is #682 (0.4.20-rc3, versionCode 782), PR #14 on `release/audit-679`, source `9bba266347ed27aa726593e9e44e57986ee6254a`. See [release gates](docs/RELEASE_682_RU.md). Earlier #631 notes are historical. Check branch, status, history and existing changes first. Do not claim physical acceptance without the owner's test results.
 
 - Preserve `com.openreader`, permanent signing key, compatible updates, original book files and existing features.
 - Diagnose before changing code. Keep fixes focused and avoid arbitrary layout/margin changes.
