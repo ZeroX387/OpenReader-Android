@@ -1,0 +1,17 @@
+name: Verify official translation assets
+on:
+  push:
+    branches: ["qa/official-translation-assets"]
+permissions: {}
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          curl --retry 2 -fsSL https://docs.cloud.google.com/static/translate/images/google-translate-attribution.zip -o badge.zip
+          sha256sum badge.zip
+          unzip -l badge.zip | head -60
+      - uses: actions/upload-artifact@v6
+        with:
+          name: official-badges
+          path: badge.zip
