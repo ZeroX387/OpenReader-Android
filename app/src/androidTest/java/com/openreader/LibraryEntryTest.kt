@@ -292,12 +292,16 @@ class LibraryEntryTest {
                 waitText(heading)
             }
         }
+        assertEquals("Position on exit",position,prefs.getInt(positionKey,-1))
         prefs.edit().remove("active_book_uri").commit()
         ActivityScenario.launch(MainActivity::class.java).use {
             ui.waitUntil(30000) { ui.onAllNodesWithTag("readCover").fetchSemanticsNodes().isNotEmpty() }
             ui.onAllNodesWithTag("readCover")[0].performClick()
             waitText("Chapter 9")
-            assertEquals(position,prefs.getInt(positionKey,0))
+            assertEquals("Position on resume",position,prefs.getInt(positionKey,-1))
+            ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            ui.onNodeWithContentDescription("Оглавление").performClick()
+            waitText("● Chapter 9")
         }
         val pdf = File(context.filesDir, "keys.pdf")
         val doc = PdfDocument()
