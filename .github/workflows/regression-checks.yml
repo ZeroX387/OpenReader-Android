@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685" ]
 
 permissions:
   contents: read
@@ -51,13 +51,13 @@ jobs:
             app/build/reports/lint-results-release.*
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'feature/drag-685'
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'fix/viewport-686'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         edition: [phone, eink]
-        api: ${{ fromJSON(github.head_ref == 'feature/drag-685' && '[30,26,35]' || '[30]') }}
+        api: ${{ fromJSON(github.head_ref == 'fix/viewport-686' && '[30,26,35]' || '[30]') }}
         exclude:
           - edition: eink
             api: 35
@@ -74,10 +74,16 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: github.head_ref == 'feature/drag-685' && matrix.api == 30
+        if: github.head_ref == 'fix/viewport-686' && matrix.api == 30
+        with:
+          ref: ba73502ad3d35c77c4adf871d948e6b8bce88821
+          path: previous686
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: matrix.api == 35
         with:
           ref: 8c0beddbf323de499a5b0c57c43772027e8f1006
-          path: previous685
+          path: reference685
           persist-credentials: false
       - name: Test library entry on a clean Android ${{ matrix.api }} emulator
         run: |
@@ -95,6 +101,12 @@ jobs:
             export ANDROID_AVD_HOME="$(dirname "$ini")"
           fi
           emulator -list-avds | grep -Fx library
+          if [ "${{ matrix.api }}" = 35 ]; then
+            # Android discards the camera overlay when wm size overrides the physical display.
+            config=$(sed -n 's/^path=//p' "$ANDROID_AVD_HOME/library.ini")/config.ini
+            sed -i -E '/^(hw.lcd.(width|height|density)|skin.(name|path)) *=/d' "$config"
+            printf '%s\n' hw.lcd.width=922 hw.lcd.height=2048 hw.lcd.density=384 skin.name=922x2048 skin.path=922x2048 >> "$config"
+          fi
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           emulator -avd library -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
@@ -111,7 +123,33 @@ jobs:
           # First-run immersive-mode education can take focus on Android 8.
           adb shell settings put secure immersive_mode_confirmations confirmed
           if [ "${{ matrix.api }}" = 35 ]; then
-            gradle assembleDebug assembleDebugAndroidTest
+            test_path=app/src/androidTest/java/com/openreader/CutoutTest.kt
+            cp "$test_path" "reference685/$test_path"
+            GITHUB_RUN_NUMBER=685 gradle -p reference685 assembleDebug assembleDebugAndroidTest
+            GITHUB_RUN_NUMBER=687 gradle assembleDebug assembleDebugAndroidTest
+            adb shell wm size
+            adb shell wm density
+            adb shell settings put system accelerometer_rotation 0
+            adb shell wm user-rotation lock 0
+            adb install -t reference685/app/build/outputs/apk/debug/app-debug.apk
+            adb install -t reference685/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            mkdir -p captures
+            for shape in none hole; do
+              if [ "$shape" = hole ]; then
+                adb shell cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.hole
+              fi
+              sleep 4
+              adb shell pm clear com.openreader
+              adb shell am instrument -w -e baseline 685 -e shape "$shape-0" -e class com.openreader.CutoutTest#toolbar com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/old.txt"
+              adb logcat -d -s ORMeasure:I | tail -3
+              grep -F 'OK (1 test)' "$RUNNER_TEMP/old.txt"
+              for file in camera.png full.png restored.png geometry.txt; do
+                adb exec-out run-as com.openreader cat "files/$file" > "captures/685-$shape-$file"
+              done
+            done
+            adb shell cmd overlay disable com.android.internal.display.cutout.emulation.hole
+            adb uninstall com.openreader.test
+            adb uninstall com.openreader
             adb install -t app/build/outputs/apk/debug/app-debug.apk
             adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e phase voice35 -e class com.openreader.CutoutTest#russianVoice com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/voice.txt"
@@ -131,9 +169,16 @@ jobs:
                 adb shell am instrument -w -e shape "$shape-$rotation" -e class com.openreader.CutoutTest#toolbar com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/camera.txt"
                 adb logcat -d -s ORMeasure:I | tail -4
                 grep -F 'OK (1 test)' "$RUNNER_TEMP/camera.txt"
-                adb exec-out run-as com.openreader cat files/camera.png > "captures/$shape-$rotation.png"
+                for file in camera.png full.png restored.png geometry.txt; do
+                  adb exec-out run-as com.openreader cat "files/$file" > "captures/$shape-$rotation-$file"
+                done
               done
             done
+            for shape in none tall corner hole; do
+              diff -u captures/685-none-geometry.txt "captures/$shape-0-geometry.txt"
+              diff -u captures/none-1-geometry.txt "captures/$shape-1-geometry.txt"
+            done
+            diff -u captures/685-hole-geometry.txt captures/hole-0-geometry.txt
             exit 0
           fi
           mkdir -p app/src/androidTest/assets
@@ -153,7 +198,7 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
-          if [ -d previous685 ]; then
+          if [ -d previous686 ]; then
             adb shell svc wifi disable
             adb shell svc data disable
             sleep 4
@@ -171,7 +216,7 @@ jobs:
           adb shell am instrument -w -e viewport small -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
           adb logcat -d -s ORMeasure:I
           grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
-          if [ -d previous685 ]; then
+          if [ -d previous686 ]; then
             adb shell svc wifi enable
             adb shell svc data enable
             sleep 4
@@ -180,16 +225,16 @@ jobs:
           adb shell wm density reset
           adb uninstall com.openreader.test
           adb uninstall com.openreader
-          if [ -d previous685 ]; then
+          if [ -d previous686 ]; then
             # Both builds use the runner's debug keystore. Never load signing secrets in PR jobs.
             test_path=app/src/androidTest/java/com/openreader/UpgradeTest.kt
-            cp "$(dirname "$test_path")/DesignScreens.kt" "previous685/$(dirname "$test_path")/"
-            cp "$test_path" "previous685/$test_path"
-            GITHUB_RUN_NUMBER=685 gradle -p previous685 assembleDebug assembleDebugAndroidTest
-            GITHUB_RUN_NUMBER=686 gradle assembleDebug assembleDebugAndroidTest
-            python3 app/apk_sizes.py previous685/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r previous685/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t previous685/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            cp "$(dirname "$test_path")/DesignScreens.kt" "previous686/$(dirname "$test_path")/"
+            cp "$test_path" "previous686/$test_path"
+            GITHUB_RUN_NUMBER=686 gradle -p previous686 assembleDebug assembleDebugAndroidTest
+            GITHUB_RUN_NUMBER=687 gradle assembleDebug assembleDebugAndroidTest
+            python3 app/apk_sizes.py previous686/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r previous686/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t previous686/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             upgrade_check() {
               adb shell am instrument -w -e phase "$1" -e class com.openreader.UpgradeTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$1.txt"
               grep -F 'OK (1 test)' "$RUNNER_TEMP/$1.txt"

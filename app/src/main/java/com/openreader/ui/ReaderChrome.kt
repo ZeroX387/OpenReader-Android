@@ -95,7 +95,7 @@ fun ReaderTopBar(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface
     ) {
-        // Reflow consumes Scaffold insets first. A separate ComposeView hosts PDF.
+        // Keep the camera inset on the overlay only. A separate ComposeView hosts PDF.
         // The immersive PDF host reserves the measured bar height even when hidden.
         // Transient system-bar animation must not resize its document viewport.
         val safeBar = if (showQuotesAction) WindowInsets.displayCutout.union(WindowInsets.statusBars)

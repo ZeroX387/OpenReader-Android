@@ -1224,7 +1224,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     previousVersion != null && compareVersions(version, previousVersion) > 0)
         }
         .sortedWith { a, b -> compareVersions(a.key, b.key) }
-    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc7")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
+    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc8")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
         releaseNotes[appVersion] ?: "Обновление OpenReader $appVersion."
     } else missedReleaseNotes.joinToString("\n\n") { (version, description) -> "$version — $description" }
     var showWhatsNew by remember { mutableStateOf(prefs.getString("last_seen_version", null) != appVersion) }
@@ -1655,7 +1655,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             }
         ) {
         Scaffold(
-            contentWindowInsets = if (currentBook != null) WindowInsets.safeDrawing
+            // Reading uses the entire window. Only the overlay controls avoid the camera.
+            contentWindowInsets = if (currentBook != null) WindowInsets(0, 0, 0, 0)
                 else ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 if (currentBook == null && booksLoaded && !libraryTransitioning) {
@@ -2107,7 +2108,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 FilledIconButton(
                                     onClick = { cancelWordSelection() },
                                     modifier = Modifier.align(Alignment.TopEnd).zIndex(2f)
-                                        .statusBarsPadding().padding(8.dp).size(48.dp),
+                                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                                        .padding(8.dp).size(48.dp),
                                     colors = IconButtonDefaults.filledIconButtonColors(
                                         containerColor = readerInk, contentColor = readerBackground
                                     )
@@ -2128,6 +2130,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     onSelectPage = { moveTo(it) },
                                     english = englishUi,
                                     modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
+                                        .windowInsetsPadding(WindowInsets.safeDrawing.only(
+                                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                                 )
                             }
                         }

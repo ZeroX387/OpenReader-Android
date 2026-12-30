@@ -74,7 +74,7 @@ class DesignScreens {
             shot("restored")
             val restored = geometry()
             android.util.Log.i("ORMeasure", "geometry $original open $open restored $restored")
-            if (version.orEmpty().contains("rc7")) {
+            if (version.orEmpty().contains("rc8")) {
                 assertEquals(original, open)
                 assertEquals(original, restored)
                 val area = ui.onNodeWithTag("readingArea")
