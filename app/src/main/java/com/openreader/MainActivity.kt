@@ -1100,20 +1100,23 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var menuBookUri by remember { mutableStateOf<String?>(null) }
     var coverTargetUri by remember { mutableStateOf<String?>(null) }
     var bookToRemove by remember { mutableStateOf<LocalBook?>(null) }
-    var fontSize by remember { mutableFloatStateOf(prefs.getFloat("font_size", 18f)) }
-    var selectedFont by remember { mutableStateOf(prefs.getString("reader_font", "merriweather") ?: "merriweather") }
-    var customFontPath by remember { mutableStateOf(prefs.getString("custom_reader_font_path", "") ?: "") }
+    val bookScope = remember(currentBookUri) { localScope(currentBookUri.orEmpty()) }
+    var personal by remember(currentBookUri) { mutableStateOf(prefs.contains(bookScope + "font_size")) }
+    val scopeKey = if (personal) bookScope else ""
+    var fontSize by remember(currentBookUri, scopeKey) { mutableFloatStateOf(prefs.getFloat(scopeKey + "font_size", 18f)) }
+    var selectedFont by remember(currentBookUri, scopeKey) { mutableStateOf(prefs.getString(scopeKey + "reader_font", "merriweather") ?: "merriweather") }
+    var customFontPath by remember(currentBookUri, scopeKey) { mutableStateOf(prefs.getString(scopeKey + "custom_reader_font_path", "") ?: "") }
     var paginationRevision by remember { mutableIntStateOf(0) }
-    var textAlignment by remember { mutableStateOf(prefs.getString("text_alignment", "justify") ?: "justify") }
-    var hyphenationEnabled by remember { mutableStateOf(prefs.getBoolean("hyphenation_enabled", true)) }
-    var paragraphIndentEnabled by remember { mutableStateOf(prefs.getBoolean("paragraph_indent_enabled", true)) }
-    var paragraphIndent by remember { mutableFloatStateOf(prefs.getFloat("paragraph_indent_sp", 12f).coerceIn(8f, 32f)) }
+    var textAlignment by remember(currentBookUri, scopeKey) { mutableStateOf(prefs.getString(scopeKey + "text_alignment", "justify") ?: "justify") }
+    var hyphenationEnabled by remember(currentBookUri, scopeKey) { mutableStateOf(prefs.getBoolean(scopeKey + "hyphenation_enabled", true)) }
+    var paragraphIndentEnabled by remember(currentBookUri, scopeKey) { mutableStateOf(prefs.getBoolean(scopeKey + "paragraph_indent_enabled", true)) }
+    var paragraphIndent by remember(currentBookUri, scopeKey) { mutableFloatStateOf(prefs.getFloat(scopeKey + "paragraph_indent_sp", 12f).coerceIn(8f, 32f)) }
     var showSettings by remember { mutableStateOf(false) }
     var showReaderSettings by remember { mutableStateOf(false) }
-    var pageStyle by remember { mutableStateOf(PageStyle.read(prefs)) }
+    var pageStyle by remember(currentBookUri, scopeKey) { mutableStateOf(PageStyle.read(prefs, scopeKey + "flow.")) }
     var profileOpen by remember { mutableStateOf(false) }
     val readerTheme = pageStyle.theme
-    var readerSpacing by remember { mutableFloatStateOf(prefs.getFloat("reader_spacing", 1.2f)) }
+    var readerSpacing by remember(currentBookUri, scopeKey) { mutableFloatStateOf(prefs.getFloat(scopeKey + "reader_spacing", 1.2f)) }
     val readerBackground = pageStyle.background
     val readerInk = pageStyle.foreground
     var themeChoice by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
@@ -1564,13 +1567,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 val extension = name.substringAfterLast('.', "").lowercase()
                 require(extension == "ttf" || extension == "otf") { "Выберите файл шрифта TTF или OTF." }
                 val directory = java.io.File(context.filesDir, "reader_fonts").apply { mkdirs() }
-                val target = java.io.File(directory, "custom_reader_font.$extension")
+                val target = java.io.File(directory, "${scopeKey}custom_reader_font.$extension")
                 context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
                     ?: error("Не удалось прочитать файл шрифта.")
                 Typeface.createFromFile(target)
                 customFontPath = target.absolutePath
                 selectedFont = "custom"
-                prefs.edit().putString("custom_reader_font_path", target.absolutePath).putString("reader_font", "custom").apply()
+                prefs.edit().putString(scopeKey + "custom_reader_font_path", target.absolutePath).putString(scopeKey + "reader_font", "custom").apply()
                 paginationRevision++
             } catch (e: Exception) {
                 error = labels.getString(R.string.rc_font)
@@ -1834,7 +1837,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         fun moveTo(index: Int, start: Float = 0f) {
                             val pages = displayStarts ?: return
                             val target = index.coerceIn(0, pages.lastIndex)
-                            val origin = pages.indexOfLast { it <= charPosition }.coerceAtLeast(0)
+                            val origin = pageAt(pages, charPosition)
                             if (target == origin) return
                             speech.stop()
                             turnStart = start
@@ -1862,7 +1865,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         availableUpdate != null || error != null
                                     ) return@turn false
                                     // Read live state even for two presses before the next composition.
-                                    val current = starts.indexOfLast { it <= charPosition }.coerceAtLeast(0)
+                                    val current = pageAt(starts, charPosition)
                                     pageTarget(current, starts.size, delta)?.let { moveTo(it) }
                                     true
                                 }
@@ -1883,7 +1886,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     onAlignmentChange = {
                                         textAlignment = it
                                         paginationRevision++
-                                        prefs.edit().putString("text_alignment", it).apply()
+                                        prefs.edit().putString(scopeKey + "text_alignment", it).apply()
                                     },
                                     onBack = {
                                         savedLibraryScrollPosition = libraryScrollState.value
@@ -1913,7 +1916,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     onDecreaseText = {
                                         fontSize = (fontSize - 1).coerceAtLeast(12f)
                                         paginationRevision++
-                                        prefs.edit().putFloat("font_size", fontSize).apply()
+                                        prefs.edit().putFloat(scopeKey + "font_size", fontSize).apply()
                                     },
                                     onSettings = { showReaderSettings = true },
                                     onSpeech = { speechMenu = true },
@@ -1935,7 +1938,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     onIncreaseText = {
                                         fontSize = (fontSize + 1).coerceAtMost(32f)
                                         paginationRevision++
-                                        prefs.edit().putFloat("font_size", fontSize).apply()
+                                        prefs.edit().putFloat(scopeKey + "font_size", fontSize).apply()
                                     },
                                     // Keep the pencil as a popup anchor while both bars are hidden.
                                     modifier = Modifier.align(Alignment.TopCenter).zIndex(1f)
@@ -2906,7 +2909,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         if (showReaderSettings && profileOpen) {
             ProfileDialog(prefs, ReadingProfile(pageStyle, fontSize, selectedFont, readerSpacing, textAlignment,
                 hyphenationEnabled, paragraphIndentEnabled, paragraphIndent), customFontPath, { profileOpen = false }) { profile ->
-                profile.write(prefs)
+                profile.write(prefs, scope = scopeKey)
                 pageStyle = profile.style
                 fontSize = profile.size
                 selectedFont = profile.font
@@ -2926,6 +2929,21 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     Column(
                         Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())
                     ) {
+                        Row(Modifier.fillMaxWidth().testTag("personal").toggleable(personal, role = androidx.compose.ui.semantics.Role.Switch) { enabled ->
+                            if (enabled) {
+                                ReadingProfile(pageStyle, fontSize, selectedFont, readerSpacing, textAlignment,
+                                    hyphenationEnabled, paragraphIndentEnabled, paragraphIndent).write(prefs, scope = bookScope)
+                                prefs.edit().putString(bookScope + "custom_reader_font_path", customFontPath).apply()
+                            } else {
+                                val editor = prefs.edit()
+                                prefs.all.keys.filter { it.startsWith(bookScope) }.forEach { editor.remove(it) }
+                                editor.apply()
+                            }
+                            personal = enabled
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            Text(uiString(R.string.personal), Modifier.weight(1f))
+                            Switch(personal, null)
+                        }
                         Row(Modifier.fillMaxWidth().toggleable(folds, role = androidx.compose.ui.semantics.Role.Switch) {
                             folds = it
                             prefs.edit().putBoolean("page_fold", folds).apply()
@@ -2945,7 +2963,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             onFontChoiceChange = {
                                 selectedFont = it
                                 paginationRevision++
-                                prefs.edit().putString("reader_font", it).apply()
+                                prefs.edit().putString(scopeKey + "reader_font", it).apply()
                             },
                             onChooseCustomFont = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream")) },
                             readerSpacing = readerSpacing,
@@ -2955,35 +2973,36 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             onHyphenationChange = {
                                 hyphenationEnabled = it
                                 paginationRevision++
-                                prefs.edit().putBoolean("hyphenation_enabled", it).apply()
+                                prefs.edit().putBoolean(scopeKey + "hyphenation_enabled", it).apply()
                             },
                             paragraphIndentEnabled = paragraphIndentEnabled,
                             paragraphIndent = paragraphIndent,
                             onParagraphIndentEnabledChange = {
                                 paragraphIndentEnabled = it
                                 paginationRevision++
-                                prefs.edit().putBoolean("paragraph_indent_enabled", it).apply()
+                                prefs.edit().putBoolean(scopeKey + "paragraph_indent_enabled", it).apply()
                             },
                             onParagraphIndentChange = {
                                 paragraphIndent = it
                                 paginationRevision++
-                                prefs.edit().putFloat("paragraph_indent_sp", it).apply()
+                                prefs.edit().putFloat(scopeKey + "paragraph_indent_sp", it).apply()
                             },
                             onThemeChange = {
                                 pageStyle = pageStyle.copy(theme = it, paper = null, ink = null)
-                                val editor = prefs.edit().putString("reader_theme", it)
-                                pageStyle.write(editor, "flow.")
+                                val editor = prefs.edit()
+                                if (!personal) editor.putString("reader_theme", it)
+                                pageStyle.write(editor, scopeKey + "flow.")
                                 editor.apply()
                             },
                             onFontSizeChange = {
                                 fontSize = it
                                 paginationRevision++
-                                prefs.edit().putFloat("font_size", it).apply()
+                                prefs.edit().putFloat(scopeKey + "font_size", it).apply()
                             },
                             onSpacingChange = {
                                 readerSpacing = it
                                 paginationRevision++
-                                prefs.edit().putFloat("reader_spacing", it).apply()
+                                prefs.edit().putFloat(scopeKey + "reader_spacing", it).apply()
                             }
                         )
                     }
@@ -3030,6 +3049,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 title = { Text(labels.getString(R.string.ui_settings)) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LocalTools(books)
                         Text(labels.getString(R.string.nav_appearance))
                         listOf("system" to labels.getString(R.string.nav_system), "light" to labels.getString(R.string.nav_light), "dark" to labels.getString(R.string.nav_dark)).forEach { (value, label) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {

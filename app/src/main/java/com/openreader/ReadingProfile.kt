@@ -69,12 +69,12 @@ internal data class ReadingProfile(
     val alignment: String = "justify", val hyphens: Boolean = true,
     val indentEnabled: Boolean = true, val indent: Float = 12f
 ) {
-    fun write(p: SharedPreferences, slot: Int? = null, name: String = "") {
+    fun write(p: SharedPreferences, slot: Int? = null, name: String = "", scope: String = "") {
         require(style.readable)
-        val key = if (slot == null) "" else "profile.$slot."
+        val key = if (slot == null) scope else "profile.$slot."
         val editor = p.edit()
         if (slot != null) editor.putString(key + "name", name)
-        style.write(editor, if (slot == null) "flow." else key)
+        style.write(editor, if (slot == null) scope + "flow." else key)
         editor.putFloat(key + "font_size", size).putString(key + "reader_font", font)
             .putFloat(key + "reader_spacing", spacing).putString(key + "text_alignment", alignment)
             .putBoolean(key + "hyphenation_enabled", hyphens)
@@ -83,9 +83,9 @@ internal data class ReadingProfile(
     }
 
     companion object {
-        fun load(p: SharedPreferences, slot: Int): ReadingProfile {
-            val k = "profile.$slot."
-            return ReadingProfile(PageStyle.read(p, k), p.getFloat(k + "font_size", 18f).coerceIn(12f, 32f),
+        fun load(p: SharedPreferences, slot: Int?, scope: String = ""): ReadingProfile {
+            val k = if (slot == null) scope else "profile.$slot."
+            return ReadingProfile(PageStyle.read(p, if (slot == null) scope + "flow." else k), p.getFloat(k + "font_size", 18f).coerceIn(12f, 32f),
                 p.getString(k + "reader_font", null) ?: "merriweather",
                 p.getFloat(k + "reader_spacing", 1.2f).coerceIn(1.1f, 2f),
                 p.getString(k + "text_alignment", null) ?: "justify",
@@ -94,4 +94,11 @@ internal data class ReadingProfile(
                 p.getFloat(k + "paragraph_indent_sp", 12f).coerceIn(8f, 32f))
         }
     }
+}
+
+internal fun localScope(uri: String) = "own." + digestId(uri.byteInputStream()) + "."
+
+internal fun pageAt(starts: List<Int>, position: Int): Int {
+    val index = starts.binarySearch(position)
+    return if (index >= 0) index else (-index - 2).coerceAtLeast(0)
 }

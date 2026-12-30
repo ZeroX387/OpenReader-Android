@@ -5,6 +5,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PdfViewportTransformTest {
+    @Test fun fitPreservesFaintEdgesAndBlankPages() {
+        assertEquals(null, inkBounds(60,80) { _, row -> row.fill(-1) })
+        val box = inkBounds(600,1000) { y, row ->
+            row.fill(-1)
+            if (y == 120) row[60] = 0xfffefefe.toInt()
+            if (y == 820) row[480] = 0xff000000.toInt()
+        }!!
+        assertEquals(InkBox(54,114,487,827), box)
+        for (g in listOf(portrait, portrait.copy(viewWidth=600f,viewHeight=400f,fitToPage=true))) {
+            val state = fitBounds(g,box)
+            val offset = PdfViewportTransform.offset(state,g)
+            val scale = state.zoom * g.baseScale
+            assertTrue(offset.x + 60*scale >= 0 && offset.y + 120*scale >= 0)
+            assertTrue(offset.x + 481*scale <= g.viewWidth && offset.y + 821*scale <= g.viewHeight)
+        }
+    }
+
     private val portrait = PdfViewportGeometry(
         viewWidth = 400f,
         viewHeight = 600f,

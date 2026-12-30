@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686", "feature/profiles-687" ]
 
 permissions:
   contents: read
@@ -51,13 +51,13 @@ jobs:
             app/build/reports/lint-results-release.*
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'feature/profiles-687'
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'feature/beta-688'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         edition: [phone, eink]
-        api: ${{ fromJSON(github.head_ref == 'feature/profiles-687' && '[30,26,35]' || '[30]') }}
+        api: ${{ fromJSON(github.head_ref == 'feature/beta-688' && '[30,26,35]' || '[30]') }}
         exclude:
           - edition: eink
             api: 35
@@ -74,10 +74,10 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: github.head_ref == 'feature/profiles-687' && matrix.api == 30
+        if: github.head_ref == 'feature/beta-688' && matrix.api == 30
         with:
-          ref: 20d1710473727b28355bc8afc12b2bcf6bf84f4f
-          path: previous687
+          ref: a855173f809cf77989271a967058cf3418a93796
+          path: previous688
           persist-credentials: false
       - uses: actions/checkout@v7
         if: matrix.api == 35
@@ -126,7 +126,7 @@ jobs:
             test_path=app/src/androidTest/java/com/openreader/CutoutTest.kt
             cp "$test_path" "reference685/$test_path"
             GITHUB_RUN_NUMBER=685 gradle -p reference685 assembleDebug assembleDebugAndroidTest
-            GITHUB_RUN_NUMBER=688 gradle assembleDebug assembleDebugAndroidTest
+            GITHUB_RUN_NUMBER=689 gradle assembleDebug assembleDebugAndroidTest
             adb shell wm size
             adb shell wm density
             adb shell settings put system accelerometer_rotation 0
@@ -198,7 +198,7 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
-          if [ -d previous687 ]; then
+          if [ -d previous688 ]; then
             adb shell svc wifi disable
             adb shell svc data disable
             sleep 4
@@ -216,7 +216,7 @@ jobs:
           adb shell am instrument -w -e viewport small -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
           adb logcat -d -s ORMeasure:I
           grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
-          if [ -d previous687 ]; then
+          if [ -d previous688 ]; then
             adb shell svc wifi enable
             adb shell svc data enable
             sleep 4
@@ -225,16 +225,16 @@ jobs:
           adb shell wm density reset
           adb uninstall com.openreader.test
           adb uninstall com.openreader
-          if [ -d previous687 ]; then
+          if [ -d previous688 ]; then
             # Both builds use the runner's debug keystore. Never load signing secrets in PR jobs.
             test_path=app/src/androidTest/java/com/openreader/UpgradeTest.kt
-            cp "$(dirname "$test_path")/DesignScreens.kt" "previous687/$(dirname "$test_path")/"
-            cp "$test_path" "previous687/$test_path"
-            GITHUB_RUN_NUMBER=687 gradle -p previous687 assembleDebug assembleDebugAndroidTest
-            GITHUB_RUN_NUMBER=688 gradle assembleDebug assembleDebugAndroidTest
-            python3 app/apk_sizes.py previous687/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r previous687/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t previous687/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            cp "$(dirname "$test_path")/DesignScreens.kt" "previous688/$(dirname "$test_path")/"
+            cp "$test_path" "previous688/$test_path"
+            GITHUB_RUN_NUMBER=688 gradle -p previous688 assembleDebug assembleDebugAndroidTest
+            GITHUB_RUN_NUMBER=689 gradle assembleDebug assembleDebugAndroidTest
+            python3 app/apk_sizes.py previous688/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r previous688/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t previous688/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             upgrade_check() {
               adb shell am instrument -w -e phase "$1" -e class com.openreader.UpgradeTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$1.txt"
               grep -F 'OK (1 test)' "$RUNNER_TEMP/$1.txt"

@@ -146,3 +146,44 @@ object PdfViewportTransform {
             geometry.baseHeight * safe.zoom > geometry.viewHeight + 1f
     }
 }
+
+
+// Preserve every non-white pixel, including isolated marks. Never alter the source bitmap.
+internal data class InkBox(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+internal fun inkBounds(width: Int, height: Int, read: (Int, IntArray) -> Unit): InkBox? {
+    val row = IntArray(width)
+    var left = width
+    var right = 0
+    var top = height
+    var bottom = 0
+    for (y in 0 until height) {
+        read(y, row)
+        for (x in row.indices) {
+            val pixel = row[x]
+            if ((pixel ushr 24) == 0 || (pixel and 0xffffff) == 0xffffff) continue
+            left = minOf(left, x)
+            right = maxOf(right, x + 1)
+            top = minOf(top, y)
+            bottom = y + 1
+        }
+    }
+    if (bottom == 0) return null
+    val pad = maxOf(2, minOf(width, height) / 100)
+    return InkBox(maxOf(0,left-pad), maxOf(0,top-pad), minOf(width,right+pad), minOf(height,bottom+pad))
+}
+
+internal fun fitBounds(g: PdfViewportGeometry, box: InkBox): PdfViewportState {
+    val scale = minOf(g.viewWidth / (box.right-box.left), g.viewHeight / (box.bottom-box.top))
+    val zoom = (scale / g.baseScale).coerceIn(1f,4f)
+    val factor = g.baseScale * zoom
+    fun pan(start: Int, end: Int, size: Float, view: Float): Float {
+        val overflow = size * factor - view
+        if (overflow <= 0f) return 0f
+        val extent = (end-start)*factor
+        val focus = start*factor - maxOf(0f, (view-extent)/2)
+        return (focus / overflow).coerceIn(0f,1f)
+    }
+    return PdfViewportState(zoom, pan(box.left,box.right,g.bitmapWidth,g.viewWidth),
+        pan(box.top,box.bottom,g.bitmapHeight,g.viewHeight))
+}

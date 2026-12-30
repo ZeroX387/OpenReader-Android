@@ -294,4 +294,17 @@
     <string name="profile_slot">配置</string>
     <string name="profile_load">预览</string>
     <string name="profile_replace">替换已保存的配置？</string>
+    <string name="personal">仅此书使用，关闭可重置</string>
+    <string name="fit_ink">适应本页内容</string>
+    <string name="reset_crop">重置本页缩放</string>
+    <string name="scan_mode">扫描件增强对比度</string>
+    <string name="backup_out">导出阅读数据</string>
+    <string name="backup_in">导入阅读数据</string>
+    <string name="transfer_hint">请选择本地文件夹。未加密的副本含进度、书签、阅读设置和文件指纹。导入前请先添加图书。</string>
+    <string name="transfer_confirm">合并书签并替换进度和阅读设置？已占用的配置将保留。</string>
+    <string name="transfer_error">读写失败。请检查格式、权限和对比度。</string>
+    <string name="matched_books">匹配</string>
+    <string name="skipped_files">跳过</string>
+    <string name="report_issue">报告问题</string>
+    <string name="issue_hint">请描述操作步骤和问题。复制前请移除个人信息。不会自动发送。</string>
 </resources>

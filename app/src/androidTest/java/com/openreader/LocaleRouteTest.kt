@@ -32,6 +32,12 @@ class LocaleRouteTest {
             for (code in listOf("en", "es", "de", "fr", "zh", "ja", "ru", "system")) {
                 waitFor(hasTestTag("librarySettings"))
                 ui.onNodeWithTag("librarySettings").performClick()
+                if (code == "en") {
+                    ui.onNodeWithTag("issue").performScrollTo().performClick()
+                    waitFor(hasTestTag("issueBody"))
+                    ui.onNodeWithTag("issueBody").assertTextContains("Android API", substring = true)
+                    ui.onNodeWithTag("closeIssue").performClick()
+                }
                 ui.onNodeWithTag("chooseLanguage").performScrollTo().performClick()
                 waitFor(hasTestTag("lang_$code"))
                 ui.onNodeWithTag("lang_$code").performScrollTo().performClick()

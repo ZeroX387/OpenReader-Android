@@ -296,4 +296,17 @@
     <string name="profile_slot">Profil</string>
     <string name="profile_load">Aperçu</string>
     <string name="profile_replace">Remplacer le profil enregistré ?</string>
+    <string name="personal">Ce livre uniquement · désactiver pour réinitialiser</string>
+    <string name="fit_ink">Ajuster au contenu de la page</string>
+    <string name="reset_crop">Réinitialiser le zoom</string>
+    <string name="scan_mode">Scans · contraste renforcé</string>
+    <string name="backup_out">Exporter les données de lecture</string>
+    <string name="backup_in">Importer les données de lecture</string>
+    <string name="transfer_hint">Choisissez un dossier local. La copie non chiffrée contient positions, signets, réglages de lecture et empreintes des fichiers. Ajoutez les livres avant de restaurer.</string>
+    <string name="transfer_confirm">Fusionner les signets et remplacer positions et réglages de lecture ? Les profils occupés seront conservés.</string>
+    <string name="transfer_error">Lecture ou écriture impossible. Vérifiez le format, les droits et le contraste.</string>
+    <string name="matched_books">Correspondances</string>
+    <string name="skipped_files">Ignorés</string>
+    <string name="report_issue">Signaler un problème</string>
+    <string name="issue_hint">Décrivez les étapes et le problème. Supprimez les données privées avant de copier. Aucun envoi automatique.</string>
 </resources>
