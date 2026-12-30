@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
@@ -161,7 +162,18 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
                 if (terms) {
                     Text(strings.getString(R.string.google_help))
                     androidx.compose.foundation.text.selection.SelectionContainer {
-                        Text("https://cloud.google.com/translate")
+                        val help = "https://cloud.google.com/translate"
+                        Text(help, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                try {
+                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(help)))
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    // The address stays selectable even without a browser.
+                                } catch (_: SecurityException) {
+                                    // A managed device may disallow external links.
+                                }
+                            })
                     }
                     Text("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.")
                 }
