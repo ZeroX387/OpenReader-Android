@@ -1224,7 +1224,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     previousVersion != null && compareVersions(version, previousVersion) > 0)
         }
         .sortedWith { a, b -> compareVersions(a.key, b.key) }
-    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc5")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
+    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc6")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
         releaseNotes[appVersion] ?: "Обновление OpenReader $appVersion."
     } else missedReleaseNotes.joinToString("\n\n") { (version, description) -> "$version — $description" }
     var showWhatsNew by remember { mutableStateOf(prefs.getString("last_seen_version", null) != appVersion) }
@@ -1613,6 +1613,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         coverTargetUri = null
     }
 
+    var folds by remember { mutableStateOf(prefs.getBoolean("page_fold", !monochrome)) }
     var showControls by remember(currentBookUri) { mutableStateOf(false) }
     BookTheme(if (currentBook == null) libraryColors else remember(readerTheme) { bookColors(readerTheme == "dark", readerBackground) }) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -1858,9 +1859,19 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val page = (displayStarts?.indexOfLast { it <= safePosition } ?: 0).coerceAtLeast(0)
                         val pageTopPx = displayPageMap?.topOffsets?.getOrNull(page) ?: 0f
                         val pageVisibleHeightPx = displayPageMap?.visibleHeights?.getOrNull(page) ?: heightPx.toFloat()
+                        var turn by remember(book.uri) { mutableStateOf(0) }
+                        var speechMenu by remember(book.uri) { mutableStateOf(false) }
+                        val speech = rememberNarrator(content, book.uri) { start, end ->
+                            charPosition = start
+                            prefs.edit().putInt(positionKey, start).apply()
+                        }
+                        if (speechMenu) SpeechMenu(speech, safePosition) { speechMenu = false }
                         fun moveTo(index: Int) {
                             val pages = displayStarts ?: return
                             val target = index.coerceIn(0, pages.lastIndex)
+                            if (target == pages.indexOfLast { it <= charPosition }.coerceAtLeast(0)) return
+                            speech.stop()
+                            turn = (kotlin.math.abs(turn) + 1) * if (pages[target] > charPosition) 1 else -1
                             searchHighlight = null
                             charPosition = pages[target]
                             // Persist the current position without blocking the UI thread.
@@ -1877,7 +1888,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     if (currentBookUri != book.uri || loadedBookUri != book.uri ||
                                         content.isEmpty() || pageMap?.starts !== starts ||
                                         wordCorrectionEditMode || showCorrectionModePicker || wordToCorrect != null ||
-                                        showReaderSettings || showSettings || showWhatsNew || quoteEditor ||
+                                        speechMenu || showReaderSettings || showSettings || showWhatsNew || quoteEditor ||
                                         translating || navigationMode != null || notesBook != null ||
                                         availableUpdate != null || error != null
                                     ) return@turn false
@@ -1895,11 +1906,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         Box(Modifier.fillMaxSize()) {
-                            var topPx by remember { mutableStateOf(0) }
-                            var bottomPx by remember { mutableStateOf(0) }
                             if (showControls || showCorrectionModePicker) {
                                 com.openreader.ui.ReaderTopBar(
-                                    title = book.title,
+                                    title = book.title, author = book.author,
                                     fontSize = fontSize,
                                     textAlignment = textAlignment,
                                     onAlignmentChange = {
@@ -1938,6 +1947,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         prefs.edit().putFloat("font_size", fontSize).apply()
                                     },
                                     onSettings = { showReaderSettings = true },
+                                    onSpeech = { speechMenu = true },
                                     onTranslate = if (BuildConfig.HAS_TRANSLATION) ({ translating = true }) else null,
                                     onContents = { navigationMode = ReaderNavigationMode.CONTENTS },
                                     onSearch = { navigationMode = ReaderNavigationMode.SEARCH },
@@ -1948,6 +1958,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         showControls = false
                                     },
                                     onEditWord = { scope ->
+                                        speech.stop()
                                         correctionScope = scope
                                         showCorrectionModePicker = false
                                         wordCorrectionEditMode = true
@@ -1959,15 +1970,18 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     },
                                     // Keep the pencil as a popup anchor while both bars are hidden.
                                     modifier = Modifier.align(Alignment.TopCenter).zIndex(1f)
-                                        .onSizeChanged { topPx = it.height }
                                         .alpha(if (showCorrectionModePicker) 0f else 1f)
                                 )
                             }
                             Box(
-                                Modifier.fillMaxSize().background(readerBackground).testTag("readingArea")
+                                Modifier.fillMaxSize()
+                                    .background(readerBackground).testTag("readingArea")
+                                    .pageFold(turn, folds, readerBackground)
                                     .pointerInput(displayStarts, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(
+                                            onDragStart = { dragDistance = 0f },
+                                            onDragCancel = { dragDistance = 0f },
                                             onHorizontalDrag = { _, delta -> dragDistance += delta },
                                             onDragEnd = {
                                                 if (dragDistance < -60f) moveTo(page + 1)
@@ -2017,20 +2031,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         Box(
                                             Modifier.fillMaxSize()
                                                 .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
-                                                // Fit the already paginated sheet inside the chrome.
-                                                // Leave the measurement layer and saved offsets unchanged.
-                                                .graphicsLayer {
-                                                    if (showControls && size.height > 0f) {
-                                                        val free = size.height - topPx - bottomPx
-                                                        scaleX = (free / size.height).coerceIn(0f, 1f)
-                                                        scaleY = scaleX
-                                                        translationY = (topPx - bottomPx) / 2f
-                                                    } else {
-                                                        scaleX = 1f
-                                                        scaleY = 1f
-                                                        translationY = 0f
-                                                    }
-                                                }
                                         ) {
                                             Box(
                                                 Modifier.fillMaxWidth()
@@ -2046,7 +2046,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                     inlineStyles = layoutStyles,
                                                     semanticBlocks = layoutBlocks,
                                                     imageResources = semanticResources,
-                                                    searchHighlight = searchHighlight,
+                                                    searchHighlight = speech.highlight ?: searchHighlight,
                                                     leftAlignedParagraphs = displayPageMap?.leftAlignedParagraphs?.get(layoutStart).orEmpty()
                                                 ),
                                                 inlineContent = rememberBookInlineContent(
@@ -2103,6 +2103,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     Icon(Icons.Outlined.Close, labels.getString(R.string.act_cancel))
                                 }
                             }
+                            if (!showControls && !monochrome && !displayStarts.isNullOrEmpty()) {
+                                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((page + 1f) / displayStarts.size)
+                                    .height(1.dp).background(readerInk.copy(alpha = 0.45f)))
+                            }
                             if (showControls) {
                                 com.openreader.ui.ReaderBottomBar(
                                     pageIndex = page,
@@ -2111,7 +2115,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     onNext = { moveTo(page + 1) },
                                     onSelectPage = { moveTo(it) },
                                     english = englishUi,
-                                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f).onSizeChanged { bottomPx = it.height }
+                                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
                                 )
                             }
                         }
@@ -2132,6 +2136,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 english = englishUi,
                                 onDismiss = { navigationMode = null },
                                 onNavigate = { offset, highlight ->
+                                    speech.stop()
                                     charPosition = offset.coerceIn(0, content.length)
                                     searchHighlight = highlight
                                     prefs.edit().putInt(positionKey, charPosition).apply()
@@ -2934,6 +2939,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     Column(
                         Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())
                     ) {
+                        Row(Modifier.fillMaxWidth().clickable {
+                            folds = !folds
+                            prefs.edit().putBoolean("page_fold", folds).apply()
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            Text(labels.getString(if (folds) R.string.fold else R.string.instant), Modifier.weight(1f))
+                            Switch(checked = folds, onCheckedChange = null)
+                        }
                         com.openreader.ui.ReaderAppearanceSettings(
                             readerTheme = readerTheme,
                             fontSize = fontSize,

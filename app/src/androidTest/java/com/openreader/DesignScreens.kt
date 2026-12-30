@@ -29,7 +29,7 @@ class DesignScreens {
         val uri = Uri.fromFile(file).toString()
         val key = "page_char_" + uri.hashCode()
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        prefs.edit().putString("language", "ru").putString("last_seen_version", version).putInt(key, 12)
+        prefs.edit().putString("language", "ru").putString("last_seen_version", version).putInt(key, 12).putFloat("font_size", 22f).putString("reader_theme", "sepia")
             .putString("books", """[{"uri":"$uri","title":"Далёкий берег","author":"А. Ветров","format":"txt","length":46}]""").commit()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             fun await(matcher: SemanticsMatcher) {
@@ -57,8 +57,34 @@ class DesignScreens {
             ui.onNodeWithText("‹ Назад").performClick()
             ui.onNodeWithTag("readCover").performScrollTo().performTouchInput { click() }
             await(hasText("Начало текста.", substring = true))
-            ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            fun geometry(): String {
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                val text = ui.onNodeWithText("Начало текста.", substring = true)
+                text.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                return "${text.fetchSemanticsNode().boundsInRoot} ${layout.getBoundingBox(intro.length)} ${layout.size} ${prefs.getInt(key, -1)}"
+            }
+            shot("full")
+            val original = geometry()
+            fun center() = ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            center()
             shot("reading")
+            val open = geometry()
+            center()
+            shot("restored")
+            val restored = geometry()
+            android.util.Log.i("ORMeasure", "geometry $original open $open restored $restored")
+            if (version.orEmpty().contains("rc6")) {
+                assertEquals(original, open)
+                assertEquals(original, restored)
+                ui.onNodeWithTag("readingArea").performTouchInput { swipeLeft() }
+                ui.waitUntil(5000) { prefs.getInt(key, -1) > 12 }
+                Thread.sleep(600)
+                ui.onNodeWithTag("readingArea").performTouchInput { swipeRight() }
+                ui.waitUntil(5000) { prefs.getInt(key, -1) == 0 }
+                Thread.sleep(600)
+            }
+            center()
             ui.onNodeWithContentDescription("Оглавление").performClick()
             shot("contents")
         }

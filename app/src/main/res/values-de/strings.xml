@@ -271,4 +271,14 @@
     <string name="pdf_toggle_controls">PDF-Steuerelemente ein- oder ausblenden</string>
     <string name="eink_summary">E-Ink-Ausgabe. Lesen und Texterkennung ohne Übersetzung.</string>
     <string name="google_help">Google Übersetzer läuft über ML Kit auf dem Gerät. Modelle werden heruntergeladen. Google erhält Nutzungs- und Diagnosedaten.</string>
+    <string name="listen">Vorlesen</string>
+    <string name="speech_pause">Pause</string>
+    <string name="speech_resume">Fortsetzen</string>
+    <string name="speech_stop">Stoppen</string>
+    <string name="rate">Tempo</string>
+    <string name="offline_voice">Lokale Android-Stimme</string>
+    <string name="voice_missing">Installieren Sie eine Offline-Stimme in den Android-Spracheinstellungen.</string>
+    <string name="speech_error">Wiedergabe fehlgeschlagen. Stimme und Audioausgabe prüfen.</string>
+    <string name="fold">Blättern wie im Buch</string>
+    <string name="instant">Ohne Animation</string>
 </resources>

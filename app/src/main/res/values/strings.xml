@@ -271,4 +271,14 @@
     <string name="pdf_toggle_controls">Show or hide PDF controls</string>
     <string name="eink_summary">E-Ink edition. Reading and OCR without translation.</string>
     <string name="google_help">Google Translate runs on this device through ML Kit. Models require a download. Google receives usage and diagnostic metrics.</string>
+    <string name="listen">Read aloud</string>
+    <string name="speech_pause">Pause</string>
+    <string name="speech_resume">Resume</string>
+    <string name="speech_stop">Stop</string>
+    <string name="rate">Speed</string>
+    <string name="offline_voice">Installed offline voice · Android</string>
+    <string name="voice_missing">Install an offline voice in Android speech settings.</string>
+    <string name="speech_error">Playback failed. Check voice and audio output.</string>
+    <string name="fold">Book page turn</string>
+    <string name="instant">No animation</string>
 </resources>

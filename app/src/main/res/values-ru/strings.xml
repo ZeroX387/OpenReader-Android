@@ -273,4 +273,14 @@
     <string name="pdf_toggle_controls">Показать или скрыть панели PDF</string>
     <string name="eink_summary">Версия для электронных книг. Чтение и распознавание без перевода.</string>
     <string name="google_help">Google Переводчик работает на устройстве через ML Kit. Модели нужно загрузить. Google получает данные об использовании и диагностике.</string>
+    <string name="listen">Озвучить</string>
+    <string name="speech_pause">Пауза</string>
+    <string name="speech_resume">Продолжить</string>
+    <string name="speech_stop">Остановить</string>
+    <string name="rate">Скорость</string>
+    <string name="offline_voice">Локальный голос Android</string>
+    <string name="voice_missing">Установите офлайн-голос в настройках синтеза речи Android.</string>
+    <string name="speech_error">Не удалось начать озвучку. Проверьте голос и вывод звука.</string>
+    <string name="fold">Книжное перелистывание</string>
+    <string name="instant">Без анимации</string>
 </resources>

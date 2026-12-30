@@ -270,4 +270,14 @@
     <string name="pdf_toggle_controls">显示或隐藏 PDF 控件</string>
     <string name="eink_summary">电子纸版支持阅读和文字识别，不含翻译。</string>
     <string name="google_help">Google 翻译通过 ML Kit 在设备上运行。需要下载模型。Google 会收到使用情况和诊断数据。</string>
+    <string name="listen">朗读</string>
+    <string name="speech_pause">暂停</string>
+    <string name="speech_resume">继续</string>
+    <string name="speech_stop">停止</string>
+    <string name="rate">语速</string>
+    <string name="offline_voice">Android 离线语音</string>
+    <string name="voice_missing">请在 Android 语音合成设置中安装离线语音。</string>
+    <string name="speech_error">播放失败。请检查语音和音频输出。</string>
+    <string name="fold">仿真翻页</string>
+    <string name="instant">无动画</string>
 </resources>
