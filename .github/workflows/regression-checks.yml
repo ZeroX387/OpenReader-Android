@@ -125,7 +125,7 @@ jobs:
                 adb shell cmd overlay enable-exclusive --category "com.android.internal.display.cutout.emulation.$shape"
               fi
               for rotation in 0 1; do
-                adb shell settings put system user_rotation "$rotation"
+                adb shell wm user-rotation lock "$rotation"
                 sleep 4
                 adb shell pm clear com.openreader
                 adb shell am instrument -w -e shape "$shape-$rotation" -e class com.openreader.CutoutTest#toolbar com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/camera.txt"
@@ -139,6 +139,10 @@ jobs:
           mkdir -p app/src/androidTest/assets
           curl --fail --retry 3 -o app/src/androidTest/assets/rus.traineddata https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/rus.traineddata
           echo "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225  app/src/androidTest/assets/rus.traineddata" | sha256sum -c -
+          # Keep the first-boot launcher off the foreground during Gradle setup.
+          if [ "${{ matrix.api }}" = 30 ]; then
+            adb shell am start -W -a android.settings.SETTINGS
+          fi
           gradle connectedDebugAndroidTest || {
             adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
             adb logcat -d -s ORMeasure:I || true

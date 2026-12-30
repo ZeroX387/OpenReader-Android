@@ -64,6 +64,19 @@ class CutoutTest {
             .putString("books", encodeBooks(listOf(LocalBook(uri, "У озера", length = file.length().toInt()))))
             .putString("active_book_uri", uri).commit()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val landscape = shape.endsWith("-1")
+            scenario.onActivity {
+                it.requestedOrientation = if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            ui.waitUntil(15000) {
+                var matches = false
+                scenario.onActivity {
+                    val decor = it.window.decorView
+                    matches = decor.width > 0 && decor.height > 0 && (decor.width > decor.height) == landscape
+                }
+                matches
+            }
             ui.waitUntil(30000) { ui.onAllNodesWithText("peaceful", substring = true).fetchSemanticsNodes().isNotEmpty() }
             val area = ui.onNodeWithTag("readingArea")
             Thread.sleep(500)
@@ -79,7 +92,11 @@ class CutoutTest {
                 val root = decor.rootWindowInsets
                 val safe = root.getInsets(android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.statusBars())
                 android.util.Log.i("ORMeasure", "camera $shape $safe ${root.displayCutout?.boundingRects} $bounds $buttons")
+                assertEquals(landscape, decor.width > decor.height)
                 if (!shape.startsWith("none")) assertNotNull(root.displayCutout)
+                assertEquals(safe.left.toFloat(), bounds.left, 1f)
+                assertEquals(safe.top.toFloat(), bounds.top, 1f)
+                assertEquals((decor.width - safe.right).toFloat(), bounds.right, 1f)
                 buttons.forEach {
                     assertTrue(it.top >= safe.top - 1 && it.left >= safe.left - 1 &&
                         it.right <= decor.width - safe.right + 1)
