@@ -14,6 +14,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
@@ -87,7 +94,9 @@ fun ReaderTopBar(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface
     ) {
-        Box {
+        // Reflow consumes Scaffold insets first. A separate ComposeView hosts PDF.
+        Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBars)
+            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             val compact = showQuotesAction
             Column {
                 Row(

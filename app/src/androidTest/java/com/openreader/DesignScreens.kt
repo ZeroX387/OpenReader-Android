@@ -74,16 +74,49 @@ class DesignScreens {
             shot("restored")
             val restored = geometry()
             android.util.Log.i("ORMeasure", "geometry $original open $open restored $restored")
-            if (version.orEmpty().contains("rc6")) {
+            if (version.orEmpty().contains("rc7")) {
                 assertEquals(original, open)
                 assertEquals(original, restored)
                 val area = ui.onNodeWithTag("readingArea")
+                fun hold(percent: Int, reverse: Boolean = false) {
+                    area.performTouchInput {
+                        if (percent == 0) down(androidx.compose.ui.geometry.Offset(width * (if (reverse) .05f else .95f), height / 2f))
+                        else moveTo(androidx.compose.ui.geometry.Offset(width * (if (reverse) .05f + percent / 100f
+                            else .95f - percent / 100f), height / 2f), 75)
+                    }
+                }
+                hold(0)
+                for (percent in listOf(25, 50, 75)) {
+                    hold(percent)
+                    shot("drag$percent")
+                    assertEquals(12, prefs.getInt(key, -1))
+                    if (percent == 50) shot("held")
+                }
+                hold(5)
+                area.performTouchInput { advanceEventTime(260); up() }
+                shot("returned")
+                assertEquals(12, prefs.getInt(key, -1))
+                hold(0)
+                hold(65)
+                area.performTouchInput { advanceEventTime(240); up() }
+                ui.waitUntil(5000) { prefs.getInt(key, -1) > 12 }
+                val adjacent = prefs.getInt(key, -1)
+                shot("adjacent")
+                hold(0, true)
+                hold(50, true)
+                shot("backward")
+                assertEquals(adjacent, prefs.getInt(key, -1))
+                area.performTouchInput { advanceEventTime(240); up() }
+                ui.waitUntil(5000) { prefs.getInt(key, -1) == 0 }
+                shot("first")
+
                 area.performTouchInput {
                     down(androidx.compose.ui.geometry.Offset(width * 0.85f, height / 2f))
                     moveTo(androidx.compose.ui.geometry.Offset(width * 0.4f, height / 2f))
                     cancel()
                 }
-                assertEquals(12, prefs.getInt(key, -1))
+                shot("cancelled")
+                assertEquals(0, prefs.getInt(key, -1))
                 area.performTouchInput { swipeLeft() }
                 ui.waitUntil(5000) { prefs.getInt(key, -1) > 12 }
                 Thread.sleep(600)
@@ -104,7 +137,7 @@ class DesignScreens {
                 } finally { ui.mainClock.autoAdvance = true }
                 ui.waitUntil(5000) { prefs.getInt(key, -1) > 0 }
                 val advanced = prefs.getInt(key, -1)
-                assertTrue(advanced > 0)
+                assertEquals(adjacent, advanced)
                 area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.1f, height / 2f)) }
                 ui.waitUntil(5000) { prefs.getInt(key, -1) == 0 }
                 Thread.sleep(500)

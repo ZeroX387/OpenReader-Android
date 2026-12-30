@@ -69,7 +69,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -1225,7 +1224,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     previousVersion != null && compareVersions(version, previousVersion) > 0)
         }
         .sortedWith { a, b -> compareVersions(a.key, b.key) }
-    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc6")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
+    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc7")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
         releaseNotes[appVersion] ?: "Обновление OpenReader $appVersion."
     } else missedReleaseNotes.joinToString("\n\n") { (version, description) -> "$version — $description" }
     var showWhatsNew by remember { mutableStateOf(prefs.getString("last_seen_version", null) != appVersion) }
@@ -1656,6 +1655,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             }
         ) {
         Scaffold(
+            contentWindowInsets = if (currentBook != null) WindowInsets.safeDrawing
+                else ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 if (currentBook == null && booksLoaded && !libraryTransitioning) {
                     TopAppBar(
@@ -1681,7 +1682,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 }
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             Column(Modifier.fillMaxSize()) {
                 if (currentBook != null) {
                     val book = currentBook!!
@@ -1860,6 +1861,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             if (it >= 0) it else (-it - 2).coerceAtLeast(0)
                         } ?: 0
                         var previousPage by remember(displayPageMap, folds) { mutableStateOf<Int?>(null) }
+                        var pull by remember(displayPageMap, page, folds, widthPx, heightPx, wordCorrectionEditMode) {
+                            mutableStateOf<Pull?>(null)
+                        }
+                        var turnStart by remember(book.uri) { mutableFloatStateOf(0f) }
                         var turn by remember(book.uri) { mutableStateOf(0) }
                         var speechMenu by remember(book.uri) { mutableStateOf(false) }
                         val speech = rememberNarrator(content, book.uri) { start, _ ->
@@ -1869,12 +1874,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         if (speechMenu) SpeechMenu(speech, safePosition) { speechMenu = false }
-                        fun moveTo(index: Int) {
+                        fun moveTo(index: Int, start: Float = 0f) {
                             val pages = displayStarts ?: return
                             val target = index.coerceIn(0, pages.lastIndex)
                             val origin = pages.indexOfLast { it <= charPosition }.coerceAtLeast(0)
                             if (target == origin) return
                             speech.stop()
+                            turnStart = start
                             previousPage = if (folds && android.animation.ValueAnimator.areAnimatorsEnabled())
                                 origin else null
                             turn = (kotlin.math.abs(turn) + 1) * if (pages[target] > charPosition) 1 else -1
@@ -1982,18 +1988,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             Box(
                                 Modifier.fillMaxSize()
                                     .background(readerBackground).testTag("readingArea")
-                                    .pointerInput(displayStarts, page) {
-                                        var dragDistance = 0f
-                                        detectHorizontalDragGestures(
-                                            onDragStart = { dragDistance = 0f },
-                                            onDragCancel = { dragDistance = 0f },
-                                            onHorizontalDrag = { _, delta -> dragDistance += delta },
-                                            onDragEnd = {
-                                                if (dragDistance < -60f) moveTo(page + 1)
-                                                else if (dragDistance > 60f) moveTo(page - 1)
-                                                dragDistance = 0f
-                                            }
-                                        )
+                                    .pointerInput(displayPageMap, page, folds, widthPx, heightPx, wordCorrectionEditMode) {
+                                        if (displayStarts != null && !wordCorrectionEditMode) {
+                                            trackPage(page, displayStarts.size, folds, { preview ->
+                                                previousPage = null
+                                                pull = preview
+                                            }, { target, fraction -> moveTo(target, fraction) })
+                                        }
                                     }
                                     .pointerInput(displayStarts, page, showControls, wordCorrectionEditMode) {
                                         if (!wordCorrectionEditMode) {
@@ -2017,7 +2018,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         }
                                 )
                                 if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
-                                    PageFold(page, previousPage, turn, folds, readerBackground) { page ->
+                                    PageFold(page, previousPage, turn, folds, readerBackground, pull, turnStart,
+                                        { if (pull === it) pull = null }) { page ->
                                         var pageTextLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                                         val pageTopPx = displayPageMap?.topOffsets?.getOrNull(page) ?: 0f
                                         val pageVisibleHeightPx = displayPageMap?.visibleHeights?.getOrNull(page) ?: heightPx.toFloat()
