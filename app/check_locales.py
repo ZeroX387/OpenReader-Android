@@ -21,7 +21,7 @@ for language in ["ru", "de", "es", "fr", "zh", "ja"]:
         assert not re.search("[а-яА-ЯёЁ]", (root / ("values-" + language) / "strings.xml").read_text()), language
 print("Verified keys and format arguments", len(base), "x 7")
 
-sources = list((root.parent / "java").rglob("*.kt"))
+sources = [p for edition in ("main", "phone", "eink") for p in (root.parents[1] / edition / "java").rglob("*.kt")]
 used = set(re.findall(r"R\.string\.(\w+)", "\n".join(p.read_text() for p in sources)))
 assert used == set(base), ("unused", set(base) - used, "missing", used - set(base))
 for language, quantities in {"ru": {"one","few","many","other"}, "es": {"one","many","other"},

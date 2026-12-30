@@ -17,6 +17,10 @@ class TranslationChunksTest {
                     ReaderChapter("Part two", source.indexOf("Part"), 2)), copy, html)
             }
             val text = html.toString("UTF-8")
+            assertTrue(text.contains("data:image/png;base64,$googleBadge"))
+            assertTrue(text.contains("https://translate.google.com/"))
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(java.util.Base64.getDecoder().decode(googleBadge))
+            assertEquals("44aab849963bc32493c1b2ff4ed9d47aea8d16cdfa12d3aaebef22feb2ba2ca9", digest.joinToString("") { "%02x".format(it) })
             assertTrue(text.contains("<h1>Chapter one</h1>"))
             assertTrue(text.contains("<h2>Part two</h2>"))
             assertTrue(text.contains("&lt;unsafe&gt;&amp;"))

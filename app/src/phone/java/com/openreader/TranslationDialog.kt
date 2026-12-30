@@ -8,6 +8,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.TextFieldValue
 import com.google.android.gms.tasks.Tasks
@@ -31,6 +37,21 @@ internal suspend fun <T> withModel(from: String, to: String, action: suspend (Tr
 
 internal fun Translator.convert(text: String): String =
     Tasks.await(translate(text), 60, TimeUnit.SECONDS)
+
+@Composable
+internal fun AttributedResult(status: String) {
+    val image = remember {
+        val bytes = java.util.Base64.getDecoder().decode(googleBadge)
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.background(Color.White).padding(6.dp)) {
+            Image(image, "powered by Google Translate",
+                Modifier.widthIn(max = 176.dp).fillMaxWidth().aspectRatio(11f).testTag("googleBadge"))
+        }
+        Text(status, Modifier.testTag("translationResult"))
+    }
+}
 
 @Composable
 internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?, pdf: File?, chapters: List<ReaderChapter> = emptyList(), close: () -> Unit) {
@@ -134,11 +155,16 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
                         Text(strings.getString(R.string.rc_copy))
                     } }
                 } else LinearProgressIndicator()
-                Text(status)
-                Text("Translated by Google", style = MaterialTheme.typography.labelSmall)
+                AttributedResult(status)
                 var terms by remember { mutableStateOf(false) }
                 TextButton(onClick = { terms = !terms }) { Text(strings.getString(R.string.rc_disclaimer)) }
-                if (terms) Text("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.")
+                if (terms) {
+                    Text(strings.getString(R.string.google_help))
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text("https://cloud.google.com/translate")
+                    }
+                    Text("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.")
+                }
             }
         }, confirmButton = { TextButton(onClick = { job?.cancel(); close() }) {
             Text(if (job == null) strings.getString(R.string.ui_close) else strings.getString(R.string.ui_cancel))

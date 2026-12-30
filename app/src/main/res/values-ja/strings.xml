@@ -151,7 +151,7 @@
     <string name="nav_search">検索</string>
     <string name="nav_more">その他</string>
     <string name="nav_quotes">引用</string>
-    <string name="nav_translate">翻訳</string>
+    <string name="nav_translate">Google で翻訳</string>
     <string name="nav_correct">修正</string>
     <string name="nav_bookmark">しおり</string>
     <string name="nav_genre">ジャンル</string>
@@ -227,8 +227,8 @@
     <string name="rc_to">訳文</string>
     <string name="rc_download">Google ML Kit が必要なモデル（各約 30 MB）をダウンロードします。テキストは端末内で処理されます。診断情報が Google に送信される場合があります。</string>
     <string name="rc_text_only">PDF の文字のみ。スキャンやレイアウトは含みません。</string>
-    <string name="rc_excerpt">抜粋を翻訳</string>
-    <string name="rc_whole">全文を TXT に翻訳・再開</string>
+    <string name="rc_excerpt">Google で翻訳 · 抜粋</string>
+    <string name="rc_whole">Google で翻訳 · 全文 / 再開</string>
     <string name="rc_html">章付き HTML を保存</string>
     <string name="rc_copy">コピーを保存</string>
     <string name="rc_disclaimer">機械翻訳について</string>
@@ -268,4 +268,6 @@
     <string name="rc_book">本</string>
     <string name="rc_license">ライセンスと構成要素</string>
     <string name="pdf_toggle_controls">PDF の操作パネルを表示または非表示</string>
+    <string name="eink_summary">電子ペーパー版。読書と文字認識に対応し、翻訳機能はありません。</string>
+    <string name="google_help">Google 翻訳は ML Kit を使って端末上で動作します。モデルのダウンロードが必要です。使用状況と診断データは Google に送信されます。</string>
 </resources>

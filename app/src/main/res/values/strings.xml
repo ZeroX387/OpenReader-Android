@@ -152,7 +152,7 @@
     <string name="nav_search">Search</string>
     <string name="nav_more">More</string>
     <string name="nav_quotes">Quotes</string>
-    <string name="nav_translate">Translate</string>
+    <string name="nav_translate">Translate with Google</string>
     <string name="nav_correct">Correct</string>
     <string name="nav_bookmark">Bookmarks</string>
     <string name="nav_genre">Genre</string>
@@ -228,8 +228,8 @@
     <string name="rc_to">To</string>
     <string name="rc_download">Google ML Kit downloads missing models on start (about 30 MB each). Text stays on the device. Google may receive diagnostics.</string>
     <string name="rc_text_only">PDF text only, no scans or layout.</string>
-    <string name="rc_excerpt">Translate excerpt</string>
-    <string name="rc_whole">Entire text to TXT / resume</string>
+    <string name="rc_excerpt">Translate with Google · Excerpt</string>
+    <string name="rc_whole">Translate with Google · Entire text / resume</string>
     <string name="rc_html">Save HTML with chapters</string>
     <string name="rc_copy">Save copy</string>
     <string name="rc_disclaimer">Translation disclaimer</string>
@@ -269,4 +269,6 @@
     <string name="rc_book">Book</string>
     <string name="rc_license">Licenses and components</string>
     <string name="pdf_toggle_controls">Show or hide PDF controls</string>
+    <string name="eink_summary">E-Ink edition. Reading and OCR without translation.</string>
+    <string name="google_help">Google Translate runs on this device through ML Kit. Models require a download. Google receives usage and diagnostic metrics.</string>
 </resources>

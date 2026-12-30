@@ -152,7 +152,7 @@
     <string name="nav_search">Suche</string>
     <string name="nav_more">Mehr</string>
     <string name="nav_quotes">Zitate</string>
-    <string name="nav_translate">Übersetzen</string>
+    <string name="nav_translate">Mit Google übersetzen</string>
     <string name="nav_correct">Korrigieren</string>
     <string name="nav_bookmark">Lesezeichen</string>
     <string name="nav_genre">Genre</string>
@@ -228,8 +228,8 @@
     <string name="rc_to">Nach</string>
     <string name="rc_download">Google ML Kit lädt fehlende Modelle (je ca. 30 MB). Der Text bleibt auf dem Gerät. Google kann Diagnosedaten erhalten.</string>
     <string name="rc_text_only">Nur PDF-Text ohne Scans oder Layout.</string>
-    <string name="rc_excerpt">Ausschnitt übersetzen</string>
-    <string name="rc_whole">Gesamter Text als TXT / fortsetzen</string>
+    <string name="rc_excerpt">Mit Google übersetzen · Auszug</string>
+    <string name="rc_whole">Mit Google übersetzen · Gesamter Text / fortsetzen</string>
     <string name="rc_html">HTML mit Kapiteln speichern</string>
     <string name="rc_copy">Kopie speichern</string>
     <string name="rc_disclaimer">Hinweis zur Übersetzung</string>
@@ -269,4 +269,6 @@
     <string name="rc_book">Buch</string>
     <string name="rc_license">Lizenzen und Komponenten</string>
     <string name="pdf_toggle_controls">PDF-Steuerelemente ein- oder ausblenden</string>
+    <string name="eink_summary">E-Ink-Ausgabe. Lesen und Texterkennung ohne Übersetzung.</string>
+    <string name="google_help">Google Übersetzer läuft über ML Kit auf dem Gerät. Modelle werden heruntergeladen. Google erhält Nutzungs- und Diagnosedaten.</string>
 </resources>

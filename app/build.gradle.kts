@@ -8,7 +8,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val readerEink = providers.gradleProperty("readerEink").orNull == "true"
+
 android {
+    sourceSets.getByName("main").java.srcDir(if (readerEink) "src/eink/java" else "src/phone/java")
+    if (!readerEink) {
+        sourceSets.getByName("test").java.srcDir("src/phoneTest/java")
+        sourceSets.getByName("androidTest").java.srcDir("src/phoneAndroidTest/java")
+    }
     namespace = "com.openreader"
     compileSdk = 35
 
@@ -33,7 +40,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 4) + 100
-        versionName = "0.4.20-rc3"
+        versionName = if (readerEink) "0.4.20-rc4-eink" else "0.4.20-rc4-phone"
+        buildConfigField("boolean", "HAS_TRANSLATION", (!readerEink).toString())
     }
 
     buildFeatures {
@@ -53,7 +61,7 @@ android {
 dependencies {
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
-    implementation("com.google.mlkit:translate:17.0.3")
+    if (!readerEink) implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("org.commonmark:commonmark:0.24.0")
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
@@ -120,7 +128,9 @@ val collectReaderNotices = tasks.register("collectReaderNotices") {
                 } else if (!path.endsWith("third_party_licenses.txt")) include(owner, data.decodeToString())
             }
         }
-        check(groups.values.flatten().any { it.contains("com.google.mlkit:translate:") }) { "Missing embedded dependency notices" }
+        check(groups.values.flatten().any { it.contains("com.google.mlkit:translate:") } == !readerEink) {
+            "Translation notice does not match the selected edition"
+        }
         val target = noticeRoot.get().file("dependency_notices.txt").asFile
         target.parentFile.mkdirs()
         target.bufferedWriter().use { writer ->

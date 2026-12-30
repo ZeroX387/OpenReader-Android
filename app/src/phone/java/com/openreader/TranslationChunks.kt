@@ -31,7 +31,7 @@ internal suspend fun translatedCopy(dir: File, pair: String, pages: Sequence<Str
     var done = 0
     try {
         output.bufferedWriter().use { writer ->
-            writer.appendLine("Translated by Google · $pair").appendLine()
+            writer.appendLine("Translated by Google · $pair · https://translate.google.com/").appendLine()
             for (page in pages) {
                 currentCoroutineContext().ensureActive()
                 for (chunk in translationChunks(page)) {
@@ -81,6 +81,7 @@ internal suspend fun exportChapterHtml(source: String, chapters: List<ReaderChap
     fun escape(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     output.bufferedWriter().use { html ->
         html.appendLine("<!doctype html><meta charset=utf-8><title>Translated by Google</title>")
+        html.appendLine("""<a href="https://translate.google.com/" rel="noreferrer"><img alt="powered by Google Translate" style="background:white;padding:8px;width:176px;max-width:85%;height:auto" src="data:image/png;base64,$googleBadge"></a>""")
         html.appendLine("<style>body{max-width:42em;margin:auto;padding:1em;overflow-wrap:anywhere}p{white-space:pre-wrap}</style>")
         copy.bufferedReader().use { input ->
             html.appendLine("<small>" + escape(requireNotNull(input.readLine())) + "</small>")
