@@ -270,4 +270,14 @@
     <string name="pdf_toggle_controls">PDF の操作パネルを表示または非表示</string>
     <string name="eink_summary">電子ペーパー版。読書と文字認識に対応し、翻訳機能はありません。</string>
     <string name="google_help">Google 翻訳は ML Kit を使って端末上で動作します。モデルのダウンロードが必要です。使用状況と診断データは Google に送信されます。</string>
+    <string name="listen">読み上げ</string>
+    <string name="speech_pause">一時停止</string>
+    <string name="speech_resume">再開</string>
+    <string name="speech_stop">停止</string>
+    <string name="rate">速度</string>
+    <string name="offline_voice">Android のオフライン音声</string>
+    <string name="voice_missing">Android の音声合成設定でオフライン音声をインストールしてください。</string>
+    <string name="speech_error">音声と出力先を確認してください。</string>
+    <string name="fold">本のようにページをめくる</string>
+    <string name="instant">アニメーションなし</string>
 </resources>

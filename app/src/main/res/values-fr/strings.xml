@@ -272,4 +272,14 @@
     <string name="pdf_toggle_controls">Afficher ou masquer les commandes PDF</string>
     <string name="eink_summary">Édition pour liseuses. Lecture et reconnaissance de texte sans traduction.</string>
     <string name="google_help">Google Traduction fonctionne sur cet appareil via ML Kit. Les modèles sont à télécharger. Google reçoit des données d’utilisation et de diagnostic.</string>
+    <string name="listen">Lire à voix haute</string>
+    <string name="speech_pause">Pause</string>
+    <string name="speech_resume">Reprendre</string>
+    <string name="speech_stop">Arrêter</string>
+    <string name="rate">Vitesse</string>
+    <string name="offline_voice">Voix locale Android</string>
+    <string name="voice_missing">Installez une voix hors ligne dans les paramètres de synthèse vocale Android.</string>
+    <string name="speech_error">Lecture impossible. Vérifiez la voix et la sortie audio.</string>
+    <string name="fold">Tourner les pages comme un livre</string>
+    <string name="instant">Sans animation</string>
 </resources>

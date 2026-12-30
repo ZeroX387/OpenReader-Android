@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683" ]
 
 permissions:
   contents: read
@@ -51,13 +51,13 @@ jobs:
             app/build/reports/lint-results-release.*
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'design/reader-683'
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || github.head_ref == 'feature/reading-684'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         edition: [phone, eink]
-        api: ${{ fromJSON(github.head_ref == 'design/reader-683' && '[30,26]' || '[30]') }}
+        api: ${{ fromJSON(github.head_ref == 'feature/reading-684' && '[30,26]' || '[30]') }}
     env:
       ORG_GRADLE_PROJECT_readerEink: ${{ matrix.edition == 'eink' }}
     timeout-minutes: 25
@@ -71,10 +71,10 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: github.head_ref == 'design/reader-683' && matrix.api == 30
+        if: github.head_ref == 'feature/reading-684' && matrix.api == 30
         with:
-          ref: 409999ba2c9cc38c74bfb8c5b441ae33349563cd
-          path: previous683
+          ref: f9abab02bcc40cfa6cccd437e44845fffed186f6
+          path: previous684
           persist-credentials: false
       - name: Test library entry on a clean Android ${{ matrix.api }} emulator
         run: |
@@ -100,6 +100,11 @@ jobs:
           kill -0 "$emulator_pid" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
           adb shell input keyevent 82
+          # Let first-boot launcher initialization finish before measuring window focus.
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 1
+          sleep 12
           # First-run immersive-mode education can take focus on Android 8.
           adb shell settings put secure immersive_mode_confirmations confirmed
           mkdir -p app/src/androidTest/assets
@@ -115,7 +120,7 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
-          if [ -d previous683 ]; then
+          if [ -d previous684 ]; then
             adb shell svc wifi disable
             adb shell svc data disable
             sleep 4
@@ -133,7 +138,7 @@ jobs:
           adb shell am instrument -w -e viewport small -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
           adb logcat -d -s ORMeasure:I
           grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
-          if [ -d previous683 ]; then
+          if [ -d previous684 ]; then
             adb shell svc wifi enable
             adb shell svc data enable
             sleep 4
@@ -142,16 +147,16 @@ jobs:
           adb shell wm density reset
           adb uninstall com.openreader.test
           adb uninstall com.openreader
-          if [ -d previous683 ]; then
+          if [ -d previous684 ]; then
             # Both builds use the runner's debug keystore. Never load signing secrets in PR jobs.
             test_path=app/src/androidTest/java/com/openreader/UpgradeTest.kt
-            cp "$(dirname "$test_path")/DesignScreens.kt" "previous683/$(dirname "$test_path")/"
-            cp "$test_path" "previous683/$test_path"
-            GITHUB_RUN_NUMBER=683 gradle -p previous683 assembleDebug assembleDebugAndroidTest
-            GITHUB_RUN_NUMBER=684 gradle assembleDebug assembleDebugAndroidTest
-            python3 app/apk_sizes.py previous683/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r previous683/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r -t previous683/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            cp "$(dirname "$test_path")/DesignScreens.kt" "previous684/$(dirname "$test_path")/"
+            cp "$test_path" "previous684/$test_path"
+            GITHUB_RUN_NUMBER=684 gradle -p previous684 assembleDebug assembleDebugAndroidTest
+            GITHUB_RUN_NUMBER=685 gradle assembleDebug assembleDebugAndroidTest
+            python3 app/apk_sizes.py previous684/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r previous684/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r -t previous684/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             upgrade_check() {
               adb shell am instrument -w -e phase "$1" -e class com.openreader.UpgradeTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/$1.txt"
               grep -F 'OK (1 test)' "$RUNNER_TEMP/$1.txt"
@@ -161,10 +166,27 @@ jobs:
               if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then
                 adb shell wm size 758x1024
                 adb shell wm density 212
+              else
+                adb shell wm size 922x2048
+                adb shell wm density 384
               fi
               mkdir -p "captures/$1"
+              if [ "$1" = after ] && [ "$ORG_GRADLE_PROJECT_readerEink" = false ]; then
+                adb shell screenrecord --size 460x1024 --time-limit 28 /sdcard/turn.mp4 &
+                recording=$!
+              fi
+              adb shell settings put global animator_duration_scale 1
               adb shell am instrument -w -e phase design -e class com.openreader.DesignScreens com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/design.txt"
-              for screen in library details settings reading contents; do
+              if [ -n "${recording:-}" ]; then
+                adb shell pkill -INT screenrecord || true
+                wait "$recording" || true
+                adb pull /sdcard/turn.mp4 captures/turn.mp4 || true
+              fi
+              if [ "$1" = after ]; then
+                adb exec-out run-as com.openreader cat files/fold.png > captures/after/fold.png
+              fi
+              adb logcat -d -s ORMeasure:I
+              for screen in library details settings full reading restored contents; do
                 adb exec-out run-as com.openreader cat "files/$screen.png" > "captures/$1/$screen.png"
               done
               grep -F 'OK (1 test)' "$RUNNER_TEMP/design.txt"

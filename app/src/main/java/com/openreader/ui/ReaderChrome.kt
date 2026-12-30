@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -58,12 +60,14 @@ import androidx.compose.ui.text.font.FontFamily
 @Composable
 fun ReaderTopBar(
     title: String,
+    author: String = "",
     fontSize: Float,
     textAlignment: String = "justify",
     onAlignmentChange: (String) -> Unit = {},
     onBack: () -> Unit,
     onBookmark: () -> Unit,
     onQuotes: () -> Unit,
+    onSpeech: (() -> Unit)? = null,
     onTranslate: (() -> Unit)? = null,
     onDecreaseText: () -> Unit,
     onSettings: () -> Unit,
@@ -81,26 +85,90 @@ fun ReaderTopBar(
     fun label(ru: String, en: String) = if (english) en else ru
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surface
     ) {
-        androidx.compose.foundation.layout.BoxWithConstraints {
-            val compact = showQuotesAction && maxWidth < 440.dp
+        Box {
+            val compact = showQuotesAction
             Column {
                 Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 6.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_back))
                     }
-                    Text(
+                    if (!compact) Text(
                         text = title,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleMedium
                     )
+                    if (onSpeech != null) IconButton(onClick = onSpeech) {
+                        Icon(Icons.Outlined.VolumeUp, uiString(R.string.listen))
+                    }
+                    if (!compact) IconButton(onClick = onBookmark) {
+                        Icon(Icons.Outlined.BookmarkBorder, uiString(R.string.nav_bookmark))
+                    }
+                    if (onSearch != null) IconButton(onClick = onSearch) {
+                        Icon(Icons.Outlined.Search, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_search))
+                    }
+                    if (onContents != null) IconButton(onClick = onContents) {
+                        Icon(Icons.Outlined.FormatListBulleted, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_contents))
+                    }
+                    if (showQuotesAction) {
+                        var menuOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Outlined.MoreVert, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_more))
+                            }
+                            androidx.compose.material3.DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false }
+                            ) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(com.openreader.uiString(com.openreader.R.string.nav_quotes)) },
+                                    leadingIcon = { Icon(Icons.Outlined.FormatQuote, null) },
+                                    onClick = { menuOpen = false; onQuotes() }
+                                )
+                                onTranslate?.let { action ->
+                                    DropdownMenuItem(text = { Text(com.openreader.uiString(com.openreader.R.string.nav_translate)) },
+                                        onClick = { menuOpen = false; action() })
+                                }
+                            }
+                        }
+                    }
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Outlined.Settings, contentDescription = com.openreader.uiString(com.openreader.R.string.ui_settings))
+                    }
+                }
+                if (compact) Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (author.isNotBlank() && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f)
+                            Text(author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (showTextSizeControls) Box {
+                        var options by remember { mutableStateOf(false) }
+                        IconButton(onClick = { options = true }) {
+                            Icon(Icons.Outlined.TextFields, uiString(R.string.ui_font_size))
+                        }
+                        DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = onDecreaseText) { Text("A−") }
+                                Text(fontSize.toInt().toString())
+                                TextButton(onClick = onIncreaseText) { Text("A+") }
+                            }
+                            listOf("start" to R.string.rc_left, "center" to R.string.rc_center,
+                                "end" to R.string.rc_right, "justify" to R.string.rc_justify).forEach { (v, label) ->
+                                DropdownMenuItem(text = { Text(uiString(label)) },
+                                    trailingIcon = { if (v == textAlignment) Icon(Icons.Outlined.Check, null) },
+                                    onClick = { options = false; onAlignmentChange(v) })
+                            }
+                        }
+                    }
                     if (onEditWord != null) {
                         Box {
                             IconButton(onClick = { onCorrectionMenuChange(true) }) {
@@ -138,91 +206,8 @@ fun ReaderTopBar(
                     IconButton(onClick = onBookmark) {
                         Icon(Icons.Outlined.BookmarkBorder, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_bookmark))
                     }
-                    if (!compact && onSearch != null) IconButton(onClick = onSearch) {
-                        Icon(Icons.Outlined.Search, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_search))
-                    }
-                    if (onContents != null) IconButton(onClick = onContents) {
-                        Icon(Icons.Outlined.FormatListBulleted, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_contents))
-                    }
-                    if (showQuotesAction) {
-                        var menuOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { menuOpen = true }) {
-                                Icon(Icons.Outlined.MoreVert, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_more))
-                            }
-                            androidx.compose.material3.DropdownMenu(
-                                expanded = menuOpen,
-                                onDismissRequest = { menuOpen = false }
-                            ) {
-                                if (compact && onSearch != null) DropdownMenuItem(
-                                    text = { Text(uiString(R.string.nav_search)) },
-                                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                                    onClick = { menuOpen = false; onSearch() }
-                                )
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(com.openreader.uiString(com.openreader.R.string.nav_quotes)) },
-                                    leadingIcon = { Icon(Icons.Outlined.FormatQuote, null) },
-                                    onClick = { menuOpen = false; onQuotes() }
-                                )
-                                onTranslate?.let { action ->
-                                    DropdownMenuItem(text = { Text(com.openreader.uiString(com.openreader.R.string.nav_translate)) },
-                                        onClick = { menuOpen = false; action() })
-                                }
-                            }
-                        }
-                    }
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = com.openreader.uiString(com.openreader.R.string.ui_settings))
-                    }
                 }
-                if (showTextSizeControls) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val alignmentMenuExpanded = remember { androidx.compose.runtime.mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { alignmentMenuExpanded.value = true }) {
-                                val (icon, labelId) = when (textAlignment) {
-                                    "start" -> Icons.Outlined.FormatAlignLeft to R.string.rc_left
-                                    "center" -> Icons.Outlined.FormatAlignCenter to R.string.rc_center
-                                    "end" -> Icons.Outlined.FormatAlignRight to R.string.rc_right
-                                    else -> Icons.Outlined.FormatAlignJustify to R.string.rc_justify
-                                }
-                                Icon(icon, uiString(labelId))
-                            }
-                            androidx.compose.material3.DropdownMenu(
-                                expanded = alignmentMenuExpanded.value,
-                                onDismissRequest = { alignmentMenuExpanded.value = false }
-                            ) {
-                                listOf(
-                                    "start" to uiString(R.string.rc_left),
-                                    "center" to uiString(R.string.rc_center),
-                                    "end" to uiString(R.string.rc_right),
-                                    "justify" to uiString(R.string.rc_justify)
-                                ).forEach { (value, label) ->
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            onAlignmentChange(value)
-                                            alignmentMenuExpanded.value = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = onDecreaseText) { Text("A−") }
-                            Text(
-                                text = fontSize.toInt().toString(),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            TextButton(onClick = onIncreaseText) { Text("A+") }
-                        }
-                    }
-                }
+
             }
         }
     }
@@ -230,6 +215,7 @@ fun ReaderTopBar(
 
 /** Shared page navigation for reflowable and fixed-layout readers. */
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun ReaderBottomBar(
     pageIndex: Int,
     pageCount: Int,
@@ -242,54 +228,30 @@ fun ReaderBottomBar(
     val safeCount = pageCount.coerceAtLeast(0)
     val safeIndex = if (safeCount > 0) pageIndex.coerceIn(0, safeCount - 1) else 0
     val sliderValue = remember(safeIndex, safeCount) { mutableFloatStateOf(safeIndex.toFloat()) }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        androidx.compose.foundation.layout.Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-        ) {
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val compact = maxWidth.value < 376f * androidx.compose.ui.platform.LocalDensity.current.fontScale
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    if (compact) {
-                        IconButton(onClick = onPrevious, enabled = safeCount > 0 && safeIndex > 0) {
-                            Icon(Icons.Outlined.ChevronLeft, contentDescription = uiString(R.string.rc_previous))
-                        }
-                    } else TextButton(onClick = onPrevious, enabled = safeCount > 0 && safeIndex > 0) {
-                        Icon(Icons.Outlined.ChevronLeft, contentDescription = null)
-                        Text(uiString(R.string.rc_previous))
-                    }
-                    Text(
-                        if (safeCount > 0) "${safeIndex + 1} / $safeCount" else uiString(R.string.rc_loading),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (compact) {
-                        IconButton(onClick = onNext, enabled = safeCount > 0 && safeIndex < safeCount - 1) {
-                            Icon(Icons.Outlined.ChevronRight, contentDescription = uiString(R.string.rc_next))
-                        }
-                    } else TextButton(onClick = onNext, enabled = safeCount > 0 && safeIndex < safeCount - 1) {
-                        Text(uiString(R.string.rc_next))
-                        Icon(Icons.Outlined.ChevronRight, contentDescription = null)
-                    }
-                }
+
+    Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPrevious, enabled = safeIndex > 0) {
+                Icon(Icons.Outlined.ChevronLeft, uiString(R.string.rc_previous))
             }
-            if (safeCount > 1) {
-                androidx.compose.material3.Slider(
-                    value = sliderValue.floatValue,
-                    onValueChange = { sliderValue.floatValue = it },
-                    onValueChangeFinished = { onSelectPage(sliderValue.floatValue.toInt().coerceIn(0, safeCount - 1)) },
-                    valueRange = 0f..(safeCount - 1).toFloat()
-                )
+            Text(if (safeCount > 0) "${sliderValue.floatValue.toInt() + 1} / $safeCount" else uiString(R.string.rc_loading),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(0.40f))
+            if (safeCount > 1) androidx.compose.material3.Slider(
+                modifier = Modifier.weight(0.60f), value = sliderValue.floatValue,
+                onValueChange = { sliderValue.floatValue = it },
+                onValueChangeFinished = { onSelectPage(sliderValue.floatValue.toInt()) },
+                valueRange = 0f..(safeCount - 1).toFloat(),
+                thumb = { Box(Modifier.padding(4.dp).then(Modifier.height(16.dp))
+                    .then(Modifier.width(4.dp)).background(MaterialTheme.colorScheme.onSurface)) },
+                track = { Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.onSurface)) })
+            IconButton(onClick = onNext, enabled = safeIndex < safeCount - 1) {
+                Icon(Icons.Outlined.ChevronRight, uiString(R.string.rc_next))
             }
         }
     }
+
 }
 
 @Composable

@@ -272,4 +272,14 @@
     <string name="pdf_toggle_controls">Mostrar u ocultar los controles del PDF</string>
     <string name="eink_summary">Edición para lectores electrónicos. Lectura y OCR sin traducción.</string>
     <string name="google_help">El Traductor de Google funciona en el dispositivo mediante ML Kit. Se descargan modelos. Google recibe datos de uso y diagnóstico.</string>
+    <string name="listen">Leer en voz alta</string>
+    <string name="speech_pause">Pausar</string>
+    <string name="speech_resume">Reanudar</string>
+    <string name="speech_stop">Detener</string>
+    <string name="rate">Velocidad</string>
+    <string name="offline_voice">Voz local de Android</string>
+    <string name="voice_missing">Instala una voz sin conexión en los ajustes de síntesis de voz de Android.</string>
+    <string name="speech_error">Error de reproducción. Comprueba la voz y la salida de audio.</string>
+    <string name="fold">Pasar página como en un libro</string>
+    <string name="instant">Sin animación</string>
 </resources>
