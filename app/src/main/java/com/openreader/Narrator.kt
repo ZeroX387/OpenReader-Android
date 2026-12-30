@@ -44,7 +44,7 @@ internal fun dialogueAt(text: String, position: Int): Boolean {
     var i = position
     while (i > 0 && text[i-1] != '\n' && position-i < 2048) i--
     if (i > 0 && text[i-1] != '\n') return false
-    while (i < text.length && text[i] in " \t") i++
+    while (i < position && text[i] in " \t") i++
     return text.getOrNull(i) in listOf('—','–') && text.getOrNull(i+1)?.isWhitespace() == true
 }
 
@@ -138,7 +138,7 @@ internal class Narrator(context: Context, private val text: String, private val 
                 val engine = tts ?: return@post
                 if (disposed || request != generation) return@post
                 engines = engine.engines.orEmpty()
-                if (status == TextToSpeech.SUCCESS) {
+                if (status == TextToSpeech.SUCCESS && (engineName.isBlank() || engines.any { it.name == engineName })) {
                     voices = engine.voices.orEmpty().filter { it.local() }
                         .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.name })
                     selected = voices.firstOrNull { it.name == prefs.getString(key("speechVoice"), "") }
@@ -186,8 +186,8 @@ internal class Narrator(context: Context, private val text: String, private val 
         lastRole = voice
         generatedAudio = false
         failed = false
-        if (voice.isNetworkConnectionRequired || engine.setVoice(voice) != TextToSpeech.SUCCESS ||
-            engine.voice?.name != voice.name || engine.voice?.isNetworkConnectionRequired != false ||
+        if (voice !in voices || !voice.local() || engine.setVoice(voice) != TextToSpeech.SUCCESS ||
+            engine.voice?.name != voice.name || engine.voice?.local() != true ||
             engine.setSpeechRate(speed) != TextToSpeech.SUCCESS) return fail()
         SpeechService.active?.takeIf { it !== this }?.stop()
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return fail()
@@ -268,6 +268,9 @@ internal fun SpeechMenu(n: Narrator, position: Int, close: () -> Unit) {
                 else if (n.voices.isEmpty()) Text(uiString(R.string.voice_missing))
                 else {
                     if (n.failed) Text(uiString(R.string.speech_error))
+                    val uiLanguage = uiResources().configuration.locales[0].language
+                    if (n.voices.none { it.locale.language == uiLanguage })
+                        Text(uiString(R.string.voice_missing))
                     Text(uiString(R.string.offline_voice))
                     TextButton(enabled = !n.playing, onClick = { dialogue = false; choosing = !choosing }) {
                         Text(n.selected?.let { it.locale.displayName + " · " + it.name }.orEmpty())
@@ -279,7 +282,12 @@ internal fun SpeechMenu(n: Narrator, position: Int, close: () -> Unit) {
                             Text(uiString(R.string.dialogue_voice) + " · " + (n.second ?: voice).name)
                         }
                     }
-                    val sample = uiString(R.string.tts_sample)
+                    val context = LocalContext.current
+                    val sample = remember(voice) {
+                        val config = android.content.res.Configuration(context.resources.configuration)
+                        config.setLocale(voice?.locale ?: Locale.getDefault())
+                        context.createConfigurationContext(config).getString(R.string.tts_sample)
+                    }
                     if (choosing && !n.playing) (if (dialogue) options else n.voices).forEach { v ->
                         TextButton(onClick = { n.chooseVoice(v, dialogue); choosing = false }) {
                             Text(v.locale.displayName + " · " + v.name)

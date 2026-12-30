@@ -124,7 +124,8 @@ jobs:
           adb shell settings put secure immersive_mode_confirmations confirmed
           if [ "${{ matrix.api }}" = 35 ]; then
             test_path=app/src/androidTest/java/com/openreader/CutoutTest.kt
-            cp "$test_path" "reference685/$test_path"
+            # Only the geometry comparison compiles against the pre-preview API.
+            sed '/@Test fun russianVoice()/,/@Test fun toolbar()/{ /@Test fun toolbar()/!d; }' "$test_path" > "reference685/$test_path"
             GITHUB_RUN_NUMBER=685 gradle -p reference685 assembleDebug assembleDebugAndroidTest
             GITHUB_RUN_NUMBER=689 gradle assembleDebug assembleDebugAndroidTest
             adb shell wm size
@@ -280,6 +281,11 @@ jobs:
             adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             upgrade_check after
             capture after
+            adb shell pm clear com.openreader
+            adb shell am instrument -w -e phase transfer -e class com.openreader.TransferTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/transfer.txt"
+            adb logcat -d -s ORMeasure:I | grep lookup500
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/transfer.txt"
+            adb shell pm clear com.openreader
             adb shell wm size 758x1024
             adb shell wm density 212
             adb shell am instrument -w -e phase profiles -e class com.openreader.ProfileUiTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/profiles.txt"

@@ -3049,7 +3049,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 title = { Text(labels.getString(R.string.ui_settings)) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LocalTools(books)
                         Text(labels.getString(R.string.nav_appearance))
                         listOf("system" to labels.getString(R.string.nav_system), "light" to labels.getString(R.string.nav_light), "dark" to labels.getString(R.string.nav_dark)).forEach { (value, label) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3083,6 +3082,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                         HorizontalDivider()
                         TextButton(onClick = { showLicenses = true }) { Text(labels.getString(R.string.rc_license)) }
+                        LocalTools(books)
                         if (BuildConfig.DEBUG) {
                             Text(labels.getString(R.string.nav_updates))
                             Text(updateStatus.ifBlank { labels.getString(R.string.nav_unchecked) }, style = MaterialTheme.typography.bodySmall)

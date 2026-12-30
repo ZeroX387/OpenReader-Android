@@ -81,6 +81,8 @@ internal class Transfer(context: Context, private val books: List<LocalBook>) {
 
     fun export(output: OutputStream): Int {
         val indexed = index()
+        require(indexed.size <= 50000)
+        var total = 0
         val bytes = ByteArrayOutputStream()
         val out = DataOutputStream(bytes)
         with(out) {
@@ -99,7 +101,8 @@ internal class Transfer(context: Context, private val books: List<LocalBook>) {
                 val source = if (b.fixed) pdf else prefs
                 writeInt(source.getInt(b.positionKey, 0))
                 val marks = source.marks(b.markKey, b.fixed)
-                require(marks.size <= 50000)
+                total += marks.size
+                require(marks.size <= 50000 && total <= 250000)
                 writeInt(marks.size)
                 marks.forEach { writeInt(it) }
                 val scope = localScope(b.uri)

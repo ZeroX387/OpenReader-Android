@@ -8,6 +8,7 @@ import java.io.*
 
 class TransferTest {
     @Test fun roundTrip() {
+        if (InstrumentationRegistry.getArguments().getString("phase") != "transfer") return
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("openreader",0)
         val file = File(context.filesDir,"private_name.txt")
