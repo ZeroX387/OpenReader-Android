@@ -307,4 +307,8 @@
     <string name="skipped_files">跳过</string>
     <string name="report_issue">报告问题</string>
     <string name="issue_hint">请描述操作步骤和问题。复制前请移除个人信息。不会自动发送。</string>
+    <string name="tts_engine">语音引擎</string>
+    <string name="dialogue_voice">段首破折号对白</string>
+    <string name="voice_test">试听</string>
+    <string name="tts_sample">天亮了吗？天气真好！</string>
 </resources>

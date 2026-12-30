@@ -310,4 +310,8 @@
     <string name="skipped_files">Пропущено</string>
     <string name="report_issue">Сообщить об ошибке</string>
     <string name="issue_hint">Опишите шаги и ошибку. Перед копированием удалите личные сведения. Автоматической отправки нет.</string>
+    <string name="tts_engine">Синтезатор речи</string>
+    <string name="dialogue_voice">Реплики с тире в начале абзаца</string>
+    <string name="voice_test">Послушать пример</string>
+    <string name="tts_sample">Алёна, ты видишь замок на горе? На двери новый замок. Как красиво! Для хлеба нужна мука. Какая мука ждать! Я плачу за билет и плачу от счастья.</string>
 </resources>

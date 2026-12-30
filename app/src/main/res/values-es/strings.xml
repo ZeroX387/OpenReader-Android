@@ -309,4 +309,8 @@
     <string name="skipped_files">Omitidos</string>
     <string name="report_issue">Informar de un error</string>
     <string name="issue_hint">Describe los pasos y el error. Elimina datos privados antes de copiar. No se envía nada automáticamente.</string>
+    <string name="tts_engine">Motor de voz</string>
+    <string name="dialogue_voice">Diálogo con raya inicial</string>
+    <string name="voice_test">Escuchar muestra</string>
+    <string name="tts_sample">¿Ya amaneció? ¡Qué día tan bonito!</string>
 </resources>

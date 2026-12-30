@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpeechTest {
+    @Test fun punctuationAndRoles() {
+        val sample = "А. П. Ёлкин заплатил 3.50.\n— Замок?! Ещё один…\nВечер."
+        val first = nextSpeech(sample,0)!!
+        assertEquals("А. П. Ёлкин заплатил 3.50.",sample.substring(0,first.end))
+        val question = nextSpeech(sample,first.end)!!
+        assertEquals("— Замок?!",sample.substring(question.start,question.end))
+        assertTrue(dialogueAt(sample,question.start))
+        assertTrue(dialogueAt(sample,sample.indexOf("Ещё")))
+        assertFalse(dialogueAt(sample,sample.indexOf("Вечер")))
+    }
     @Test fun boundedSpeech() {
         val text = "  Один. 二！ " + "a".repeat(319) + "😀" + "b".repeat(6000)
         var offset = 0

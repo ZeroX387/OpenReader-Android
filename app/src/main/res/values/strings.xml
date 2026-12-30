@@ -308,4 +308,8 @@
     <string name="skipped_files">Skipped</string>
     <string name="report_issue">Report a problem</string>
     <string name="issue_hint">Describe the steps and what went wrong. Remove private details before copying. Nothing is sent automatically.</string>
+    <string name="tts_engine">Speech engine</string>
+    <string name="dialogue_voice">Dialogue (dash at paragraph start)</string>
+    <string name="voice_test">Listen to sample</string>
+    <string name="tts_sample">Is it morning already? What a beautiful day!</string>
 </resources>

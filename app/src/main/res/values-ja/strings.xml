@@ -307,4 +307,8 @@
     <string name="skipped_files">スキップ</string>
     <string name="report_issue">問題を報告</string>
     <string name="issue_hint">手順と問題を記入し、個人情報を削除してからコピーしてください。自動送信されません。</string>
+    <string name="tts_engine">音声エンジン</string>
+    <string name="dialogue_voice">ダッシュで始まる会話</string>
+    <string name="voice_test">試聴</string>
+    <string name="tts_sample">もう朝ですか？いい天気ですね！</string>
 </resources>

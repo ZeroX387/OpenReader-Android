@@ -308,4 +308,8 @@
     <string name="skipped_files">Übersprungen</string>
     <string name="report_issue">Fehler melden</string>
     <string name="issue_hint">Schritte und Fehler beschreiben. Private Angaben vor dem Kopieren entfernen. Kein automatischer Versand.</string>
+    <string name="tts_engine">Sprachsynthese</string>
+    <string name="dialogue_voice">Dialog mit Gedankenstrich am Absatzanfang</string>
+    <string name="voice_test">Stimmprobe</string>
+    <string name="tts_sample">Ist es schon Morgen? Was für ein schöner Tag!</string>
 </resources>

@@ -106,7 +106,7 @@ internal class Transfer(context: Context, private val books: List<LocalBook>) {
                 val custom = prefs.contains(scope + "font_size")
                 writeBoolean(custom)
                 if (custom) profile(ReadingProfile.load(prefs, null, scope))
-                require(bytes.size <= LIMIT)
+                require(bytes.size() <= LIMIT)
             }
         }
         val data = bytes.toByteArray()

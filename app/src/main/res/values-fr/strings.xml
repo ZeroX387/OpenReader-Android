@@ -309,4 +309,8 @@
     <string name="skipped_files">Ignorés</string>
     <string name="report_issue">Signaler un problème</string>
     <string name="issue_hint">Décrivez les étapes et le problème. Supprimez les données privées avant de copier. Aucun envoi automatique.</string>
+    <string name="tts_engine">Moteur vocal</string>
+    <string name="dialogue_voice">Répliques avec tiret initial</string>
+    <string name="voice_test">Écouter un exemple</string>
+    <string name="tts_sample">Il fait déjà jour ? Quelle belle journée !</string>
 </resources>
