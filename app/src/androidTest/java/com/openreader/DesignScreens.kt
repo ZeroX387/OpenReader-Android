@@ -77,12 +77,28 @@ class DesignScreens {
             if (version.orEmpty().contains("rc6")) {
                 assertEquals(original, open)
                 assertEquals(original, restored)
-                ui.onNodeWithTag("readingArea").performTouchInput { swipeLeft() }
+                val area = ui.onNodeWithTag("readingArea")
+                area.performTouchInput {
+                    down(androidx.compose.ui.geometry.Offset(width * 0.85f, height / 2f))
+                    moveTo(androidx.compose.ui.geometry.Offset(width * 0.4f, height / 2f))
+                    cancel()
+                }
+                assertEquals(12, prefs.getInt(key, -1))
+                area.performTouchInput { swipeLeft() }
                 ui.waitUntil(5000) { prefs.getInt(key, -1) > 12 }
                 Thread.sleep(600)
                 ui.onNodeWithTag("readingArea").performTouchInput { swipeRight() }
                 ui.waitUntil(5000) { prefs.getInt(key, -1) == 0 }
                 Thread.sleep(600)
+                area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.1f, height / 2f)) }
+                assertEquals(0, prefs.getInt(key, -1))
+                area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.9f, height / 2f)) }
+                ui.waitUntil(5000) { prefs.getInt(key, -1) > 0 }
+                val advanced = prefs.getInt(key, -1)
+                assertTrue(advanced > 0)
+                area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.1f, height / 2f)) }
+                ui.waitUntil(5000) { prefs.getInt(key, -1) == 0 }
+                Thread.sleep(500)
             }
             center()
             ui.onNodeWithContentDescription("Оглавление").performClick()

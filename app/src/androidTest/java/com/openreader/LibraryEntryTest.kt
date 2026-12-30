@@ -130,6 +130,11 @@ class LibraryEntryTest {
             assertEquals(12, prefs.getInt(key, -1))
             ui.onNodeWithTag("readingArea").performTouchInput { click() }
             settings()
+            val fold = ui.onNodeWithText("Книжное перелистывание")
+            fold.performClick()
+            assertEquals(!BuildConfig.HAS_TRANSLATION, prefs.getBoolean("page_fold", BuildConfig.HAS_TRANSLATION))
+            fold.performClick()
+            assertEquals(BuildConfig.HAS_TRANSLATION, prefs.getBoolean("page_fold", !BuildConfig.HAS_TRANSLATION))
             ui.onNodeWithText("Перелистывание кнопками").assertIsOff().performClick()
             assertTrue(prefs.getBoolean(PAGE_KEYS, false))
             press(KeyEvent.KEYCODE_PAGE_DOWN)
@@ -168,7 +173,29 @@ class LibraryEntryTest {
             ui.onNodeWithTag("readingArea").assertIsDisplayed()
             ui.onNodeWithContentDescription("Озвучить").performClick()
             await(hasText("Закрыть"))
-            ui.onNodeWithText("Закрыть").performClick()
+            val missing = hasText("Установите офлайн-голос", substring = true)
+            val offline = hasText("Локальный голос Android")
+            await(missing or offline)
+            if (ui.onAllNodes(offline).fetchSemanticsNodes().isEmpty()) {
+                android.util.Log.i("ORMeasure", "TTS unavailable: no local voice")
+                ui.onNodeWithText("Закрыть").performClick()
+            } else {
+                val initial = prefs.getInt(key, -1)
+                ui.onNode(hasText("Озвучить") and hasClickAction()).performClick()
+                ui.waitUntil(15000) { SpeechService.active?.generatedAudio == true ||
+                    ui.onAllNodesWithText("Не удалось начать", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                assertTrue(SpeechService.active?.generatedAudio == true)
+                android.util.Log.i("ORMeasure", "TTS offline PCM received")
+                ui.onNodeWithContentDescription("Озвучить").performClick()
+                ui.onNodeWithText("Пауза").performClick()
+                ui.onNodeWithText("Продолжить").performClick()
+                ui.onNodeWithContentDescription("Озвучить").performClick()
+                ui.onNodeWithText("Остановить").performScrollTo().performClick()
+                assertNull(SpeechService.active)
+                ui.onNodeWithContentDescription("Оглавление").performClick()
+                ui.onNodeWithText("● Глава 2").performClick()
+                assertEquals(initial, prefs.getInt(key, -1))
+            }
             ui.onNodeWithContentDescription("Ещё").performClick()
             ui.onNodeWithText("Цитаты").assertExists()
             ui.onNodeWithText("Мини-помощник").assertDoesNotExist()

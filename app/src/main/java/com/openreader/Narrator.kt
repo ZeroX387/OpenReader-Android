@@ -48,12 +48,14 @@ internal class Narrator(context: Context, private val text: String, private val 
     var selected by mutableStateOf<Voice?>(null)
     var speed by mutableFloatStateOf(prefs.getFloat("speechRate", 1f))
     var highlight by mutableStateOf<TextRange?>(null)
+    @Volatile internal var generatedAudio = false
     var playing by mutableStateOf(false)
     var ready by mutableStateOf(false)
     var failed by mutableStateOf(false)
 
     fun prepare() {
         if (tts != null) return
+        handler.postDelayed({ if (!disposed && !ready) ready = true }, 12000)
         tts = TextToSpeech(app) { status ->
             handler.post {
                 val engine = tts ?: return@post
@@ -68,6 +70,9 @@ internal class Narrator(context: Context, private val text: String, private val 
                     engine.setAudioAttributes(attributes)
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String) = Unit
+                        override fun onAudioAvailable(id: String, audio: ByteArray) {
+                            if (BuildConfig.DEBUG && !generatedAudio && audio.any { it.toInt() != 0 }) generatedAudio = true
+                        }
                         override fun onDone(id: String) { handler.post {
                             if (playing && id == token.toString()) speak(highlight?.end ?: cursor)
                         } }
@@ -96,6 +101,7 @@ internal class Narrator(context: Context, private val text: String, private val 
         val engine = tts ?: return
         val voice = selected ?: return
         if (disposed || playing) return
+        generatedAudio = false
         failed = false
         if (voice.isNetworkConnectionRequired || engine.setVoice(voice) != TextToSpeech.SUCCESS ||
             engine.voice?.name != voice.name || engine.voice?.isNetworkConnectionRequired != false ||

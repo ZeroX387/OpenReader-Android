@@ -3,6 +3,10 @@
 Last checked: 2026-12-30
 Repository: https://github.com/ZeroX387/OpenReader-Android
 
+## RC6 · проверка чтения
+
+[PR №18](https://github.com/ZeroX387/OpenReader-Android/pull/18) основан на №684, f9abab0. [Режим меню, перелистывание и системная озвучка](docs/READING_684_RU.md). Уточнение Влада о временном перекрытии краёв заменяет масштабирование RC5. Физическая приёмка открыта.
+
 ## Проверка интерфейса RC5
 
 [PR №17](https://github.com/ZeroX387/OpenReader-Android/pull/17) от №683. [Дизайн и сценарии приёмки](docs/DESIGN_683_RU.md). Физическая приёмка обоих вариантов остаётся открытой.

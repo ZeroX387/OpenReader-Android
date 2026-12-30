@@ -68,6 +68,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
@@ -1856,14 +1857,18 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val displayPageMap = pageMap
                             ?: lastReadyPageMap.takeIf { lastReadyStyleKey === paginationStyleKey }
                         val displayStarts = displayPageMap?.starts
-                        val page = (displayStarts?.indexOfLast { it <= safePosition } ?: 0).coerceAtLeast(0)
+                        val page = displayStarts?.binarySearch(safePosition)?.let {
+                            if (it >= 0) it else (-it - 2).coerceAtLeast(0)
+                        } ?: 0
                         val pageTopPx = displayPageMap?.topOffsets?.getOrNull(page) ?: 0f
                         val pageVisibleHeightPx = displayPageMap?.visibleHeights?.getOrNull(page) ?: heightPx.toFloat()
                         var turn by remember(book.uri) { mutableStateOf(0) }
                         var speechMenu by remember(book.uri) { mutableStateOf(false) }
-                        val speech = rememberNarrator(content, book.uri) { start, end ->
-                            charPosition = start
-                            prefs.edit().putInt(positionKey, start).apply()
+                        val speech = rememberNarrator(content, book.uri) { start, _ ->
+                            if (charPosition != start) {
+                                charPosition = start
+                                prefs.edit().putInt(positionKey, start).apply()
+                            }
                         }
                         if (speechMenu) SpeechMenu(speech, safePosition) { speechMenu = false }
                         fun moveTo(index: Int) {
@@ -2939,11 +2944,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     Column(
                         Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())
                     ) {
-                        Row(Modifier.fillMaxWidth().clickable {
-                            folds = !folds
+                        Row(Modifier.fillMaxWidth().toggleable(folds, role = androidx.compose.ui.semantics.Role.Switch) {
+                            folds = it
                             prefs.edit().putBoolean("page_fold", folds).apply()
                         }, verticalAlignment = Alignment.CenterVertically) {
-                            Text(labels.getString(if (folds) R.string.fold else R.string.instant), Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text(labels.getString(R.string.fold))
+                                if (!folds) Text(labels.getString(R.string.instant), style = MaterialTheme.typography.bodySmall)
+                            }
                             Switch(checked = folds, onCheckedChange = null)
                         }
                         com.openreader.ui.ReaderAppearanceSettings(
