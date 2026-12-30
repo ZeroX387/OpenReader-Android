@@ -11,7 +11,7 @@ internal fun structureKey(value: String) = MessageDigest.getInstance("SHA-256")
 internal fun savedStructure(dir: File, uri: String, text: String, blocks: List<DocumentBlock>,
     analyze: () -> Structure = { analyzeBook(text, blocks) }): Structure {
     val file = File(dir, structureKey(uri) + ".index")
-    val signature = "v4:" + structureKey(text) + ":" + blocks.fold(1) { hash, block ->
+    val signature = "v5:" + structureKey(text) + ":" + blocks.fold(1) { hash, block ->
         31 * hash + block.range.hashCode() + block.type.ordinal * 97 + block.level
     }
     try {

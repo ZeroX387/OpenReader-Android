@@ -1713,7 +1713,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             } else {
                                 prefs.getInt(positionKey, charPosition)
                             }.coerceAtLeast(0)
-                            if (pendingJump >= 0) prefs.edit().putInt(jumpKey, -1).apply()
+                            if (pendingJump >= 0) prefs.edit()
+                                .putInt(positionKey, charPosition).putInt(jumpKey, -1).apply()
                         }
                     }
 
@@ -1872,11 +1873,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                             onDispose { host?.pageTurn = null }
                         }
-                        DisposableEffect(book.uri) {
-                            onDispose {
-                                prefs.edit().putInt(positionKey, charPosition).apply()
-                            }
-                        }
+                        // Turns, speech and navigation persist their own offsets. Disposing an
+                        // older composition must never overwrite a newer destination.
                         Box(Modifier.fillMaxSize()) {
                             if (showControls || showCorrectionModePicker) {
                                 com.openreader.ui.ReaderTopBar(
