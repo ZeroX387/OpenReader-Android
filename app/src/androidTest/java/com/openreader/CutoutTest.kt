@@ -126,7 +126,6 @@ class CutoutTest {
                     assertEquals(0f, bounds.top, 1f)
                     assertEquals(decor.width.toFloat(), bounds.right, 1f)
                     assertEquals(decor.height.toFloat(), bounds.bottom, 1f)
-
                 }
                 buttons.forEach {
                     assertTrue(it.top >= safe.top - 1 && it.left >= safe.left - 1 &&

@@ -101,6 +101,12 @@ jobs:
             export ANDROID_AVD_HOME="$(dirname "$ini")"
           fi
           emulator -list-avds | grep -Fx library
+          if [ "${{ matrix.api }}" = 35 ]; then
+            # Android discards the camera overlay when wm size overrides the physical display.
+            config=$(sed -n 's/^path=//p' "$ANDROID_AVD_HOME/library.ini")/config.ini
+            sed -i -E '/^(hw.lcd.(width|height|density)|skin.(name|path)) *=/d' "$config"
+            printf '%s\n' hw.lcd.width=922 hw.lcd.height=2048 hw.lcd.density=384 skin.name=922x2048 skin.path=922x2048 >> "$config"
+          fi
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           emulator -avd library -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
@@ -121,8 +127,8 @@ jobs:
             cp "$test_path" "reference685/$test_path"
             GITHUB_RUN_NUMBER=685 gradle -p reference685 assembleDebug assembleDebugAndroidTest
             GITHUB_RUN_NUMBER=687 gradle assembleDebug assembleDebugAndroidTest
-            adb shell wm size 922x2048
-            adb shell wm density 384
+            adb shell wm size
+            adb shell wm density
             adb shell settings put system accelerometer_rotation 0
             adb shell wm user-rotation lock 0
             adb install -t reference685/app/build/outputs/apk/debug/app-debug.apk
