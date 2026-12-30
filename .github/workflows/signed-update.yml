@@ -1,0 +1,171 @@
+
+name: Signed update smoke
+on:
+  push:
+    branches: ["qa/pr-21-rc9"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [phone, eink]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52765889495
+          name: OpenReader-rc8-${{ matrix.edition }}-universal
+          path: previous
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52772820756
+          name: OpenReader-rc9-${{ matrix.edition }}-universal
+          path: candidate
+      - name: Install, open, update and verify
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-30;google_apis;x86_64"
+          if [ "30" = 26 ]; then image="system-images;android-26;google_apis;x86"; fi
+          sdkmanager "emulator" "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n library -k "$image" --device pixel_4
+          if [ ! -s "$ANDROID_AVD_HOME/library.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name library.ini -type f -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          emulator -list-avds | grep -Fx library
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          emulator -avd library -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true' EXIT
+          sleep 6
+          kill -0 "$emulator_pid" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell input keyevent 82
+          # First-run immersive-mode education can take focus on Android 8.
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb install previous/OpenReader-rc8-${{ matrix.edition }}-signed.apk
+          launch() {
+            adb shell am start -W -n com.openreader/.MainActivity | tee "$RUNNER_TEMP/start.txt"
+            grep 'Status: ok' "$RUNNER_TEMP/start.txt"
+            sleep 5
+            adb shell pidof com.openreader
+          }
+          dump() {
+            sleep 3
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb exec-out cat /sdcard/ui.xml > ui.xml
+            grep -o 'text="[^"]\+"' ui.xml | head -35 || true
+          }
+          tap() {
+            xy=$(python3 -c 'import sys,re,xml.etree.ElementTree as ET; n=next(n for n in ET.parse("ui.xml").iter("node") if sys.argv[1].lower() in (n.get("text","")+" "+n.get("content-desc","")).lower()); a,b,c,d=map(int,re.findall("[0-9]+",n.get("bounds")));print((a+c)//2,(b+d)//2)' "$1")
+            echo "$xy"
+            adb shell input swipe $xy $xy 120
+            dump
+          }
+          network() {
+            appuid=$(adb shell pm list packages -U com.openreader | sed -n 's/.*uid:\([0-9]*\).*/\1/p')
+            test -n "$appuid"
+            adb shell dumpsys netstats --poll >/dev/null || true
+            echo "Netstats $1 uid=$appuid"
+            adb shell dumpsys netstats detail | grep -F -A 3 "uid=$appuid " | head -18 || true
+          }
+          adb shell wm density 320
+          launch
+          adb shell dumpsys package com.openreader | grep 'versionCode=787'
+          dump
+          tap 'Got it'
+          python3 -m pip install reportlab
+          python3 -c 'from reportlab.pdfgen.canvas import Canvas; p=Canvas("Sample.pdf"); p.drawString(60,700,"Release sample"); p.save()'
+          adb push Sample.pdf /sdcard/Download/
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Sample.pdf || true
+          sleep 2
+          open_pdf() {
+          adb shell am start -W -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload -t vnd.android.document/directory -p com.google.android.documentsui
+          dump
+          adb logcat -c
+          adb shell cmd package query-activities -a android.intent.action.VIEW -t application/pdf -d content://com.android.providers.downloads.documents/document/1 | head -20
+          adb shell input swipe 210 750 210 750 115
+          dump
+          if grep -q 'FILES IN DOWNLOAD' ui.xml; then
+            adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_MOVE_END KEYCODE_ENTER
+            dump
+          fi
+          adb logcat -d -s ActivityTaskManager AndroidRuntime DocumentsUI DocumentsActivity ActionHandler Downloads | tail -45
+          adb exec-out screencap -p > after.png
+          if grep -qi 'text="OpenReader"' ui.xml && ! grep -q SimplePdfActivity ui.xml; then
+            tap OpenReader
+          fi
+          if grep -qi 'Just once' ui.xml; then tap 'Just once'; fi
+          adb shell dumpsys activity activities | grep mResumedActivity | tee resumed
+          grep SimplePdfActivity resumed
+          if ! grep -q '100%' ui.xml; then adb shell input swipe 540 900 540 900 105; dump; fi
+          grep -q '100%' ui.xml
+          adb exec-out screencap -p > "$1.png"
+          }
+          open_pdf previous
+          adb shell input keyevent 4
+          sleep 3
+          adb shell am force-stop com.openreader
+          adb install -r candidate/OpenReader-rc9-${{ matrix.edition }}-signed.apk
+          adb shell dumpsys package com.openreader | grep 'versionCode=788'
+          if adb shell run-as com.openreader id; then exit 1; fi
+          launch
+          dump
+          tap 'Got it'
+          grep -q Sample ui.xml
+          adb exec-out screencap -p > library.png
+          network upgrade
+          adb uninstall com.openreader
+          adb install candidate/OpenReader-rc9-${{ matrix.edition }}-signed.apk
+          launch
+          dump
+          grep -q '0.4.20-rc9-${{ matrix.edition }}' ui.xml
+          tap 'Got it'
+          if grep -q Sample ui.xml; then exit 1; fi
+          network launch
+          tap 'Settings'
+          grep -q 'Licenses and components' ui.xml
+          if grep -q 'Check for updates' ui.xml; then exit 1; fi
+          tap 'Licenses and components'
+          grep -q 'Third-party components' ui.xml
+          adb exec-out screencap -p > licenses.png
+          adb shell input swipe 530 1310 530 700 360
+          dump
+          tap 'Close'
+          tap 'Done'
+          open_pdf clean
+          network pdf
+          adb shell wm density 440
+          dump
+          if ! grep -q '100%' ui.xml; then adb shell input swipe 540 900 540 900 105; dump; fi
+          tap 'Contents'
+          tap 'Select page text'
+          grep -q 'Release sample' ui.xml
+          adb exec-out screencap -p > selection.png
+          if [ "${{ matrix.edition }}" = eink ]; then
+            if grep -iq 'translate' ui.xml; then exit 1; fi
+          else
+            tap 'Translate with Google'
+            grep -q 'Translate with Google' ui.xml || { adb shell input swipe 520 1410 520 620 430; dump; }
+            grep -q 'powered by Google Translate' ui.xml || { adb shell input swipe 520 1410 520 620 430; dump; }
+            grep -q 'powered by Google Translate' ui.xml
+            adb exec-out screencap -p > badge.png
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: synthetic-pdf-${{ matrix.edition }}
+          path: "*.png"
