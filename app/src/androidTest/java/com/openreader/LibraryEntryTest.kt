@@ -35,6 +35,16 @@ class LibraryEntryTest {
                 ui.waitUntil(30000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
             }
             await(hasTestTag("readCover"))
+            ui.onNodeWithContentDescription("Поиск").performClick()
+            ui.onNodeWithTag("libraryQuery").performTextInput("missing")
+            ui.onNodeWithTag("readCover").assertDoesNotExist()
+            ui.onNodeWithTag("libraryQuery").performTextReplacement("FiXtUrE")
+            await(hasTestTag("readCover"))
+            ui.onNodeWithContentDescription("Отменить поиск").performClick()
+            ui.onNodeWithTag("libraryQuery").assertDoesNotExist()
+            ui.onNodeWithText("Сканировать ▾").performScrollTo().performClick()
+            ui.onNodeWithText("+ Выбрать папку").assertExists()
+            ui.onNodeWithText("Сканировать ▴").performClick()
             ui.onNodeWithContentDescription("В избранное").performScrollTo().performClick()
             ui.onNodeWithContentDescription("Убрать из избранного").assertExists()
             ui.onNodeWithText("О книге").assertDoesNotExist()

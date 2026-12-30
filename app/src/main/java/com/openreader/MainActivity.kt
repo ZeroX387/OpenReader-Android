@@ -541,7 +541,7 @@ private fun LibraryLoadingState(
         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             LibraryLoadingIcon(foreground)
             Text(message, color = foreground, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-            LinearProgressIndicator(
+            if (!monochrome) LinearProgressIndicator(
                 modifier = Modifier.width(180.dp),
                 color = foreground,
                 trackColor = foreground.copy(alpha = 0.22f)
@@ -1145,10 +1145,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         "light" -> false
         else -> (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
     }
-    val appLoadingBackground = if (isDark) androidx.compose.ui.graphics.Color(0xFF202124)
-        else androidx.compose.ui.graphics.Color(0xFFF5F2EA)
-    val appLoadingForeground = if (isDark) androidx.compose.ui.graphics.Color(0xFFF2F0EB)
-        else androidx.compose.ui.graphics.Color(0xFF292722)
+    val libraryColors = remember(isDark) { bookColors(isDark) }
+    val appLoadingBackground = libraryColors.background
+    val appLoadingForeground = libraryColors.onBackground
     val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
     var availableUpdate by remember { mutableStateOf<String?>(null) }
     var updateStatus by remember { mutableStateOf("") }
@@ -1615,7 +1614,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     }
 
     var showControls by remember(currentBookUri) { mutableStateOf(false) }
-    BookTheme(if (currentBook == null) bookColors(isDark) else bookColors(readerTheme == "dark", readerBackground)) {
+    BookTheme(if (currentBook == null) libraryColors else remember(readerTheme) { bookColors(readerTheme == "dark", readerBackground) }) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         val drawerScope = rememberCoroutineScope()
         ModalNavigationDrawer(
@@ -1670,7 +1669,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 if (!searchingLibrary) libraryQuery = ""
                             }) {
                                 Icon(if (searchingLibrary) Icons.Outlined.Close else Icons.Outlined.Search,
-                                    labels.getString(if (searchingLibrary) R.string.act_cancel else R.string.nav_search))
+                                    labels.getString(if (searchingLibrary) R.string.ui_cancel_search else R.string.nav_search))
                             }
                             IconButton(modifier = Modifier.testTag("librarySettings").semantics { contentDescription = labels.getString(R.string.ui_settings) }, onClick = { showSettings = true }) {
                                 Icon(Icons.Outlined.Settings, null)
@@ -1896,6 +1895,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         Box(Modifier.fillMaxSize()) {
+                            var topPx by remember { mutableStateOf(0) }
+                            var bottomPx by remember { mutableStateOf(0) }
                             if (showControls || showCorrectionModePicker) {
                                 com.openreader.ui.ReaderTopBar(
                                     title = book.title,
@@ -1958,6 +1959,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     },
                                     // Keep the pencil as a popup anchor while both bars are hidden.
                                     modifier = Modifier.align(Alignment.TopCenter).zIndex(1f)
+                                        .onSizeChanged { topPx = it.height }
                                         .alpha(if (showCorrectionModePicker) 0f else 1f)
                                 )
                             }
@@ -2015,6 +2017,20 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         Box(
                                             Modifier.fillMaxSize()
                                                 .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
+                                                // Fit the already paginated sheet inside the chrome.
+                                                // Leave the measurement layer and saved offsets unchanged.
+                                                .graphicsLayer {
+                                                    if (showControls && size.height > 0f) {
+                                                        val free = size.height - topPx - bottomPx
+                                                        scaleX = (free / size.height).coerceIn(0f, 1f)
+                                                        scaleY = scaleX
+                                                        translationY = (topPx - bottomPx) / 2f
+                                                    } else {
+                                                        scaleX = 1f
+                                                        scaleY = 1f
+                                                        translationY = 0f
+                                                    }
+                                                }
                                         ) {
                                             Box(
                                                 Modifier.fillMaxWidth()
@@ -2095,7 +2111,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     onNext = { moveTo(page + 1) },
                                     onSelectPage = { moveTo(it) },
                                     english = englishUi,
-                                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f)
+                                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f).onSizeChanged { bottomPx = it.height }
                                 )
                             }
                         }
@@ -2143,12 +2159,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         if (selectedTab == 0) {
                             if (searchingLibrary) OutlinedTextField(
                                 value = libraryQuery, onValueChange = { libraryQuery = it },
-                                singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                singleLine = true, modifier = Modifier.fillMaxWidth().testTag("libraryQuery"),
                                 label = { Text(labels.getString(R.string.nav_search)) })
-                            Button(onClick = { picker.launch(arrayOf("*/*")) }) {
-                                Text(labels.getString(R.string.nav_add))
-                            }
-                            ScanControls(scanFolders, books, { folderPicker.launch(null) }, scanMessage) { scanMessage = it }
+                            ScanControls(scanFolders, books, { picker.launch(arrayOf("*/*")) },
+                                { folderPicker.launch(null) }, scanMessage) { scanMessage = it }
                             HorizontalDivider()
                             if (booksLoaded && books.isEmpty()) {
                                 Text(com.openreader.uiString(com.openreader.R.string.ui_no_books_yet_use_the_button_above_to_add_a_book))

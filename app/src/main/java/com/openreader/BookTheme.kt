@@ -75,7 +75,7 @@ internal fun BookSpine(title: String) {
     val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize().background(colors.secondaryContainer)) {
         Spacer(Modifier.padding(start = 6.dp).width(1.dp).fillMaxHeight().background(colors.onSecondaryContainer))
-        Text(title.trim().take(1).uppercase(), Modifier.align(Alignment.Center),
+        Text(title.trim().let { it.take(if (it.firstOrNull()?.isHighSurrogate() == true) 2 else 1) }.uppercase(), Modifier.align(Alignment.Center),
             style = MaterialTheme.typography.headlineMedium, color = colors.onSecondaryContainer)
     }
 }

@@ -3,6 +3,10 @@
 Last checked: 2026-12-30
 Repository: https://github.com/ZeroX387/OpenReader-Android
 
+## Проверка интерфейса RC5
+
+[PR №17](https://github.com/ZeroX387/OpenReader-Android/pull/17) от №683. [Дизайн и сценарии приёмки](docs/DESIGN_683_RU.md). Физическая приёмка обоих вариантов остаётся открытой.
+
 ## Варианты RC4 на проверке
 
 [Phone и E-Ink](docs/EDITIONS_682_RU.md) поверх №682 и PR №15. Перевод Google Translate предусмотрен только в Phone. Для специализированных ридеров предназначена отдельная сборка E-Ink. Проверки №682 ниже относятся к прошлой версии.
