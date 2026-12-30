@@ -92,7 +92,16 @@ class DesignScreens {
                 Thread.sleep(600)
                 area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.1f, height / 2f)) }
                 assertEquals(0, prefs.getInt(key, -1))
-                area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.9f, height / 2f)) }
+                // Compose normally fast-forwards animations under test. Expose the actual intermediate frames.
+                ui.mainClock.autoAdvance = false
+                try {
+                    area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.9f, height / 2f)) }
+                    repeat(26) { frame ->
+                        ui.mainClock.advanceTimeByFrame()
+                        Thread.sleep(35)
+                        if (frame == 10) shot("fold")
+                    }
+                } finally { ui.mainClock.autoAdvance = true }
                 ui.waitUntil(5000) { prefs.getInt(key, -1) > 0 }
                 val advanced = prefs.getInt(key, -1)
                 assertTrue(advanced > 0)

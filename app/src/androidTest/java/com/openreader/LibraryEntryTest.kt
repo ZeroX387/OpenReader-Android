@@ -131,9 +131,13 @@ class LibraryEntryTest {
             ui.onNodeWithTag("readingArea").performTouchInput { click() }
             settings()
             val fold = ui.onNodeWithText("Книжное перелистывание")
-            fold.performClick()
+            ui.waitForIdle()
+            fold.performScrollTo().performClick()
+            ui.waitUntil(5000) { prefs.contains("page_fold") }
             assertEquals(!BuildConfig.HAS_TRANSLATION, prefs.getBoolean("page_fold", BuildConfig.HAS_TRANSLATION))
+            ui.waitForIdle()
             fold.performClick()
+            ui.waitUntil(5000) { prefs.getBoolean("page_fold", !BuildConfig.HAS_TRANSLATION) == BuildConfig.HAS_TRANSLATION }
             assertEquals(BuildConfig.HAS_TRANSLATION, prefs.getBoolean("page_fold", !BuildConfig.HAS_TRANSLATION))
             ui.onNodeWithText("Перелистывание кнопками").assertIsOff().performClick()
             assertTrue(prefs.getBoolean(PAGE_KEYS, false))
