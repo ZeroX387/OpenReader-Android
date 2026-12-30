@@ -176,7 +176,6 @@ class SimplePdfActivity : ComponentActivity() {
                 val english = (if (language == "system") resources.configuration.locales[0].language else language) != "ru"
                 var fontSize by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("font_size", 19f)) }
                 var readerSpacing by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_spacing", 1.5f)) }
-                var readerMargin by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_margin", 24f)) }
                 com.openreader.BookTheme(colors = pdfColors(readerThemeState.value)) {
                     Surface {
                         com.openreader.ui.ReaderTopBar(
@@ -274,7 +273,6 @@ class SimplePdfActivity : ComponentActivity() {
                                         readerTheme = readerThemeState.value,
                                         fontSize = fontSize,
                                         readerSpacing = readerSpacing,
-                                        readerMargin = readerMargin,
                                         showTypography = false,
                                         onThemeChange = { value ->
                                             readerThemeState.value = value
@@ -285,7 +283,6 @@ class SimplePdfActivity : ComponentActivity() {
                                         },
                                         onFontSizeChange = { fontSize = it; appearancePrefs.edit().putFloat("font_size", it).apply() },
                                         onSpacingChange = { readerSpacing = it; appearancePrefs.edit().putFloat("reader_spacing", it).apply() },
-                                        onMarginChange = { readerMargin = it; appearancePrefs.edit().putFloat("reader_margin", it).apply() }
                                     )
                                 }
                             },

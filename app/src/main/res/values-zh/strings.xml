@@ -87,8 +87,6 @@
     <string name="ui_add_font_ttf_otf">"添加字体 (TTF / OTF)"</string>
     <string name="ui_preview">"预览"</string>
     <string name="ui_restore_defaults_sp">"恢复默认值 (18 sp / 1.2)"</string>
-    <string name="ui_page_margins_are_dp_on_the_sides_and_top_and_dp_">"上、左、右边距为 32 dp，下边距为 16 dp"</string>
-    <string name="ui_the_same_margins_apply_to_all_reading_formats">"所有阅读格式共用边距。"</string>
     <string name="ui_first_line_indent">"首行缩进"</string>
     <string name="ui_font_size">"字号"</string>
     <string name="ui_line_spacing">"行距"</string>
@@ -280,4 +278,20 @@
     <string name="speech_error">播放失败。请检查语音和音频输出。</string>
     <string name="fold">仿真翻页</string>
     <string name="instant">无动画</string>
+    <string name="profiles">页边距、颜色和配置</string>
+    <string name="profile_apply">应用</string>
+    <string name="profile_reset">恢复默认阅读样式</string>
+    <string name="profile_margins">页边距</string>
+    <string name="profile_top">上</string>
+    <string name="profile_bottom">下</string>
+    <string name="profile_progress">阅读时显示进度线</string>
+    <string name="profile_colors">自定义颜色</string>
+    <string name="profile_ink">文字</string>
+    <string name="profile_palette">使用主题颜色</string>
+    <string name="profile_contrast">对比度 / 最低值</string>
+    <string name="profile_low">请提高对比度后再应用或保存。</string>
+    <string name="profile_help">保存样式及字体、行距和段落设置。加载配置时先显示预览。</string>
+    <string name="profile_slot">配置</string>
+    <string name="profile_load">预览</string>
+    <string name="profile_replace">替换已保存的配置？</string>
 </resources>

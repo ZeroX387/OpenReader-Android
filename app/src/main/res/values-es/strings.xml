@@ -87,8 +87,6 @@
     <string name="ui_add_font_ttf_otf">"Añadir fuente (TTF / OTF)"</string>
     <string name="ui_preview">"Vista previa"</string>
     <string name="ui_restore_defaults_sp">"Restablecer (18 sp / 1,2)"</string>
-    <string name="ui_page_margins_are_dp_on_the_sides_and_top_and_dp_">"Márgenes laterales y superior de 32 dp e inferior de 16 dp"</string>
-    <string name="ui_the_same_margins_apply_to_all_reading_formats">"Los márgenes son iguales para todos los formatos."</string>
     <string name="ui_first_line_indent">"Sangría de primera línea"</string>
     <string name="ui_font_size">"Tamaño de letra"</string>
     <string name="ui_line_spacing">"Interlineado"</string>
@@ -282,4 +280,20 @@
     <string name="speech_error">Error de reproducción. Comprueba la voz y la salida de audio.</string>
     <string name="fold">Pasar página como en un libro</string>
     <string name="instant">Sin animación</string>
+    <string name="profiles">Márgenes, colores y perfiles</string>
+    <string name="profile_apply">Aplicar</string>
+    <string name="profile_reset">Restaurar diseño predeterminado</string>
+    <string name="profile_margins">Márgenes de página</string>
+    <string name="profile_top">Superior</string>
+    <string name="profile_bottom">Inferior</string>
+    <string name="profile_progress">Línea de progreso al leer</string>
+    <string name="profile_colors">Colores personalizados</string>
+    <string name="profile_ink">Texto</string>
+    <string name="profile_palette">Usar colores del tema</string>
+    <string name="profile_contrast">Contraste / mínimo</string>
+    <string name="profile_low">Aumenta el contraste para aplicar o guardar.</string>
+    <string name="profile_help">Guarda el diseño con la fuente, el espaciado y los párrafos. Los perfiles se abren en vista previa.</string>
+    <string name="profile_slot">Perfil</string>
+    <string name="profile_load">Vista previa</string>
+    <string name="profile_replace">¿Reemplazar el perfil guardado?</string>
 </resources>
