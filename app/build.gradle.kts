@@ -40,7 +40,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 4) + 100
-        versionName = if (readerEink) "0.4.20-rc7-eink" else "0.4.20-rc7-phone"
+        versionName = if (readerEink) "0.4.20-rc8-eink" else "0.4.20-rc8-phone"
         buildConfigField("boolean", "HAS_TRANSLATION", (!readerEink).toString())
     }
 

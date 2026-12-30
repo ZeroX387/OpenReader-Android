@@ -52,6 +52,7 @@ class CutoutTest {
 
     @Test fun toolbar() {
         val shape = InstrumentationRegistry.getArguments().getString("shape") ?: return
+        val baseline = InstrumentationRegistry.getArguments().getString("baseline") == "685"
         if (android.os.Build.VERSION.SDK_INT < 30) return
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -81,10 +82,36 @@ class CutoutTest {
             val area = ui.onNodeWithTag("readingArea")
             Thread.sleep(500)
             val bounds = area.fetchSemanticsNode().boundsInWindow
+            fun geometry(): String {
+                val text = ui.onNodeWithText("peaceful", substring = true)
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                text.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                return "${area.fetchSemanticsNode().boundsInWindow} ${text.fetchSemanticsNode().boundsInWindow} ${layout.getBoundingBox(0)} ${layout.size}"
+            }
+            fun capture(name: String) {
+                ui.waitForIdle()
+                Thread.sleep(300)
+                val bitmap = instrumentation.uiAutomation.takeScreenshot()
+                File(context.filesDir, "$name.png").outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+                bitmap.recycle()
+            }
+            capture("full")
+            val closed = geometry()
             area.performTouchInput { click() }
             ui.onNodeWithContentDescription("Настройки").assertIsDisplayed()
             Thread.sleep(500)
-            val buttons = listOf("Назад", "Озвучить", "Поиск", "Оглавление", "Настройки", "Ещё")
+            fun counter(): String = ui.onNode(hasText(" / ", substring = true))
+                .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
+            val pages = counter()
+            assertTrue(pages.startsWith("1 / ") && pages.substringAfter(" / ").toInt() > 1)
+            assertEquals(closed, geometry())
+            File(context.filesDir, "geometry.txt").writeText("$closed pages=$pages")
+            android.util.Log.i("ORMeasure", "viewport $shape baseline=$baseline $closed pages=$pages")
+            capture("camera")
+            val buttons = if (baseline) emptyList() else listOf("Назад", "Озвучить", "Поиск", "Оглавление", "Настройки", "Ещё")
                 .map { ui.onNode(hasContentDescription(it) and hasAnyAncestor(hasTestTag("readerToolbar")))
                     .assertIsDisplayed().fetchSemanticsNode().boundsInWindow }
             scenario.onActivity { activity ->
@@ -94,22 +121,32 @@ class CutoutTest {
                 android.util.Log.i("ORMeasure", "camera $shape $safe ${root.displayCutout?.boundingRects} $bounds $buttons")
                 assertEquals(landscape, decor.width > decor.height)
                 if (!shape.startsWith("none")) assertNotNull(root.displayCutout)
-                assertEquals(safe.left.toFloat(), bounds.left, 1f)
-                assertEquals(safe.top.toFloat(), bounds.top, 1f)
-                assertEquals((decor.width - safe.right).toFloat(), bounds.right, 1f)
+                if (!baseline) {
+                    assertEquals(0f, bounds.left, 1f)
+                    assertEquals(0f, bounds.top, 1f)
+                    assertEquals(decor.width.toFloat(), bounds.right, 1f)
+                    assertEquals(decor.height.toFloat(), bounds.bottom, 1f)
+
+                }
                 buttons.forEach {
                     assertTrue(it.top >= safe.top - 1 && it.left >= safe.left - 1 &&
                         it.right <= decor.width - safe.right + 1)
                 }
             }
             assertEquals(bounds, area.fetchSemanticsNode().boundsInWindow)
-            val bitmap = instrumentation.uiAutomation.takeScreenshot()
-            File(context.filesDir, "camera.png").outputStream().use {
-                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-            }
-            bitmap.recycle()
             area.performTouchInput { click() }
-            assertEquals(bounds, area.fetchSemanticsNode().boundsInWindow)
+            capture("restored")
+            assertEquals(closed, geometry())
+            if (!baseline) {
+                val textBounds = ui.onNodeWithText("peaceful", substring = true).fetchSemanticsNode().boundsInWindow
+                val inset = 32f * context.resources.displayMetrics.density
+                assertEquals(inset, textBounds.top, 1f)
+                assertEquals(inset, textBounds.left, 1f)
+                assertEquals(bounds.width - inset, textBounds.right, 1f)
+            }
+            area.performTouchInput { click() }
+            ui.waitForIdle()
+            assertEquals(pages, counter())
         }
     }
 }
