@@ -61,8 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.graphics.Typeface
-import androidx.compose.ui.text.font.FontFamily
 
 /** Shared visual chrome for every OpenReader format. */
 @Composable
@@ -303,7 +301,7 @@ private fun PageKeySettings() {
 
 /** Shared appearance controls used by every reader format. */
 @Composable
-fun ReaderAppearanceSettings(
+internal fun ReaderAppearanceSettings(
     readerTheme: String,
     fontSize: Float,
     fontChoice: String = "serif",
@@ -312,12 +310,11 @@ fun ReaderAppearanceSettings(
     onFontChoiceChange: (String) -> Unit = {},
     onChooseCustomFont: () -> Unit = {},
     readerSpacing: Float,
-    readerMargin: Float,
-    defaultMargin: Float = 52f,
+    style: com.openreader.PageStyle? = null,
+    onProfiles: () -> Unit = {},
     onThemeChange: (String) -> Unit,
     onFontSizeChange: (Float) -> Unit,
     onSpacingChange: (Float) -> Unit,
-    onMarginChange: (Float) -> Unit,
     hyphenationEnabled: Boolean = true,
     onHyphenationChange: (Boolean) -> Unit = {},
     paragraphIndentEnabled: Boolean = true,
@@ -326,25 +323,22 @@ fun ReaderAppearanceSettings(
     onParagraphIndentChange: (Float) -> Unit = {},
     showTypography: Boolean = true
 ) {
-    val pageBackground = when (readerTheme) {
-        "dark" -> androidx.compose.ui.graphics.Color(0xFF181818)
-        "sepia" -> androidx.compose.ui.graphics.Color(0xFFF1E3C8)
-        "light" -> androidx.compose.ui.graphics.Color.White
-        else -> androidx.compose.ui.graphics.Color(0xFFFAF7F0)
-    }
-    val pageInk = if (readerTheme == "dark") androidx.compose.ui.graphics.Color.White
-        else androidx.compose.ui.graphics.Color(0xFF242424)
-
+    val colors = style ?: com.openreader.PageStyle(theme = readerTheme)
+    val pageBackground = colors.background
+    val pageInk = colors.foreground
     androidx.compose.foundation.layout.Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PageKeySettings()
+        if (showTypography) androidx.compose.material3.OutlinedButton(
+            onClick = onProfiles, modifier = Modifier.fillMaxWidth().testTag("profiles")
+        ) { Text(uiString(R.string.profiles)) }
         Text(com.openreader.uiString(com.openreader.R.string.ui_page_color), style = MaterialTheme.typography.titleSmall)
         listOf("paper" to uiString(R.string.rc_paper), "light" to uiString(R.string.rc_white), "sepia" to uiString(R.string.rc_sepia), "dark" to uiString(R.string.rc_dark)).forEach { (value, label) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.RadioButton(
-                    selected = readerTheme == value,
+                    selected = colors.paper == null && colors.ink == null && readerTheme == value,
                     onClick = { onThemeChange(value) }
                 )
                 Text(label, modifier = Modifier.weight(1f).then(Modifier.padding(vertical = 4.dp))
@@ -435,44 +429,14 @@ fun ReaderAppearanceSettings(
             Text(com.openreader.uiString(com.openreader.R.string.ui_line_spacing) + ": ${String.format(java.util.Locale.US, "%.2f", readerSpacing)}")
             androidx.compose.material3.Slider(value = readerSpacing, onValueChange = onSpacingChange, valueRange = 1.1f..2.0f)
             Text(com.openreader.uiString(com.openreader.R.string.ui_preview), style = MaterialTheme.typography.titleSmall)
-            val previewTypeface = when (fontChoice) {
-                "merriweather" -> null
-                "serif" -> Typeface.create("serif", Typeface.NORMAL)
-                "sans" -> Typeface.create("sans-serif", Typeface.NORMAL)
-                "sans-condensed" -> Typeface.create("sans-serif-condensed", Typeface.NORMAL)
-                "sans-light" -> Typeface.create("sans-serif-light", Typeface.NORMAL)
-                "sans-medium" -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                "sans-black" -> Typeface.create("sans-serif-black", Typeface.NORMAL)
-                "mono" -> Typeface.create("monospace", Typeface.NORMAL)
-                "casual" -> Typeface.create("casual", Typeface.NORMAL)
-                "cursive" -> Typeface.create("cursive", Typeface.NORMAL)
-                "custom" -> try { if (customFontPath.isNotBlank()) Typeface.createFromFile(customFontPath) else Typeface.DEFAULT } catch (_: Exception) { Typeface.DEFAULT }
-                else -> Typeface.DEFAULT
-            }
             Text(
                 uiString(R.string.rc_sample),
-                fontFamily = if (fontChoice == "merriweather") androidx.compose.ui.text.font.FontFamily(
-                    androidx.compose.ui.text.font.Font(R.font.merriweather_regular),
-                    androidx.compose.ui.text.font.Font(R.font.merriweather_italic, androidx.compose.ui.text.font.FontWeight.Normal, androidx.compose.ui.text.font.FontStyle.Italic),
-                    androidx.compose.ui.text.font.Font(R.font.merriweather_bold, androidx.compose.ui.text.font.FontWeight.Bold),
-                    androidx.compose.ui.text.font.Font(R.font.merriweather_bold_italic, androidx.compose.ui.text.font.FontWeight.Bold, androidx.compose.ui.text.font.FontStyle.Italic)
-                ) else FontFamily(previewTypeface ?: Typeface.DEFAULT),
+                fontFamily = com.openreader.readingFamily(fontChoice, customFontPath),
                 fontSize = fontSize.sp, lineHeight = (fontSize * readerSpacing).sp, color = pageInk,
                 modifier = Modifier.fillMaxWidth().background(pageBackground).padding(12.dp)
             )
             androidx.compose.material3.TextButton(onClick = { onFontSizeChange(18f); onSpacingChange(1.2f) }) {
                 Text(com.openreader.uiString(com.openreader.R.string.ui_restore_defaults_sp))
-            }
-            Text(com.openreader.uiString(com.openreader.R.string.ui_page_margins_are_dp_on_the_sides_and_top_and_dp_))
-            Text(com.openreader.uiString(com.openreader.R.string.ui_the_same_margins_apply_to_all_reading_formats), style = MaterialTheme.typography.bodySmall)
-            androidx.compose.foundation.layout.Box(
-                Modifier.fillMaxWidth().background(pageBackground).padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
-            ) {
-                Text(
-                    uiString(R.string.rc_example),
-                    fontSize = 14.sp, color = pageInk, lineHeight = 21.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Justify
-                )
             }
         } else {
             Text(

@@ -968,7 +968,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var visibleBooks by rememberSaveable { mutableIntStateOf(40) }
     var scanMessage by remember { mutableStateOf("") }
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.coerceAtLeast(320)
-    val defaultReaderMargin = 8f
     var languageChoice by remember { mutableStateOf(prefs.getString("language", "system") ?: "system") }
     val systemLanguage = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
     val labels = uiResources()
@@ -1111,34 +1110,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var paragraphIndent by remember { mutableFloatStateOf(prefs.getFloat("paragraph_indent_sp", 12f).coerceIn(8f, 32f)) }
     var showSettings by remember { mutableStateOf(false) }
     var showReaderSettings by remember { mutableStateOf(false) }
-    var readerTheme by remember { mutableStateOf(prefs.getString("reader_theme", "paper") ?: "paper") }
+    var pageStyle by remember { mutableStateOf(PageStyle.read(prefs)) }
+    var profileOpen by remember { mutableStateOf(false) }
+    val readerTheme = pageStyle.theme
     var readerSpacing by remember { mutableFloatStateOf(prefs.getFloat("reader_spacing", 1.2f)) }
-    var readerMargin by remember {
-        mutableFloatStateOf(run {
-            // Use the same compact page inset for every reading format.
-            val profileVersion = prefs.getInt("reader_margin_profile_version", 0)
-            if (profileVersion < 3) {
-                prefs.edit()
-                    .putFloat("reader_margin", 8f)
-                    .putInt("reader_margin_profile_version", 3)
-                    .apply()
-                8f
-            } else {
-                8f
-            }
-        })
-    }
-    val readerBackground = when (readerTheme) {
-        "dark" -> androidx.compose.ui.graphics.Color(0xFF181818)
-        "sepia" -> androidx.compose.ui.graphics.Color(0xFFF1E3C8)
-        "light" -> androidx.compose.ui.graphics.Color.White
-        else -> androidx.compose.ui.graphics.Color(0xFFFAF7F0)
-    }
-    val readerInk = when (readerTheme) {
-        "dark" -> androidx.compose.ui.graphics.Color.White
-        "sepia" -> androidx.compose.ui.graphics.Color(0xFF302719)
-        else -> androidx.compose.ui.graphics.Color(0xFF242424)
-    }
+    val readerBackground = pageStyle.background
+    val readerInk = pageStyle.foreground
     var themeChoice by remember { mutableStateOf(prefs.getString("theme", "system") ?: "system") }
     val isDark = when (themeChoice) {
         "dark" -> true
@@ -1224,7 +1201,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     previousVersion != null && compareVersions(version, previousVersion) > 0)
         }
         .sortedWith { a, b -> compareVersions(a.key, b.key) }
-    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc8")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
+    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc9")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
         releaseNotes[appVersion] ?: "Обновление OpenReader $appVersion."
     } else missedReleaseNotes.joinToString("\n\n") { (version, description) -> "$version — $description" }
     var showWhatsNew by remember { mutableStateOf(prefs.getString("last_seen_version", null) != appVersion) }
@@ -1615,7 +1592,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
 
     var folds by remember { mutableStateOf(prefs.getBoolean("page_fold", !monochrome)) }
     var showControls by remember(currentBookUri) { mutableStateOf(false) }
-    BookTheme(if (currentBook == null) libraryColors else remember(readerTheme) { bookColors(readerTheme == "dark", readerBackground) }) {
+    BookTheme(if (currentBook == null) libraryColors else remember(readerTheme) { bookColors(readerTheme == "dark", PageStyle(theme = readerTheme).background) }) {
         val drawerState = rememberDrawerState(DrawerValue.Closed)
         val drawerScope = rememberCoroutineScope()
         ModalNavigationDrawer(
@@ -1747,28 +1724,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                         val widthPx = readerContentViewportSize.width
                         val heightPx = readerContentViewportSize.height
-                        val readerFontFamily = remember(selectedFont, customFontPath) {
-                            when (selectedFont) {
-                                "merriweather" -> FontFamily(
-                                    Font(R.font.merriweather_regular, FontWeight.Normal),
-                                    Font(R.font.merriweather_italic, FontWeight.Normal, FontStyle.Italic),
-                                    Font(R.font.merriweather_bold, FontWeight.Bold),
-                                    Font(R.font.merriweather_bold_italic, FontWeight.Bold, FontStyle.Italic)
-                                )
-                                "sans" -> FontFamily(Typeface.create("sans-serif", Typeface.NORMAL))
-                                "sans-condensed" -> FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
-                                "sans-light" -> FontFamily(Typeface.create("sans-serif-light", Typeface.NORMAL))
-                                "sans-medium" -> FontFamily(Typeface.create("sans-serif-medium", Typeface.NORMAL))
-                                "sans-black" -> FontFamily(Typeface.create("sans-serif-black", Typeface.NORMAL))
-                                "mono" -> FontFamily(Typeface.create("monospace", Typeface.NORMAL))
-                                "casual" -> FontFamily(Typeface.create("casual", Typeface.NORMAL))
-                                "cursive" -> FontFamily(Typeface.create("cursive", Typeface.NORMAL))
-                                "custom" -> try {
-                                    if (customFontPath.isNotBlank()) FontFamily(Typeface.createFromFile(customFontPath)) else FontFamily.Serif
-                                } catch (_: Exception) { FontFamily.Serif }
-                                else -> FontFamily.Serif
-                            }
-                        }
+                        val readerFontFamily = readingFamily(selectedFont, customFontPath)
                         // Material3 Text merges its style with LocalTextStyle.current.
                         // Pagination must measure the exact same effective style that Text renders.
                         val readerTextStyle = LocalTextStyle.current.merge(
@@ -2013,7 +1969,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 // loading state is visible, so pagination never waits on its own Text.
                                 Box(
                                     Modifier.fillMaxSize()
-                                        .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
+                                        .padding(pageStyle.padding)
                                         .onSizeChanged { size ->
                                             if (readerContentViewportSize != size) readerContentViewportSize = size
                                         }
@@ -2042,7 +1998,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         }
                                             Box(
                                                 Modifier.fillMaxSize()
-                                                    .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
+                                                    .padding(pageStyle.padding)
                                             ) {
                                                 Box(
                                                     Modifier.fillMaxWidth()
@@ -2117,7 +2073,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     Icon(Icons.Outlined.Close, labels.getString(R.string.act_cancel))
                                 }
                             }
-                            if (!showControls && !monochrome && !displayStarts.isNullOrEmpty()) {
+                            if (!showControls && pageStyle.progress && !displayStarts.isNullOrEmpty()) {
                                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((page + 1f) / displayStarts.size)
                                     .height(1.dp).background(readerInk.copy(alpha = 0.45f)))
                             }
@@ -2947,7 +2903,22 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 }
             )
         }
-        if (showReaderSettings) {
+        if (showReaderSettings && profileOpen) {
+            ProfileDialog(prefs, ReadingProfile(pageStyle, fontSize, selectedFont, readerSpacing, textAlignment,
+                hyphenationEnabled, paragraphIndentEnabled, paragraphIndent), customFontPath, { profileOpen = false }) { profile ->
+                profile.write(prefs)
+                pageStyle = profile.style
+                fontSize = profile.size
+                selectedFont = profile.font
+                readerSpacing = profile.spacing
+                textAlignment = profile.alignment
+                hyphenationEnabled = profile.hyphens
+                paragraphIndentEnabled = profile.indentEnabled
+                paragraphIndent = profile.indent
+                profileOpen = false
+                showReaderSettings = false
+            }
+        } else if (showReaderSettings) {
             AlertDialog(
                 onDismissRequest = { showReaderSettings = false },
                 title = { Text(com.openreader.uiString(com.openreader.R.string.ui_reading_appearance)) },
@@ -2978,8 +2949,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             },
                             onChooseCustomFont = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream")) },
                             readerSpacing = readerSpacing,
-                            readerMargin = readerMargin,
-                            defaultMargin = defaultReaderMargin,
+                            style = pageStyle,
+                            onProfiles = { profileOpen = true },
                             hyphenationEnabled = hyphenationEnabled,
                             onHyphenationChange = {
                                 hyphenationEnabled = it
@@ -2999,8 +2970,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 prefs.edit().putFloat("paragraph_indent_sp", it).apply()
                             },
                             onThemeChange = {
-                                readerTheme = it
-                                prefs.edit().putString("reader_theme", it).apply()
+                                pageStyle = pageStyle.copy(theme = it, paper = null, ink = null)
+                                val editor = prefs.edit().putString("reader_theme", it)
+                                pageStyle.write(editor, "flow.")
+                                editor.apply()
                             },
                             onFontSizeChange = {
                                 fontSize = it
@@ -3011,10 +2984,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 readerSpacing = it
                                 paginationRevision++
                                 prefs.edit().putFloat("reader_spacing", it).apply()
-                            },
-                            onMarginChange = {
-                                readerMargin = it
-                                prefs.edit().putFloat("reader_margin", 8f).apply()
                             }
                         )
                     }
@@ -3141,3 +3110,28 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     }
 }
 }
+
+@Composable
+internal fun readingFamily(selectedFont: String, customFontPath: String): FontFamily =
+    remember(selectedFont, customFontPath) {
+        when (selectedFont) {
+            "merriweather" -> FontFamily(
+                Font(R.font.merriweather_regular, FontWeight.Normal),
+                Font(R.font.merriweather_italic, FontWeight.Normal, FontStyle.Italic),
+                Font(R.font.merriweather_bold, FontWeight.Bold),
+                Font(R.font.merriweather_bold_italic, FontWeight.Bold, FontStyle.Italic)
+            )
+            "sans" -> FontFamily(Typeface.create("sans-serif", Typeface.NORMAL))
+            "sans-condensed" -> FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
+            "sans-light" -> FontFamily(Typeface.create("sans-serif-light", Typeface.NORMAL))
+            "sans-medium" -> FontFamily(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+            "sans-black" -> FontFamily(Typeface.create("sans-serif-black", Typeface.NORMAL))
+            "mono" -> FontFamily(Typeface.create("monospace", Typeface.NORMAL))
+            "casual" -> FontFamily(Typeface.create("casual", Typeface.NORMAL))
+            "cursive" -> FontFamily(Typeface.create("cursive", Typeface.NORMAL))
+            "custom" -> try {
+                if (customFontPath.isNotBlank()) FontFamily(Typeface.createFromFile(customFontPath)) else FontFamily.Serif
+            } catch (_: Exception) { FontFamily.Serif }
+            else -> FontFamily.Serif
+        }
+    }

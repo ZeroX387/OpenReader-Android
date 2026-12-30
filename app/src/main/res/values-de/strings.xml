@@ -87,8 +87,6 @@
     <string name="ui_add_font_ttf_otf">"Schrift hinzufügen (TTF / OTF)"</string>
     <string name="ui_preview">"Vorschau"</string>
     <string name="ui_restore_defaults_sp">"Zurücksetzen (18 sp / 1,2)"</string>
-    <string name="ui_page_margins_are_dp_on_the_sides_and_top_and_dp_">"Seitenränder oben und seitlich 32 dp, unten 16 dp"</string>
-    <string name="ui_the_same_margins_apply_to_all_reading_formats">"Gleiche Ränder für alle Formate."</string>
     <string name="ui_first_line_indent">"Erstzeileneinzug"</string>
     <string name="ui_font_size">"Schriftgröße"</string>
     <string name="ui_line_spacing">"Zeilenabstand"</string>
@@ -281,4 +279,20 @@
     <string name="speech_error">Wiedergabe fehlgeschlagen. Stimme und Audioausgabe prüfen.</string>
     <string name="fold">Blättern wie im Buch</string>
     <string name="instant">Ohne Animation</string>
+    <string name="profiles">Ränder, Farben und Profile</string>
+    <string name="profile_apply">Anwenden</string>
+    <string name="profile_reset">Lesestandard wiederherstellen</string>
+    <string name="profile_margins">Seitenränder</string>
+    <string name="profile_top">Oben</string>
+    <string name="profile_bottom">Unten</string>
+    <string name="profile_progress">Fortschrittslinie beim Lesen</string>
+    <string name="profile_colors">Eigene Farben</string>
+    <string name="profile_ink">Text</string>
+    <string name="profile_palette">Designfarben verwenden</string>
+    <string name="profile_contrast">Kontrast / Mindestwert</string>
+    <string name="profile_low">Vor dem Anwenden oder Speichern den Kontrast erhöhen.</string>
+    <string name="profile_help">Das Layout mit Schrift, Abständen und Absätzen speichern. Profile öffnen sich zuerst als Vorschau.</string>
+    <string name="profile_slot">Profil</string>
+    <string name="profile_load">Vorschau</string>
+    <string name="profile_replace">Gespeichertes Profil ersetzen?</string>
 </resources>

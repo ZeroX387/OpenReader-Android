@@ -87,8 +87,6 @@
     <string name="ui_add_font_ttf_otf">"Добавить свой шрифт (TTF / OTF)"</string>
     <string name="ui_preview">"Предпросмотр"</string>
     <string name="ui_restore_defaults_sp">"Вернуть стандарт: 18 sp / 1,2"</string>
-    <string name="ui_page_margins_are_dp_on_the_sides_and_top_and_dp_">"Отступы страницы: 32 dp слева и справа, 32 dp сверху, 16 dp снизу"</string>
-    <string name="ui_the_same_margins_apply_to_all_reading_formats">"Одинаковые отступы для всех форматов чтения."</string>
     <string name="ui_first_line_indent">"Отступ первой строки"</string>
     <string name="ui_font_size">"Размер шрифта"</string>
     <string name="ui_line_spacing">"Межстрочный интервал"</string>
@@ -283,4 +281,20 @@
     <string name="speech_error">Не удалось начать озвучку. Проверьте голос и вывод звука.</string>
     <string name="fold">Книжное перелистывание</string>
     <string name="instant">Без анимации</string>
+    <string name="profiles">Поля, цвета и профили</string>
+    <string name="profile_apply">Применить</string>
+    <string name="profile_reset">Вернуть стандартное оформление</string>
+    <string name="profile_margins">Поля страницы</string>
+    <string name="profile_top">Сверху</string>
+    <string name="profile_bottom">Снизу</string>
+    <string name="profile_progress">Линия прогресса при чтении</string>
+    <string name="profile_colors">Свои цвета</string>
+    <string name="profile_ink">Текст</string>
+    <string name="profile_palette">Взять цвета темы</string>
+    <string name="profile_contrast">Контраст / минимум</string>
+    <string name="profile_low">Увеличьте контраст для применения или сохранения.</string>
+    <string name="profile_help">Сохраните оформление вместе со шрифтом, интервалами и абзацами. Профиль сначала откроется для просмотра.</string>
+    <string name="profile_slot">Профиль</string>
+    <string name="profile_load">Просмотр</string>
+    <string name="profile_replace">Заменить сохранённый профиль?</string>
 </resources>

@@ -87,8 +87,6 @@
     <string name="ui_add_font_ttf_otf">"Add font (TTF / OTF)"</string>
     <string name="ui_preview">"Preview"</string>
     <string name="ui_restore_defaults_sp">"Restore defaults (18 sp / 1.2)"</string>
-    <string name="ui_page_margins_are_dp_on_the_sides_and_top_and_dp_">"Page margins are 32 dp on the sides and top and 16 dp at the bottom"</string>
-    <string name="ui_the_same_margins_apply_to_all_reading_formats">"The same margins apply to all reading formats."</string>
     <string name="ui_first_line_indent">"First line indent"</string>
     <string name="ui_font_size">"Font size"</string>
     <string name="ui_line_spacing">"Line spacing"</string>
@@ -281,4 +279,20 @@
     <string name="speech_error">Playback failed. Check voice and audio output.</string>
     <string name="fold">Book page turn</string>
     <string name="instant">No animation</string>
+    <string name="profiles">Margins, colours and profiles</string>
+    <string name="profile_apply">Apply</string>
+    <string name="profile_reset">Restore standard reading settings</string>
+    <string name="profile_margins">Page margins</string>
+    <string name="profile_top">Top</string>
+    <string name="profile_bottom">Bottom</string>
+    <string name="profile_progress">Show progress line while reading</string>
+    <string name="profile_colors">Custom colours</string>
+    <string name="profile_ink">Text</string>
+    <string name="profile_palette">Use theme colours</string>
+    <string name="profile_contrast">Contrast / minimum</string>
+    <string name="profile_low">Increase contrast before applying or saving.</string>
+    <string name="profile_help">Save this layout with the current font, spacing and paragraph settings. Loading a profile opens a preview.</string>
+    <string name="profile_slot">Profile</string>
+    <string name="profile_load">Preview</string>
+    <string name="profile_replace">Replace saved profile?</string>
 </resources>

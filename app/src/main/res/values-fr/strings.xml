@@ -87,8 +87,6 @@
     <string name="ui_add_font_ttf_otf">"Ajouter une police (TTF / OTF)"</string>
     <string name="ui_preview">"Aperçu"</string>
     <string name="ui_restore_defaults_sp">"Réinitialiser (18 sp / 1,2)"</string>
-    <string name="ui_page_margins_are_dp_on_the_sides_and_top_and_dp_">"Marges de 32 dp en haut et sur les côtés, 16 dp en bas"</string>
-    <string name="ui_the_same_margins_apply_to_all_reading_formats">"Mêmes marges pour tous les formats."</string>
     <string name="ui_first_line_indent">"Retrait de première ligne"</string>
     <string name="ui_font_size">"Taille du texte"</string>
     <string name="ui_line_spacing">"Interligne"</string>
@@ -282,4 +280,20 @@
     <string name="speech_error">Lecture impossible. Vérifiez la voix et la sortie audio.</string>
     <string name="fold">Tourner les pages comme un livre</string>
     <string name="instant">Sans animation</string>
+    <string name="profiles">Marges, couleurs et profils</string>
+    <string name="profile_apply">Appliquer</string>
+    <string name="profile_reset">Rétablir la mise en page par défaut</string>
+    <string name="profile_margins">Marges de page</string>
+    <string name="profile_top">Haut</string>
+    <string name="profile_bottom">Bas</string>
+    <string name="profile_progress">Ligne de progression en lecture</string>
+    <string name="profile_colors">Couleurs personnalisées</string>
+    <string name="profile_ink">Texte</string>
+    <string name="profile_palette">Utiliser les couleurs du thème</string>
+    <string name="profile_contrast">Contraste / minimum</string>
+    <string name="profile_low">Augmentez le contraste avant d’appliquer ou d’enregistrer.</string>
+    <string name="profile_help">Enregistrez la mise en page avec la police, les espacements et les paragraphes. Les profils s’ouvrent en aperçu.</string>
+    <string name="profile_slot">Profil</string>
+    <string name="profile_load">Aperçu</string>
+    <string name="profile_replace">Remplacer le profil enregistré ?</string>
 </resources>
