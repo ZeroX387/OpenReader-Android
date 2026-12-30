@@ -1735,7 +1735,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
                     }
 
-                    var pageTextLayout by remember(book.uri) { mutableStateOf<TextLayoutResult?>(null) }
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer(cacheSize = 0)
                     Box(Modifier.fillMaxSize()) {
@@ -1860,8 +1859,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val page = displayStarts?.binarySearch(safePosition)?.let {
                             if (it >= 0) it else (-it - 2).coerceAtLeast(0)
                         } ?: 0
-                        val pageTopPx = displayPageMap?.topOffsets?.getOrNull(page) ?: 0f
-                        val pageVisibleHeightPx = displayPageMap?.visibleHeights?.getOrNull(page) ?: heightPx.toFloat()
+                        var previousPage by remember(displayPageMap, folds) { mutableStateOf<Int?>(null) }
                         var turn by remember(book.uri) { mutableStateOf(0) }
                         var speechMenu by remember(book.uri) { mutableStateOf(false) }
                         val speech = rememberNarrator(content, book.uri) { start, _ ->
@@ -1874,8 +1872,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         fun moveTo(index: Int) {
                             val pages = displayStarts ?: return
                             val target = index.coerceIn(0, pages.lastIndex)
-                            if (target == pages.indexOfLast { it <= charPosition }.coerceAtLeast(0)) return
+                            val origin = pages.indexOfLast { it <= charPosition }.coerceAtLeast(0)
+                            if (target == origin) return
                             speech.stop()
+                            previousPage = if (folds && android.animation.ValueAnimator.areAnimatorsEnabled())
+                                origin else null
                             turn = (kotlin.math.abs(turn) + 1) * if (pages[target] > charPosition) 1 else -1
                             searchHighlight = null
                             charPosition = pages[target]
@@ -1886,7 +1887,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         if (BuildConfig.HAS_TRANSLATION && translating) TranslationDialog(englishUi, content.substring(safePosition,
                             minOf(content.length, safePosition + 1800)), content, null, report?.chapters.orEmpty()) { translating = false }
                         val host = context as? MainActivity
-                        DisposableEffect(host, book.uri, pageMap, boundsStable) {
+                        DisposableEffect(host, book.uri, pageMap, boundsStable, folds) {
                             val starts = pageMap?.starts
                             if (host != null && boundsStable && !starts.isNullOrEmpty()) {
                                 host.pageTurn = turn@{ delta ->
@@ -1981,7 +1982,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             Box(
                                 Modifier.fillMaxSize()
                                     .background(readerBackground).testTag("readingArea")
-                                    .pageFold(turn, folds, readerBackground)
                                     .pointerInput(displayStarts, page) {
                                         var dragDistance = 0f
                                         detectHorizontalDragGestures(
@@ -2017,74 +2017,79 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         }
                                 )
                                 if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
-                                    // Render the same bounded layout used for measurement. Reflowing
-                                    // a page substring can move its final line outside the viewport.
-                                    val layoutStart = displayPageMap?.layoutStarts?.getOrNull(page) ?: 0
-                                    val layoutEnd = displayPageMap?.layoutEnds?.getOrNull(page) ?: content.length
-                                    val layoutText = remember(content, layoutStart, layoutEnd) { content.substring(layoutStart, layoutEnd) }
-                                    val pageStart = displayStarts.getOrNull(page) ?: layoutStart
-                                    val pageEnd = displayStarts.getOrNull(page + 1) ?: content.length
-                                    val layoutBlocks = remember(semanticBlocks, layoutStart, layoutEnd) {
-                                        semanticBlocks.filter { it.range.start < layoutEnd && it.range.end > layoutStart }
-                                    }
-                                    val layoutStyles = remember(inlineStyles, layoutStart, layoutEnd) {
-                                        inlineStyles.filter { it.range.start < layoutEnd && it.range.end > layoutStart }
-                                    }
-                                    val layoutItalics = remember(italicRanges, layoutStart, layoutEnd) {
-                                        italicRanges.filter { it.start < layoutEnd && it.end > layoutStart }
-                                    }
-                                        Box(
-                                            Modifier.fillMaxSize()
-                                                .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
-                                        ) {
+                                    PageFold(page, previousPage, turn, folds, readerBackground) { page ->
+                                        var pageTextLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                                        val pageTopPx = displayPageMap?.topOffsets?.getOrNull(page) ?: 0f
+                                        val pageVisibleHeightPx = displayPageMap?.visibleHeights?.getOrNull(page) ?: heightPx.toFloat()
+                                        // Render the same bounded layout used for measurement. Reflowing
+                                        // a page substring can move its final line outside the viewport.
+                                        val layoutStart = displayPageMap?.layoutStarts?.getOrNull(page) ?: 0
+                                        val layoutEnd = displayPageMap?.layoutEnds?.getOrNull(page) ?: content.length
+                                        val layoutText = remember(content, layoutStart, layoutEnd) { content.substring(layoutStart, layoutEnd) }
+                                        val pageStart = displayStarts.getOrNull(page) ?: layoutStart
+                                        val pageEnd = displayStarts.getOrNull(page + 1) ?: content.length
+                                        val layoutBlocks = remember(semanticBlocks, layoutStart, layoutEnd) {
+                                            semanticBlocks.filter { it.range.start < layoutEnd && it.range.end > layoutStart }
+                                        }
+                                        val layoutStyles = remember(inlineStyles, layoutStart, layoutEnd) {
+                                            inlineStyles.filter { it.range.start < layoutEnd && it.range.end > layoutStart }
+                                        }
+                                        val layoutItalics = remember(italicRanges, layoutStart, layoutEnd) {
+                                            italicRanges.filter { it.start < layoutEnd && it.end > layoutStart }
+                                        }
                                             Box(
-                                                Modifier.fillMaxWidth()
-                                                    .height(with(density) {
-                                                        (kotlin.math.ceil(pageVisibleHeightPx).toInt() + 2).coerceAtLeast(1).toDp()
-                                                    })
-                                                    .graphicsLayer { clip = true }
+                                                Modifier.fillMaxSize()
+                                                    .padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp)
                                             ) {
-                                            Text(
-                                                styledPage(
-                                                    layoutText, layoutStart, layoutItalics, indentSizeForLayout,
-                                                    startsAtParagraphBoundary = layoutStart == 0 || content[layoutStart - 1] == '\n',
-                                                    inlineStyles = layoutStyles,
-                                                    semanticBlocks = layoutBlocks,
-                                                    imageResources = semanticResources,
-                                                    searchHighlight = speech.highlight ?: searchHighlight,
-                                                    leftAlignedParagraphs = displayPageMap?.leftAlignedParagraphs?.get(layoutStart).orEmpty()
-                                                ),
-                                                inlineContent = rememberBookInlineContent(
-                                                    semanticResources, layoutBlocks, pageStart, pageEnd
-                                                ),
-                                                color = readerInk,
-                                                style = if (displayPageMap?.forceStartAlignment == true)
-                                                    readerTextStyle.copy(textAlign = TextAlign.Start) else readerTextStyle,
-                                                onTextLayout = { pageTextLayout = it },
-                                                modifier = Modifier.fillMaxWidth()
-                                                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                                                    .drawSemanticDecorations(
-                                                        pageTextLayout, layoutText, layoutBlocks,
-                                                        pageStart = layoutStart, verticalOffsetPx = pageTopPx, ink = readerInk
-                                                    )
-                                                    .graphicsLayer { translationY = -pageTopPx }
-                                                    .pointerInput(wordCorrectionEditMode, page, pageTopPx) {
-                                                        if (wordCorrectionEditMode) {
-                                                            detectTapGestures { tap ->
-                                                                val offset = pageTextLayout?.getOffsetForPosition(tap)
-                                                                val selected = offset?.let { wordAt(layoutText, it) }
-                                                                if (selected != null) {
-                                                                    wordToCorrect = selected
-                                                                    correctionPosition = layoutStart + wordStartAt(layoutText, offset ?: 0)
-                                                                    correctionDraft = ""
-                                                                    wordCorrectionEditMode = false
+                                                Box(
+                                                    Modifier.fillMaxWidth()
+                                                        .height(with(density) {
+                                                            (kotlin.math.ceil(pageVisibleHeightPx).toInt() + 2).coerceAtLeast(1).toDp()
+                                                        })
+                                                        .graphicsLayer { clip = true }
+                                                ) {
+                                                Text(
+                                                    styledPage(
+                                                        layoutText, layoutStart, layoutItalics, indentSizeForLayout,
+                                                        startsAtParagraphBoundary = layoutStart == 0 || content[layoutStart - 1] == '\n',
+                                                        inlineStyles = layoutStyles,
+                                                        semanticBlocks = layoutBlocks,
+                                                        imageResources = semanticResources,
+                                                        searchHighlight = speech.highlight ?: searchHighlight,
+                                                        leftAlignedParagraphs = displayPageMap?.leftAlignedParagraphs?.get(layoutStart).orEmpty()
+                                                    ),
+                                                    inlineContent = rememberBookInlineContent(
+                                                        semanticResources, layoutBlocks, pageStart, pageEnd
+                                                    ),
+                                                    color = readerInk,
+                                                    style = if (displayPageMap?.forceStartAlignment == true)
+                                                        readerTextStyle.copy(textAlign = TextAlign.Start) else readerTextStyle,
+                                                    onTextLayout = { pageTextLayout = it },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                        .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                                                        .drawSemanticDecorations(
+                                                            pageTextLayout, layoutText, layoutBlocks,
+                                                            pageStart = layoutStart, verticalOffsetPx = pageTopPx, ink = readerInk
+                                                        )
+                                                        .graphicsLayer { translationY = -pageTopPx }
+                                                        .pointerInput(wordCorrectionEditMode, page, pageTopPx) {
+                                                            if (wordCorrectionEditMode) {
+                                                                detectTapGestures { tap ->
+                                                                    val offset = pageTextLayout?.getOffsetForPosition(tap)
+                                                                    val selected = offset?.let { wordAt(layoutText, it) }
+                                                                    if (selected != null) {
+                                                                        wordToCorrect = selected
+                                                                        correctionPosition = layoutStart + wordStartAt(layoutText, offset ?: 0)
+                                                                        correctionDraft = ""
+                                                                        wordCorrectionEditMode = false
+                                                                    }
                                                                 }
                                                             }
                                                         }
-                                                    }
-                                            )
+                                                )
+                                                }
                                             }
-                                        }
+                                    }
                                 } else if (paginationError != null) {
                                     Text(
                                         paginationError.orEmpty(),

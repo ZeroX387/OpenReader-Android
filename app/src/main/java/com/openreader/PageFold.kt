@@ -10,29 +10,31 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.math.abs
 import kotlin.math.sin
 
-// Only two reusable display lists. A cancelled animation never commits a page turn.
+// Keep exactly one outgoing page with its own text layout. A recorded parent
+// layer would still refer to the live child's translated text after a turn.
 @Composable
-internal fun Modifier.pageFold(turn: Int, enabled: Boolean, paper: Color): Modifier {
-    if (!enabled || !ValueAnimator.areAnimatorsEnabled()) return this
-    val first = rememberGraphicsLayer()
-    val second = rememberGraphicsLayer()
-    val baseline = remember { abs(turn) }
-    val forward = turn > 0
-    val front = if (turn % 2 == 0) first else second
-    val back = if (front === first) second else first
-    val progress = remember(turn) { Animatable(if (abs(turn) == baseline) 1f else 0f) }
+internal fun PageFold(page: Int, origin: Int?, turn: Int, enabled: Boolean, paper: Color,
+                      render: @Composable (Int) -> Unit) {
+    render(page)
+    if (origin == null || !enabled || origin == page || !ValueAnimator.areAnimatorsEnabled()) return
+    val progress = remember(turn) { Animatable(0f) }
+    var done by remember(turn) { mutableStateOf(false) }
     LaunchedEffect(turn) {
-        if (progress.value < 1f) progress.animateTo(1f, tween(340))
+        progress.animateTo(1f, tween(340))
+        done = true
     }
-    return drawWithContent {
-        front.record { this@drawWithContent.drawContent() }
-        drawLayer(front)
+    if (done) return
+    val forward = turn > 0
+    Box(Modifier.fillMaxSize().clearAndSetSemantics { }.drawWithContent {
         val t = progress.value
-        if (t < 1f && back.size.width > 0) {
+        if (t < 1f) {
             val curl = sin(Math.PI * t).toFloat()
             val w = size.width
             val h = size.height
@@ -46,7 +48,7 @@ internal fun Modifier.pageFold(turn: Int, enabled: Boolean, paper: Color): Modif
                 lineTo(edge, h)
                 close()
             }
-            clipPath(sheet) { drawLayer(back) }
+            clipPath(sheet) { this@drawWithContent.drawContent() }
             if (curl > 0.001f) {
                 val shade = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.20f),
                     paper, Color.Black.copy(alpha = 0.14f), Color.Transparent), x - abs(bend), x + abs(bend))
@@ -62,5 +64,7 @@ internal fun Modifier.pageFold(turn: Int, enabled: Boolean, paper: Color): Modif
                 }
             }
         }
+    }.background(paper)) {
+        key(origin) { render(origin) }
     }
 }
