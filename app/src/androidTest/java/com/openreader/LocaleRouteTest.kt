@@ -19,7 +19,7 @@ class LocaleRouteTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val bundled = context.assets.open("dependency_notices.txt").bufferedReader().use { it.readText() }
         assertTrue(bundled.contains("Apache Commons Codec"))
-        assertTrue(bundled.contains("com.google.mlkit:translate"))
+        assertEquals(BuildConfig.HAS_TRANSLATION, bundled.contains("com.google.mlkit:translate"))
         val prefs = context.getSharedPreferences("openreader", 0)
         val file = java.io.File(context.filesDir, "locale.txt").apply { writeText("Chapter 1\nTest page.") }
         val fixture = LocalBook(android.net.Uri.fromFile(file).toString(), "LocaleFixture")

@@ -153,7 +153,7 @@
     <string name="nav_search">Buscar</string>
     <string name="nav_more">Más</string>
     <string name="nav_quotes">Citas</string>
-    <string name="nav_translate">Traducir</string>
+    <string name="nav_translate">Traducir con Google</string>
     <string name="nav_correct">Corregir</string>
     <string name="nav_bookmark">Marcadores</string>
     <string name="nav_genre">Género</string>
@@ -229,8 +229,8 @@
     <string name="rc_to">A</string>
     <string name="rc_download">Google ML Kit descargará los modelos necesarios (unos 30 MB cada uno). El texto se procesa en el dispositivo. Google puede recibir diagnósticos.</string>
     <string name="rc_text_only">Solo texto PDF, sin escaneos ni diseño.</string>
-    <string name="rc_excerpt">Traducir fragmento</string>
-    <string name="rc_whole">Todo el texto a TXT / reanudar</string>
+    <string name="rc_excerpt">Traducir con Google · Fragmento</string>
+    <string name="rc_whole">Traducir con Google · Texto completo / reanudar</string>
     <string name="rc_html">Guardar HTML con capítulos</string>
     <string name="rc_copy">Guardar copia</string>
     <string name="rc_disclaimer">Sobre la traducción automática</string>
@@ -270,4 +270,6 @@
     <string name="rc_book">Libro</string>
     <string name="rc_license">Licencias y componentes</string>
     <string name="pdf_toggle_controls">Mostrar u ocultar los controles del PDF</string>
+    <string name="eink_summary">Edición para lectores electrónicos. Lectura y OCR sin traducción.</string>
+    <string name="google_help">El Traductor de Google funciona en el dispositivo mediante ML Kit. Se descargan modelos. Google recibe datos de uso y diagnóstico.</string>
 </resources>

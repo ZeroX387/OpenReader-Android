@@ -59,7 +59,7 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
     var attempted by remember { mutableStateOf(false) }
     var ocr by remember { mutableStateOf<String?>(null) }
     var translating by remember { mutableStateOf(false) }
-    if (translating) {
+    if (com.openreader.BuildConfig.HAS_TRANSLATION && translating) {
         com.openreader.TranslationDialog(english, (ocr ?: text).orEmpty().take(1800), ocr, file.takeIf { ocr == null }) { translating = false }
         return
     }
@@ -118,7 +118,7 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
                             }
                         } else {
                             if (ocr != null) Text(com.openreader.uiString(com.openreader.R.string.scan_result))
-                            TextButton(onClick = { translating = true }) {
+                            if (com.openreader.BuildConfig.HAS_TRANSLATION) TextButton(onClick = { translating = true }) {
                                 Text(com.openreader.uiString(com.openreader.R.string.nav_translate))
                             }
                             SelectionContainer { Text(value, Modifier.verticalScroll(rememberScrollState())) }

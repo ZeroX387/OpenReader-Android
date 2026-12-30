@@ -160,12 +160,18 @@ class LibraryEntryTest {
             ui.onNodeWithText("Цитаты").assertExists()
             ui.onNodeWithText("Мини-помощник").assertDoesNotExist()
             ui.onNodeWithText("Определить по тексту").assertDoesNotExist()
-            ui.onNodeWithText("Перевести").performClick()
-            await(hasText("Перевести отрывок"))
-            ui.onNodeWithText("Весь текст в TXT / продолжить").assertExists()
-            press(KeyEvent.KEYCODE_PAGE_DOWN)
-            assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
-            ui.onNodeWithText("Закрыть").performClick()
+            if (BuildConfig.HAS_TRANSLATION) {
+                ui.onNodeWithText("Перевести с помощью Google").performClick()
+                await(hasText("Перевести с помощью Google · Отрывок"))
+                ui.onNodeWithText("Перевести с помощью Google · Весь текст / продолжить").assertExists()
+                ui.onNodeWithTag("googleBadge").performScrollTo().assertIsDisplayed()
+                press(KeyEvent.KEYCODE_PAGE_DOWN)
+                assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
+                ui.onNodeWithText("Закрыть").performClick()
+            } else {
+                ui.onNodeWithText("Перевести", substring = true).assertDoesNotExist()
+                ui.onNodeWithTag("googleBadge").assertDoesNotExist()
+            }
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
         }
         for (action in listOf(Intent.ACTION_VIEW, Intent.ACTION_SEND)) {

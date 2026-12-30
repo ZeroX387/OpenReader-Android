@@ -151,7 +151,7 @@
     <string name="nav_search">搜索</string>
     <string name="nav_more">更多</string>
     <string name="nav_quotes">摘录</string>
-    <string name="nav_translate">翻译</string>
+    <string name="nav_translate">使用 Google 翻译</string>
     <string name="nav_correct">修改</string>
     <string name="nav_bookmark">书签</string>
     <string name="nav_genre">类型</string>
@@ -227,8 +227,8 @@
     <string name="rc_to">目标语言</string>
     <string name="rc_download">Google ML Kit 会下载所需模型（每个约 30 MB）。文字在本机处理。Google 可能会收到诊断数据。</string>
     <string name="rc_text_only">仅 PDF 文本，不含扫描页和版式。</string>
-    <string name="rc_excerpt">翻译片段</string>
-    <string name="rc_whole">全文转为 TXT / 继续</string>
+    <string name="rc_excerpt">使用 Google 翻译 · 所选片段</string>
+    <string name="rc_whole">使用 Google 翻译 · 全文 / 继续</string>
     <string name="rc_html">保存带章节的 HTML</string>
     <string name="rc_copy">保存副本</string>
     <string name="rc_disclaimer">关于机器翻译</string>
@@ -268,4 +268,6 @@
     <string name="rc_book">图书</string>
     <string name="rc_license">许可证和组件</string>
     <string name="pdf_toggle_controls">显示或隐藏 PDF 控件</string>
+    <string name="eink_summary">电子纸版支持阅读和文字识别，不含翻译。</string>
+    <string name="google_help">Google 翻译通过 ML Kit 在设备上运行。需要下载模型。Google 会收到使用情况和诊断数据。</string>
 </resources>

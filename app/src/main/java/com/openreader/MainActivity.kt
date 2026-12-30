@@ -1221,7 +1221,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     previousVersion != null && compareVersions(version, previousVersion) > 0)
         }
         .sortedWith { a, b -> compareVersions(a.key, b.key) }
-    val currentReleaseNotes = if (appVersion == "0.4.20-rc3") labels.getString(R.string.rc_summary) else if (missedReleaseNotes.isEmpty()) {
+    val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc4")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
         releaseNotes[appVersion] ?: "Обновление OpenReader $appVersion."
     } else missedReleaseNotes.joinToString("\n\n") { (version, description) -> "$version — $description" }
     var showWhatsNew by remember { mutableStateOf(prefs.getString("last_seen_version", null) != appVersion) }
@@ -1857,7 +1857,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             prefs.edit().putInt(positionKey, charPosition).apply()
                         }
                         var translating by remember(book.uri) { mutableStateOf(false) }
-                        if (translating) TranslationDialog(englishUi, content.substring(safePosition,
+                        if (BuildConfig.HAS_TRANSLATION && translating) TranslationDialog(englishUi, content.substring(safePosition,
                             minOf(content.length, safePosition + 1800)), content, null, report?.chapters.orEmpty()) { translating = false }
                         val host = context as? MainActivity
                         DisposableEffect(host, book.uri, pageMap, boundsStable) {
@@ -1926,7 +1926,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         prefs.edit().putFloat("font_size", fontSize).apply()
                                     },
                                     onSettings = { showReaderSettings = true },
-                                    onTranslate = { translating = true },
+                                    onTranslate = if (BuildConfig.HAS_TRANSLATION) ({ translating = true }) else null,
                                     onContents = { navigationMode = ReaderNavigationMode.CONTENTS },
                                     onSearch = { navigationMode = ReaderNavigationMode.SEARCH },
                                     english = englishUi,
@@ -2976,6 +2976,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         appendPages(context.resources.openRawResource(R.raw.third_party))
+                        if (editionNotice.isNotBlank()) add(editionNotice)
                         appendPages(context.resources.openRawResource(R.raw.merriweather_license))
                         appendPages(context.assets.open("dependency_notices.txt"))
                     }

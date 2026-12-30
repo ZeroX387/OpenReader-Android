@@ -153,7 +153,7 @@
     <string name="nav_search">Rechercher</string>
     <string name="nav_more">Plus</string>
     <string name="nav_quotes">Citations</string>
-    <string name="nav_translate">Traduire</string>
+    <string name="nav_translate">Traduire avec Google</string>
     <string name="nav_correct">Corriger</string>
     <string name="nav_bookmark">Signets</string>
     <string name="nav_genre">Genre</string>
@@ -229,8 +229,8 @@
     <string name="rc_to">Vers</string>
     <string name="rc_download">Google ML Kit télécharge les modèles requis (environ 30 Mo chacun). Le texte reste sur l’appareil. Google peut recevoir des diagnostics.</string>
     <string name="rc_text_only">Texte du PDF sans numérisations ni mise en page.</string>
-    <string name="rc_excerpt">Traduire l’extrait</string>
-    <string name="rc_whole">Tout le texte en TXT / reprendre</string>
+    <string name="rc_excerpt">Traduire avec Google · Extrait</string>
+    <string name="rc_whole">Traduire avec Google · Texte entier / reprendre</string>
     <string name="rc_html">Enregistrer en HTML avec chapitres</string>
     <string name="rc_copy">Enregistrer la copie</string>
     <string name="rc_disclaimer">À propos de la traduction automatique</string>
@@ -270,4 +270,6 @@
     <string name="rc_book">Livre</string>
     <string name="rc_license">Licences et composants</string>
     <string name="pdf_toggle_controls">Afficher ou masquer les commandes PDF</string>
+    <string name="eink_summary">Édition pour liseuses. Lecture et reconnaissance de texte sans traduction.</string>
+    <string name="google_help">Google Traduction fonctionne sur cet appareil via ML Kit. Les modèles sont à télécharger. Google reçoit des données d’utilisation et de diagnostic.</string>
 </resources>

@@ -1,4 +1,4 @@
-OpenReader 0.4.20-rc3
+OpenReader 0.4.20-rc4
 Third-party components and acknowledgements
 
 AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines, Apache POI 5.5.1, PDFBox Android 2.0.27.0,
@@ -8,12 +8,9 @@ https://github.com/adaptech-cz/Tesseract4Android
 https://github.com/tesseract-ocr/tessdata_fast
 https://github.com/TomRoush/PdfBox-Android
 
-Google ML Kit Translation 17.0.3 and Text Recognition 16.0.1
+Google ML Kit Text Recognition 16.0.1
 https://developers.google.com/ml-kit/terms
-https://developers.google.com/ml-kit/language/translation/translation-terms
 https://developers.google.com/ml-kit/android-data-disclosure
-Translated by Google
-THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 
 Apache 2.0
 
