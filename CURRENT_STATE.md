@@ -1,7 +1,11 @@
 # OpenReader — Current State
 
-Last checked: 2026-12-26  
+Last checked: 2026-12-30
 Repository: https://github.com/ZeroX387/OpenReader-Android
+
+## Кандидат №682 — приёмка открыта
+
+[Статус, сеть, решения владельца и документы](docs/RELEASE_682_RU.md). Проверенный исходный код [PR №14](https://github.com/ZeroX387/OpenReader-Android/pull/14) — `9bba266347ed27aa726593e9e44e57986ee6254a`. Сборка 0.4.20-rc3 передана для испытаний. Физическая приёмка телефона и Faust 7 не подтверждена. Публикации нет. Ниже история предыдущих этапов.
 
 ## Reader review branch `fix/reader-pagination-and-controls-631`
 
