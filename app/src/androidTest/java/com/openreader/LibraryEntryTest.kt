@@ -248,6 +248,57 @@ class LibraryEntryTest {
                 assertTrue(decodeBooks(prefs.getString("books", null)!!).any { it.format == "docx" })
             }
         }
+        // External ACTION_VIEW, then resume the imported copy via its library cover.
+        val word = File(context.filesDir, "LongWord.doc")
+        java.util.zip.ZipOutputStream(word.outputStream().buffered()).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("word/document.xml"))
+            fun xml(s: String) = zip.write(s.toByteArray())
+            xml("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""")
+            val padding = ("<!--" + "x".repeat(8192) + "-->").toByteArray()
+            repeat(1350) { zip.write(padding) }
+            for (heading in listOf("Chapter 7","ABC Chapter 8","Chapter 9")) {
+                xml("<w:p><w:r><w:t>$heading</w:t></w:r></w:p>")
+                repeat(100) { xml("<w:p><w:r><w:t>Another line in this test document.</w:t></w:r></w:p>") }
+            }
+            xml("</w:body></w:document>")
+            zip.closeEntry()
+        }
+        context.getSharedPreferences("shared_books",0).edit().putString("longword",word.canonicalPath).commit()
+        val open = Intent(Intent.ACTION_VIEW).setPackage(context.packageName).apply {
+            setDataAndType(Uri.parse("content://${context.packageName}.bookshare/longword"),"application/msword")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        fun waitText(value: String) {
+            ui.waitUntil(40000) { ui.onAllNodesWithText(value, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        }
+        var position = 0
+        var positionKey = ""
+        ActivityScenario.launch<MainActivity>(open).use { scenario ->
+            waitText("Chapter 7")
+            val added = decodeBooks(prefs.getString("books",null)!!).first { it.format == "doc" }
+            positionKey = "page_char_" + added.uri.hashCode()
+            ui.waitUntil(30000) {
+                var ready = false
+                scenario.onActivity { ready = it.pageTurn != null }
+                ready
+            }
+            ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            for (heading in listOf("ABC Chapter 8","Chapter 9")) {
+                ui.onNodeWithContentDescription("Оглавление").performClick()
+                waitText(heading)
+                ui.onNodeWithText(heading).performClick()
+                ui.waitUntil(10000) { prefs.getInt(positionKey,0) > position }
+                position = prefs.getInt(positionKey,0)
+                waitText(heading)
+            }
+        }
+        prefs.edit().remove("active_book_uri").commit()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            ui.waitUntil(30000) { ui.onAllNodesWithTag("readCover").fetchSemanticsNodes().isNotEmpty() }
+            ui.onAllNodesWithTag("readCover")[0].performClick()
+            waitText("Chapter 9")
+            assertEquals(position,prefs.getInt(positionKey,0))
+        }
         val pdf = File(context.filesDir, "keys.pdf")
         val doc = PdfDocument()
         try {

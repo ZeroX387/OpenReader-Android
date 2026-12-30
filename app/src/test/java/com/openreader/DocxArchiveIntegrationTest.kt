@@ -11,6 +11,53 @@ import org.kxml2.io.KXmlParser
 import org.junit.Test
 
 class DocxArchiveIntegrationTest {
+    private fun fragmentedArchive(paddingChunks: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("word/document.xml"))
+            fun write(value: String) = zip.write(value.toByteArray())
+            write("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""")
+            val padding = ("<!--" + "x".repeat(8192) + "-->").toByteArray()
+            fun para(s: String) = write("<w:p><w:r><w:t>$s</w:t></w:r></w:p>")
+            para("Chapter 7")
+            para("First")
+            repeat(paddingChunks) { zip.write(padding) }
+            para("ABC Chapter 8")
+            write("<w:p><w:r><w:rPr><w:i/></w:rPr><w:t>Middle</w:t></w:r></w:p>")
+            para("Chapter 9")
+            para("Last")
+            write("</w:body></w:document>")
+            zip.closeEntry()
+        }
+        return out.toByteArray()
+    }
+
+    @Test fun largeWordPartUnderBothExtensions() {
+        val data = fragmentedArchive(3450)
+        val file = java.io.File.createTempFile("fixture", ".doc")
+        try {
+            file.writeBytes(data)
+            val doc = parseLegacyDocFile(file, parserFactory = { KXmlParser() })
+            val docx = parseDocxArchive(data.inputStream(), "test", { KXmlParser() })
+            org.junit.Assert.assertEquals(docx, doc)
+            org.junit.Assert.assertEquals("Chapter 7\nFirst\nABC Chapter 8\nMiddle\nChapter 9\nLast",doc.text)
+            assertTrue(doc.styles.any { it.italic && doc.text.substring(it.range.start,it.range.end) == "Middle" })
+            org.junit.Assert.assertEquals(listOf(0,doc.text.indexOf("ABC"),doc.text.indexOf("Chapter 9")),
+                analyzeBook(doc.text,doc.blocks).chapters.map { it.offset })
+        } finally { file.delete() }
+    }
+
+    @Test fun expandedLimitStillAppliesToUnknownSizes() {
+        org.junit.Assert.assertThrows(WordSizeLimit::class.java) {
+            parseDocxArchive(fragmentedArchive(4300).inputStream(),"test",{ KXmlParser() })
+        }
+    }
+
+    @Test fun ignoreUnconfirmedTaggedNumbers() {
+        val sample = "Chapter 7\nFirst.\nABC Chapter 12\nMore.\nChapter 9\nEnd."
+        org.junit.Assert.assertEquals(2,analyzeBook(sample,emptyList()).chapters.size)
+    }
+
     @Test
     fun importsDocumentXmlRelationshipsAndEmbeddedImageFromDocxZip() {
         val bytes = ByteArrayOutputStream().also { output ->

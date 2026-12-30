@@ -113,7 +113,32 @@ internal fun analyzeBook(text: String, blocks: List<DocumentBlock>): Structure {
     }
     entries.sortBy { it.offset }
     val retained = navigation.toList()
-    return Structure(retained, entries)
+    return Structure(restoreTaggedHeadings(text, retained), entries)
 }
 
 internal val chapterPrefix = Regex("""^(?:глава|часть|подглава|раздел|chapter|part|section) +\d+(?:\.\d+)*""", RegexOption.IGNORE_CASE)
+
+// Recover a single tagged paragraph only between consecutive, verified neighbours.
+// Retain the full original heading and point to its start, including the label.
+private val taggedHeading = Regex(
+    """(?m)^[ \t]*(\p{Lu}{2,5}[ \t]+(?:Глава|Chapter)[ \t]+(\d{1,8})(?!\d)[^\r\n]{0,80})$"""
+)
+private fun restoreTaggedHeadings(text: String, chapters: List<ReaderChapter>): List<ReaderChapter> {
+    fun number(c: ReaderChapter) = numberedChapter.find(c.title)?.groupValues?.get(1)?.toIntOrNull()
+    val result = ArrayList<ReaderChapter>(chapters.size)
+    for ((i, current) in chapters.withIndex()) {
+        result.add(current)
+        val next = chapters.getOrNull(i+1) ?: continue
+        val missing = (number(current) ?: continue) + 1
+        if (next.level != current.level || number(next) != missing + 1) continue
+        val start = text.indexOf('\n', current.offset) + 1
+        if (start !in 1 until next.offset) continue
+        val between = text.substring(start, next.offset)
+        val match = taggedHeading.findAll(between).singleOrNull() ?: continue
+        if (match.groupValues[2].toIntOrNull() != missing || pageLeader.containsMatchIn(match.value)) continue
+        if (between.take(match.range.first).none(Char::isLetter) ||
+            between.drop(match.range.last + 1).none(Char::isLetter)) continue
+        result.add(ReaderChapter(match.groupValues[1].trimEnd(), start + match.groups[1]!!.range.first, current.level))
+    }
+    return result
+}

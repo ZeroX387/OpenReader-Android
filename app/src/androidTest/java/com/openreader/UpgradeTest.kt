@@ -54,7 +54,7 @@ class UpgradeTest {
                 ui.onNodeWithText("Понятно").performClick()
             }
             ui.waitUntil(30000) {
-                index.isFile && version() == "v4" &&
+                index.isFile && version() == (if (phase == "before") "v4" else "v5") &&
                     ui.onAllNodesWithText("Глава 1133", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
             ui.waitUntil(10000) {

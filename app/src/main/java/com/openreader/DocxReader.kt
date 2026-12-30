@@ -6,6 +6,8 @@ import org.xmlpull.v1.XmlPullParser
 import java.util.ArrayDeque
 import java.util.zip.ZipInputStream
 
+internal class WordSizeLimit : IllegalArgumentException("Превышен лимит размера документа Word.")
+
 internal fun readDocxText(context: Context, uri: Uri): ReadingDocument {
     val input = context.contentResolver.openInputStream(uri)
         ?: error("Не удалось открыть DOCX-файл.")
@@ -23,67 +25,78 @@ internal fun parseDocxArchive(
     requireWordBody: Boolean = false,
     resourceWriter: ((String, String, String, ByteArray) -> DocumentResource?)? = null
 ): ReadingDocument {
-    var documentXml: String? = null
+    // Relationships and images may follow the body. Android java.io.tmpdir is app-private.
+    val part = java.io.File.createTempFile("word-part-", ".xml")
+    try {
+        return readWordParts(input, sourceUri, parserFactory, requireWordBody, resourceWriter, part)
+    } finally {
+        part.delete()
+    }
+}
+
+private fun readWordParts(
+    input: java.io.InputStream,
+    sourceUri: String,
+    parserFactory: () -> XmlPullParser,
+    requireWordBody: Boolean,
+    resourceWriter: ((String, String, String, ByteArray) -> DocumentResource?)?,
+    part: java.io.File
+): ReadingDocument {
+    var hasDocument = false
     var relationshipsXml: String? = null
     val mediaEntries = linkedMapOf<String, ByteArray>()
     var totalExpanded = 0L
     var totalMediaBytes = 0L
 
+    val buffer = ByteArray(16384)
     ZipInputStream(input).use { zip ->
         while (true) {
             val entry = zip.nextEntry ?: break
-            if (entry.isDirectory) {
-                zip.closeEntry()
-                continue
-            }
             val isDocument = entry.name == "word/document.xml"
             val isRelationships = entry.name == "word/_rels/document.xml.rels"
             val isMedia = entry.name.startsWith("word/media/") &&
                 entry.name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp")
-            if (!isDocument && !isRelationships && !isMedia) {
-                zip.closeEntry()
-                continue
+            if (isDocument) {
+                require(!hasDocument)
+                hasDocument = true
             }
-
-            val perEntryLimit = when {
-                isDocument -> 10_000_000
+            val limit = when {
                 isRelationships -> 1_000_000
-                else -> MAX_EMBEDDED_IMAGE_BYTES
+                isMedia -> minOf(MAX_EMBEDDED_IMAGE_BYTES.toLong(), 20_000_000L - totalMediaBytes).toInt()
+                else -> 0
             }
-            if (entry.size > perEntryLimit) {
-                zip.closeEntry()
-                continue
-            }
-            val output = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = zip.read(buffer)
-                if (count < 0) break
-                totalExpanded += count
-                if (totalExpanded > 35_000_000L || output.size() + count > perEntryLimit) {
-                    error("Распакованное содержимое DOCX превышает допустимый размер.")
-                }
-                output.write(buffer, 0, count)
-            }
-            val bytes = output.toByteArray()
-            when {
-                isDocument -> documentXml = decodeXmlBytes(bytes)
-                isRelationships -> relationshipsXml = decodeXmlBytes(bytes)
-                isMedia -> {
-                    totalMediaBytes += bytes.size
-                    if (totalMediaBytes <= 20_000_000L) mediaEntries[entry.name] = bytes
+            var memory = if (limit > 0 && entry.size <= limit) java.io.ByteArrayOutputStream() else null
+            // Count every inflated byte, even discarded parts and entries without a declared size.
+            val file = if (isDocument) part.outputStream().buffered() else null
+            file.use { sink ->
+                while (true) {
+                    val count = zip.read(buffer)
+                    if (count < 0) break
+                    totalExpanded += count
+                    if (totalExpanded > 35_000_000L)
+                        throw WordSizeLimit()
+                    sink?.write(buffer, 0, count)
+                    val output = memory ?: continue
+                    if (output.size() + count > limit) memory = null
+                    else output.write(buffer, 0, count)
                 }
             }
             zip.closeEntry()
+            val bytes = memory?.toByteArray() ?: continue
+            if (isRelationships) relationshipsXml = decodeXmlBytes(bytes)
+            else if (isMedia) {
+                totalMediaBytes += bytes.size
+                mediaEntries[entry.name] = bytes
+            }
         }
     }
 
-    val xml = documentXml ?: error("В DOCX не найден основной текст документа.")
-    if (requireWordBody) {
+    if (!hasDocument) error("В DOCX не найден основной текст документа.")
+    if (requireWordBody) part.inputStream().buffered().use { inputPart ->
         // For ambiguous .doc input, reject unrelated XML before writing any resources.
         val probe = parserFactory()
         probe.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-        probe.setInput(xml.reader())
+        probe.setInput(inputPart.xmlReader())
         require(probe.nextTag() == XmlPullParser.START_TAG && probe.name == "document")
         val ns = probe.namespace
         require(ns == "http://schemas.openxmlformats.org/wordprocessingml/2006/main" ||
@@ -111,7 +124,9 @@ internal fun parseDocxArchive(
         resourceWriter?.invoke(sourceUri, "docx:$relationshipId", mediaType, bytes)
             ?.let { relationshipId to it }
     }.toMap()
-    return parseDocxXml(xml, parserFactory(), resources)
+    return part.inputStream().buffered().use {
+        parseWordStream(it.xmlReader(), parserFactory(), resources)
+    }
 }
 
 private fun parseDocxImageRelationships(
@@ -162,9 +177,13 @@ internal fun parseDocxXml(
     xml: String,
     parser: XmlPullParser = android.util.Xml.newPullParser(),
     resourcesByRelationship: Map<String, DocumentResource> = emptyMap()
+): ReadingDocument = parseWordStream(xml.reader(), parser, resourcesByRelationship)
+
+private fun parseWordStream(
+    reader: java.io.Reader, parser: XmlPullParser, resourcesByRelationship: Map<String, DocumentResource>
 ): ReadingDocument {
     parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-    parser.setInput(xml.reader())
+    parser.setInput(reader)
             val result = StringBuilder()
             val styles = mutableListOf<InlineStyleRange>()
             val blocks = mutableListOf<DocumentBlock>()
@@ -353,6 +372,7 @@ internal fun parseDocxXml(
                     }
                     XmlPullParser.END_DOCUMENT -> break
                 }
+                if (result.length > 5_000_000) throw WordSizeLimit()
                 parser.next()
             }
 

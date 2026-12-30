@@ -40,7 +40,7 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
             storeEmbeddedBookResource(context, source, id, type, bytes)
         }
     } catch (e: Exception) {
-        if (e is kotlinx.coroutines.CancellationException) throw e
+        if (e is kotlinx.coroutines.CancellationException || e is WordSizeLimit) throw e
         if (e is DocImportException) throw e
         // POI messages may include file paths or directory entries. MainActivity logs this error.
         if (com.openreader.BuildConfig.DEBUG) android.util.Log.e("OpenReaderDOC", "DOC import failed: ${e.javaClass.simpleName}")
@@ -74,7 +74,7 @@ internal fun parseLegacyDocFile(
                 parseDocxArchive(it, sourceUri, parserFactory, requireWordBody = true, resourceWriter = resourceWriter)
             }
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is kotlinx.coroutines.CancellationException || e is WordSizeLimit) throw e
             throw DocImportException("ZIP не удалось открыть как DOCX. Проверьте структуру word/document.xml и размер документа.")
         }
     }
