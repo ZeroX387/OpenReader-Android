@@ -177,7 +177,7 @@ class SimplePdfActivity : ComponentActivity() {
                 var fontSize by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("font_size", 19f)) }
                 var readerSpacing by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_spacing", 1.5f)) }
                 var readerMargin by androidx.compose.runtime.remember { mutableFloatStateOf(appearancePrefs.getFloat("reader_margin", 24f)) }
-                MaterialTheme(colorScheme = pdfColors(readerThemeState.value)) {
+                com.openreader.BookTheme(colors = pdfColors(readerThemeState.value)) {
                     Surface {
                         com.openreader.ui.ReaderTopBar(
                             title = intent.getStringExtra("book_title") ?: "PDF",
@@ -298,7 +298,7 @@ class SimplePdfActivity : ComponentActivity() {
 
         bottomBar = ComposeView(this).apply {
             setContent { com.openreader.UiLanguage {
-                MaterialTheme(colorScheme = pdfColors(readerThemeState.value)) {
+                com.openreader.BookTheme(colors = pdfColors(readerThemeState.value)) {
                     val english = (getSharedPreferences("openreader", MODE_PRIVATE).getString("language", "system")
                         .let { if (it == "system") resources.configuration.locales[0].language else it }) != "ru"
                     Surface {
@@ -431,13 +431,7 @@ class SimplePdfActivity : ComponentActivity() {
     private fun pdfColors(theme: String): androidx.compose.material3.ColorScheme {
         val dark = theme == "dark"
         val paper = ComposeColor(pdfBackgroundFor(theme))
-        val ink = if (dark) ComposeColor.White else ComposeColor(0xFF28231F)
-        val accent = if (dark) ComposeColor(0xFFFFD597) else ComposeColor(0xFF59360D)
-        return (if (dark) darkColorScheme() else lightColorScheme()).copy(
-            surface = paper, background = paper, surfaceContainerHigh = paper,
-            onSurface = ink, onBackground = ink, onSurfaceVariant = ink,
-            primary = accent, onPrimary = if (dark) ComposeColor.Black else ComposeColor.White
-        )
+        return com.openreader.bookColors(dark, paper)
     }
 
     // Keep dark PDF ink legible without flattening cached bitmaps onto a theme color.
