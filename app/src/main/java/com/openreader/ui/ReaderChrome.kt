@@ -8,12 +8,20 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
@@ -87,9 +95,14 @@ fun ReaderTopBar(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface
     ) {
-        Box {
+        // Reflow consumes Scaffold insets first. A separate ComposeView hosts PDF.
+        // The immersive PDF host reserves the measured bar height even when hidden.
+        // Transient system-bar animation must not resize its document viewport.
+        val safeBar = if (showQuotesAction) WindowInsets.displayCutout.union(WindowInsets.statusBars)
+            else WindowInsets.displayCutout
+        Box(Modifier.windowInsetsPadding(safeBar.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             val compact = showQuotesAction
-            Column {
+            Column(Modifier.testTag("readerToolbar").padding(bottom = if (compact) 6.dp else 0.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
