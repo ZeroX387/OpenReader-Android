@@ -51,13 +51,13 @@ jobs:
             app/build/reports/lint-results-release.*
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696"]'), github.head_ref)
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697"]'), github.head_ref)
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         edition: [phone, eink]
-        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
+        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
         exclude:
           - edition: eink
             api: 35
@@ -74,7 +74,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696"]'), github.head_ref) && matrix.api == 30
+        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697"]'), github.head_ref) && matrix.api == 30
         with:
           ref: a5e9468ff26fc6f56974f0871689be7f9713c983
           path: previous690
@@ -128,6 +128,8 @@ jobs:
             gradle assembleDebug assembleDebugAndroidTest
             adb install -t app/build/outputs/apk/debug/app-debug.apk
             adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -e class com.openreader.ShelfTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/icon.txt"
+            grep -F "OK (1 test)" "$RUNNER_TEMP/icon.txt"
             if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then
               adb shell wm size 758x1024
               adb shell wm density 212
