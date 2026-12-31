@@ -313,4 +313,9 @@
     <string name="dialogue_voice">Répliques avec tiret initial</string>
     <string name="voice_test">Écouter un exemple</string>
     <string name="tts_sample">Il fait déjà jour ? Quelle belle journée !</string>
+    <string name="pdf_flow">Lire en texte</string>
+    <string name="pdf_height">Ajuster en hauteur · défilement horizontal</string>
+    <string name="pdf_flow_note">Texte seul. Les tableaux et colonnes peuvent être désordonnés. Vérifiez le PDF.</string>
+    <string name="pdf_join">Joindre les lignes</string>
+    <string name="pdf_original">PDF original</string>
 </resources>

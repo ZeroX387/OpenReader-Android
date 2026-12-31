@@ -50,7 +50,9 @@ internal fun readerLeftAlignedParagraphs(
         for (i in start + 1 until end - 1) {
             if (text[i] == ' ' && !text[i - 1].isWhitespace() && !text[i + 1].isWhitespace()) gaps++
         }
-        if (gaps > 0 && (remaining / gaps > width * 0.035f || remaining > width * 0.24f)) {
+        // A moderately short wrap in ordinary prose must not cancel justification
+        // for the entire paragraph. Reserve the fallback for extreme sparse wraps.
+        if (gaps in 1..2 && remaining > width * 0.30f && remaining / gaps > width * 0.15f) {
             val paragraphStart = if (start == 0) 0 else text.lastIndexOf('\n', start - 1) + 1
             val newline = text.indexOf('\n', start)
             result += TextRange(paragraphStart, if (newline < 0) text.length else newline + 1)

@@ -311,4 +311,9 @@
     <string name="dialogue_voice">段首破折号对白</string>
     <string name="voice_test">试听</string>
     <string name="tts_sample">天亮了吗？天气真好！</string>
+    <string name="pdf_flow">以文本阅读</string>
+    <string name="pdf_height">适应高度 · 可左右移动</string>
+    <string name="pdf_flow_note">仅显示文字，表格或分栏的顺序可能有误。请核对原文。</string>
+    <string name="pdf_join">合并行</string>
+    <string name="pdf_original">原始 PDF</string>
 </resources>

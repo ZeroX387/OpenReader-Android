@@ -312,4 +312,9 @@
     <string name="dialogue_voice">Dialog mit Gedankenstrich am Absatzanfang</string>
     <string name="voice_test">Stimmprobe</string>
     <string name="tts_sample">Ist es schon Morgen? Was für ein schöner Tag!</string>
+    <string name="pdf_flow">Als Text lesen</string>
+    <string name="pdf_height">Auf Höhe einpassen · seitlich scrollen</string>
+    <string name="pdf_flow_note">Nur Text. Tabellen und Spalten können vertauscht sein. Original prüfen.</string>
+    <string name="pdf_join">Zeilen verbinden</string>
+    <string name="pdf_original">Original-PDF</string>
 </resources>

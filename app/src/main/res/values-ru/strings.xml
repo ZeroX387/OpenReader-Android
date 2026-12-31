@@ -314,4 +314,9 @@
     <string name="dialogue_voice">Реплики с тире в начале абзаца</string>
     <string name="voice_test">Послушать пример</string>
     <string name="tts_sample">Алёна, ты видишь замок на горе? На двери новый замок. Как красиво! Для хлеба нужна мука. Какая мука ждать! Я плачу за билет и плачу от счастья.</string>
+    <string name="pdf_flow">Читать как текст</string>
+    <string name="pdf_height">По высоте · прокрутка вбок</string>
+    <string name="pdf_flow_note">Только текст. Порядок таблиц и колонок может нарушиться. Сверяйтесь с оригиналом.</string>
+    <string name="pdf_join">Объединить строки</string>
+    <string name="pdf_original">Оригинал PDF</string>
 </resources>

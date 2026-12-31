@@ -311,4 +311,9 @@
     <string name="dialogue_voice">ダッシュで始まる会話</string>
     <string name="voice_test">試聴</string>
     <string name="tts_sample">もう朝ですか？いい天気ですね！</string>
+    <string name="pdf_flow">テキスト表示</string>
+    <string name="pdf_height">高さに合わせて横に移動</string>
+    <string name="pdf_flow_note">文字のみ。表や段組みの順序が異なる場合があります。原文をご確認ください。</string>
+    <string name="pdf_join">行を結合</string>
+    <string name="pdf_original">元の PDF</string>
 </resources>

@@ -313,4 +313,9 @@
     <string name="dialogue_voice">Diálogo con raya inicial</string>
     <string name="voice_test">Escuchar muestra</string>
     <string name="tts_sample">¿Ya amaneció? ¡Qué día tan bonito!</string>
+    <string name="pdf_flow">Leer como texto</string>
+    <string name="pdf_height">Ajustar al alto · desplazar lateralmente</string>
+    <string name="pdf_flow_note">Solo texto. Las tablas y columnas pueden perder el orden. Consulta el original.</string>
+    <string name="pdf_join">Unir líneas</string>
+    <string name="pdf_original">PDF original</string>
 </resources>

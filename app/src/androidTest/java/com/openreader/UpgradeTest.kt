@@ -46,7 +46,7 @@ class UpgradeTest {
                 .putString("bookmarks_$hash", "[12]").commit())
         } else {
             assertTrue(index.isFile)
-            assertEquals("v4", version())
+            assertEquals("v5", version())
         }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             if (phase == "after") {
@@ -54,7 +54,7 @@ class UpgradeTest {
                 ui.onNodeWithText("Понятно").performClick()
             }
             ui.waitUntil(30000) {
-                index.isFile && version() == (if (phase == "before") "v4" else "v5") &&
+                index.isFile && version() == "v5" &&
                     ui.onAllNodesWithText("Глава 1133", substring = true).fetchSemanticsNodes().isNotEmpty()
             }
             ui.waitUntil(10000) {

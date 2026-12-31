@@ -312,4 +312,9 @@
     <string name="dialogue_voice">Dialogue (dash at paragraph start)</string>
     <string name="voice_test">Listen to sample</string>
     <string name="tts_sample">Is it morning already? What a beautiful day!</string>
+    <string name="pdf_flow">Read as text</string>
+    <string name="pdf_height">Fit content height · pan sideways</string>
+    <string name="pdf_flow_note">Text only. Tables and columns may appear out of order. Check the original.</string>
+    <string name="pdf_join">Join lines</string>
+    <string name="pdf_original">Original PDF</string>
 </resources>
