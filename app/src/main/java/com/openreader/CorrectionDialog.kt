@@ -59,6 +59,7 @@ internal fun CorrectionDialog(book: LocalBook, source: ReadingDocument, original
                     ReaderSessionCache.clear()
                 }
                 applied(result)
+                android.widget.Toast.makeText(context,labels.getString(if (remove) R.string.act_deleted else R.string.act_saved),android.widget.Toast.LENGTH_SHORT).show()
             } catch (e: CancellationException) { throw e }
               catch (_: Exception) { failed = true }
             finally { saving = false }
@@ -67,7 +68,7 @@ internal fun CorrectionDialog(book: LocalBook, source: ReadingDocument, original
     AlertDialog(onDismissRequest = { if (!saving) close() },
         title = {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(uiString(if (local) R.string.act_local else R.string.rc_global_edit),
+                Text(uiString(if (local) R.string.act_local else if(shared) R.string.rc_global_edit else R.string.act_every),
                     Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
                 IconButton(close,Modifier.testTag("editorClose"),enabled=!saving) {
                     Icon(Icons.Outlined.Close,uiString(R.string.ui_cancel))
@@ -84,7 +85,7 @@ internal fun CorrectionDialog(book: LocalBook, source: ReadingDocument, original
                     }
                 }
                 OutlinedTextField(draft,{draft=it},Modifier.fillMaxWidth().testTag("editorDraft"),enabled=!saving,
-                    label={Text(uiString(R.string.ui_new_replacement))}, singleLine=true)
+                    label={Text(uiString(R.string.ui_new_word))}, singleLine=true)
                 if (local) Text(uiString(R.string.act_single))
                 else {
                     if (book.collection.isBlank()) Text(uiString(R.string.edit_book)) else {

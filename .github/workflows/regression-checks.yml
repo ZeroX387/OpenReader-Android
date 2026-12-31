@@ -212,6 +212,10 @@ jobs:
             adb shell wm size 922x2048
             adb shell wm density 384
             mkdir -p captures/prose
+            adb shell am instrument -w -e phase editor -e class com.openreader.EditorTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/editor.txt"
+            adb exec-out run-as com.openreader cat files/editor.png > captures/prose/editor.png
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/editor.txt"
+            adb shell pm clear com.openreader
             adb shell am instrument -w -e phase prose -e class com.openreader.ProseEntryTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/prose.txt"
             adb logcat -d -s ORMeasure:I
             for screen in docx pdf resumed original; do
