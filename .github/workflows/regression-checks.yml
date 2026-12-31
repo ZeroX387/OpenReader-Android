@@ -208,6 +208,20 @@ jobs:
           adb shell wm density 212
           adb install -t app/build/outputs/apk/debug/app-debug.apk
           adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if [ -d previous690 ]; then
+            adb shell wm size 922x2048
+            adb shell wm density 384
+            mkdir -p captures/prose
+            adb shell am instrument -w -e phase prose -e class com.openreader.ProseEntryTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/prose.txt"
+            adb logcat -d -s ORMeasure:I
+            for screen in docx pdf resumed original; do
+              adb exec-out run-as com.openreader cat "files/$screen.png" > "captures/prose/$screen.png"
+            done
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/prose.txt"
+            adb shell pm clear com.openreader
+            adb shell wm size 758x1024
+            adb shell wm density 212
+          fi
           adb shell am instrument -w -e phase languages -e class com.openreader.LocaleRouteTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/languages.txt"
           grep -F 'OK (1 test)' "$RUNNER_TEMP/languages.txt"
           if [ "$ORG_GRADLE_PROJECT_readerEink" = false ]; then
