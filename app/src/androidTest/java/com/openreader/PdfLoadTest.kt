@@ -29,6 +29,35 @@ class PdfLoadTest {
         val prefs = context.getSharedPreferences("openreader", 0)
         prefs.all.keys.filter { it.startsWith("lastRead_") && it in readingKeys }.forEach { prefs.edit().remove(it).commit() }
     }
+    @Test fun mixedLayerProbe() {
+        if (android.os.Build.VERSION.SDK_INT != 30) return
+        PDFBoxResourceLoader.init(context)
+        PDDocument().use { doc ->
+            repeat(800) { i ->
+                val page = PDPage()
+                doc.addPage(page)
+                PDPageContentStream(doc,page).use { out ->
+                    if (i % 4 == 0) {
+                        out.addRect(5f,5f,20f,20f)
+                        out.fill()
+                    } else {
+                        out.beginText()
+                        out.setFont(PDType1Font.HELVETICA,12f)
+                        out.showText("Synthetic page $i")
+                        out.endText()
+                    }
+                }
+            }
+            val start = elapsedRealtime()
+            val missing = (0 until 800).filter { pageLayer(doc,it).isBlank() }
+            val middle = elapsedRealtime()
+            val targets = runBlocking { scanTargets(doc) { false } }
+            Log.i("ORMeasure","Scan800 baselineMs=" + (middle-start) + " singleMs=" + (elapsedRealtime()-middle))
+            assertEquals(missing,targets.indices.filter { targets[it] })
+            assertEquals((0 until 800 step 4).toList(),missing)
+        }
+    }
+
     private val readingKeys = mutableSetOf<String>()
 
     @Test fun mixedPages() {
@@ -163,6 +192,9 @@ class PdfLoadTest {
                         }
                         check(progress == 3)
                         openTextPdf(context,mixed).use {
+                            val input = it
+                            check(scanTargets(input) { index -> restored.cached(input,index) != null }.none { flag -> flag })
+                            check(pageLayer(input,1).contains("quiet valley"))
                             check(restored.cached(it,1) == null)
                             check(restored.cached(it,2)?.contains("Солнечный день",true) == true)
                         }

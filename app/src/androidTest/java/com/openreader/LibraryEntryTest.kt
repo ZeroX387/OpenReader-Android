@@ -3,7 +3,10 @@ package com.openreader
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
-import android.graphics.pdf.PdfDocument
+import com.tom_roush.pdfbox.pdmodel.*
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.openreader.pdf.SimplePdfActivity
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -11,6 +14,9 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -219,6 +225,29 @@ class LibraryEntryTest {
             }
             assertEquals(file.readText().lastIndexOf("Глава 2"), prefs.getInt(key, -1))
         }
+        val prose = "Page 1. The quiet river passes through a valley where tall trees shade the winding road."
+        val reading = ReadingProfile(style = PageStyle(left=24,right=24,top=28),size=19f,spacing=1.3f,indent=16f)
+        reading.write(prefs)
+        var reference: Triple<Float,Float,Int>? = null
+        fun compareProse(kind: String) {
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            val node = ui.onAllNodesWithText("The quiet river",substring=true)[0]
+            node.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            val input = layout.layoutInput
+            val offset = input.text.text.indexOf("The quiet river")
+            val rect = node.fetchSemanticsNode().boundsInWindow
+            val glyph = layout.getBoundingBox(offset)
+            android.util.Log.i("ORMeasure","ProseCompare $kind size=" + input.style.fontSize + " x=" + (rect.left+glyph.left) + " y=" + (rect.top+glyph.top) + " width=" + layout.size.width + " align=" + input.style.textAlign)
+            val first = reference ?: Triple(rect.left+glyph.left,rect.top+glyph.top,layout.size.width)
+            reference = first
+            assertEquals(first.first,rect.left+glyph.left,3f)
+            assertEquals(first.second,rect.top+glyph.top,3f)
+            assertTrue(kotlin.math.abs(first.third-layout.size.width) <= 3)
+            assertEquals(androidx.compose.ui.text.style.TextAlign.Justify,input.style.textAlign)
+            assertEquals(19f,input.style.fontSize.value,0.01f)
+            assertFalse(layout.didOverflowWidth)
+        }
         for (action in listOf(Intent.ACTION_VIEW, Intent.ACTION_SEND)) {
             val name = action.substringAfterLast('.')
             val docx = File(context.filesDir, "$name.docx")
@@ -230,7 +259,7 @@ class LibraryEntryTest {
                 }
                 part("[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""")
                 part("_rels/.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""")
-                part("word/document.xml", """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Document $name ready</w:t></w:r></w:p></w:body></w:document>""")
+                part("word/document.xml", """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>$prose</w:t></w:r></w:p><w:p><w:r><w:t>Document $name ready</w:t></w:r></w:p></w:body></w:document>""")
             }
             context.getSharedPreferences("shared_books", 0).edit().putString(name, docx.canonicalPath).commit()
             val source = Uri.parse("content://${context.packageName}.bookshare/$name")
@@ -245,8 +274,66 @@ class LibraryEntryTest {
             ActivityScenario.launch<MainActivity>(external).use {
                 ui.waitUntil(30000) { ui.onAllNodesWithText("Document $name ready", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 android.util.Log.i("ORMeasure", "$name DOCX ms=" + (android.os.SystemClock.elapsedRealtime() - started))
+                compareProse("DOCX")
                 assertTrue(decodeBooks(prefs.getString("books", null)!!).any { it.format == "docx" })
             }
+        }
+        val titleBytes = "Fixture".toByteArray(StandardCharsets.UTF_8)
+        val body = "<mbp:pagebreak/><p>$prose</p>"
+            .toByteArray(StandardCharsets.UTF_8)
+        val record0Size = 264 + titleBytes.size
+        val record0 = ByteBuffer.allocate(record0Size).order(ByteOrder.BIG_ENDIAN)
+        record0.putShort(0, 1) // PalmDOC: uncompressed
+        record0.putShort(8, 1) // one text record
+        record0.putShort(10, 4096)
+        record0.putShort(12, 0) // no encryption
+        record0.position(16)
+        record0.put("MOBI".toByteArray(StandardCharsets.US_ASCII))
+        record0.putInt(20, 232) // MOBI header length
+        record0.putInt(24, 2) // book type
+        record0.putInt(28, 65001) // UTF-8
+        record0.putInt(32, 1234) // unique id
+        record0.putInt(36, 6) // MOBI 6
+        record0.putInt(84, 264) // title offset
+        record0.putInt(88, titleBytes.size)
+        record0.put(94, 0) // locale region
+        record0.put(95, 9) // English language
+        record0.putInt(108, 0) // resource start
+        record0.putInt(112, 0)
+        record0.putInt(116, 0)
+        record0.putInt(128, 0) // no EXTH
+        record0.putInt(240, 0) // no trailing entry flags
+        record0.putInt(244, -1) // no INDX
+        record0.position(264)
+        record0.put(titleBytes)
+
+        val tableEnd = 78 + 2 * 8
+        val record1Offset = tableEnd + record0Size
+        val fileBytes = ByteBuffer.allocate(record1Offset + body.size).order(ByteOrder.BIG_ENDIAN)
+        fileBytes.put("OpenReader MOBI fixture".toByteArray(StandardCharsets.US_ASCII))
+        fileBytes.position(60)
+        fileBytes.put("BOOK".toByteArray(StandardCharsets.US_ASCII))
+        fileBytes.put("MOBI".toByteArray(StandardCharsets.US_ASCII))
+        fileBytes.putShort(76, 2)
+        fileBytes.position(78)
+        fileBytes.putInt(tableEnd)
+        fileBytes.putInt(0)
+        fileBytes.putInt(record1Offset)
+        fileBytes.putInt(0)
+        fileBytes.position(tableEnd)
+        fileBytes.put(record0.array())
+        fileBytes.put(body)
+
+        val mobi = File(context.filesDir,"compare.mobi")
+        mobi.writeBytes(fileBytes.array())
+        context.getSharedPreferences("shared_books",0).edit().putString("compare",mobi.canonicalPath).commit()
+        val mobiIntent = Intent(Intent.ACTION_VIEW).setPackage(context.packageName).apply {
+            setDataAndType(Uri.parse("content://${context.packageName}.bookshare/compare"),"application/x-mobipocket-ebook")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        ActivityScenario.launch<MainActivity>(mobiIntent).use {
+            ui.waitUntil(30000) { ui.onAllNodesWithText("The quiet river",substring=true).fetchSemanticsNodes().isNotEmpty() }
+            compareProse("MOBI")
         }
         // External ACTION_VIEW, then resume the imported copy via its library cover.
         val word = File(context.filesDir, "LongWord.doc")
@@ -283,6 +370,26 @@ class LibraryEntryTest {
                 ready
             }
             ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            fun docPress(code: Int) {
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(code)
+                ui.waitForIdle()
+            }
+            val start = prefs.getInt(positionKey,0)
+            prefs.edit().putBoolean(PAGE_KEYS,false).commit()
+            docPress(KeyEvent.KEYCODE_PAGE_DOWN)
+            assertEquals(start,prefs.getInt(positionKey,0))
+            prefs.edit().putBoolean(PAGE_KEYS,true).commit()
+            docPress(KeyEvent.KEYCODE_PAGE_DOWN)
+            ui.waitUntil(10000) { prefs.getInt(positionKey,0) > start }
+            val next = prefs.getInt(positionKey,0)
+            docPress(KeyEvent.KEYCODE_PAGE_UP)
+            ui.waitUntil(10000) { prefs.getInt(positionKey,0) == start }
+            prefs.edit().putBoolean(REVERSE_PAGE_KEYS,true).commit()
+            docPress(KeyEvent.KEYCODE_VOLUME_UP)
+            ui.waitUntil(10000) { prefs.getInt(positionKey,0) == next }
+            docPress(KeyEvent.KEYCODE_VOLUME_DOWN)
+            ui.waitUntil(10000) { prefs.getInt(positionKey,0) == start }
+            prefs.edit().putBoolean(REVERSE_PAGE_KEYS,false).commit()
             for (heading in listOf("ABC Chapter 8","Chapter 9")) {
                 ui.onNodeWithContentDescription("Оглавление").performClick()
                 waitText(heading)
@@ -304,18 +411,36 @@ class LibraryEntryTest {
             waitText("● Chapter 9")
         }
         val pdf = File(context.filesDir, "keys.pdf")
-        val doc = PdfDocument()
-        try {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context)
+        PDDocument().use { doc ->
             for (number in 1..64) {
-                val page = doc.startPage(PdfDocument.PageInfo.Builder(if (number % 2 == 0) 680 else 300, 450, number).create())
-                val paint = android.graphics.Paint()
-                if (number != 2) page.canvas.drawText("Page $number", 10f, 40f, paint)
-                else page.canvas.drawBitmap(android.graphics.Bitmap.createBitmap(80, 80, android.graphics.Bitmap.Config.RGB_565), 0f, 0f, paint)
-                for (i in 0..10) page.canvas.drawLine(10f, 50f + i * 20, 280f, 50f + i * 20, paint)
-                doc.finishPage(page)
+                val page = PDPage(PDRectangle(if (number % 2 == 0) 680f else 300f,450f))
+                doc.addPage(page)
+                PDPageContentStream(doc,page).use { out ->
+                    if (number == 2) {
+                        val bitmap = android.graphics.Bitmap.createBitmap(80,80,android.graphics.Bitmap.Config.RGB_565)
+                        out.drawImage(JPEGFactory.createFromImage(doc,bitmap),0f,0f)
+                        bitmap.recycle()
+                    } else {
+                        out.beginText()
+                        out.setFont(PDType1Font.HELVETICA,6f)
+                        out.newLineAtOffset(20f,370f)
+                        if (number == 3) {
+                            out.showText("Left column")
+                            out.newLineAtOffset(150f,0f)
+                            out.showText("Right column")
+                        } else out.showText(if (number == 1) prose else "Page $number")
+                        out.endText()
+                    }
+                    for (i in 0..10) {
+                        out.moveTo(20f,120f+i*20)
+                        out.lineTo(270f,120f+i*20)
+                        out.stroke()
+                    }
+                }
             }
-            pdf.outputStream().use { doc.writeTo(it) }
-        } finally { doc.close() }
+            doc.save(pdf)
+        }
         context.getSharedPreferences("shared_books", 0).edit().putString("pdf-fixture", pdf.canonicalPath).commit()
         val pdfUri = Uri.parse("content://${context.packageName}.bookshare/pdf-fixture")
         context.contentResolver.openInputStream(pdfUri)!!.use { assertEquals(37, it.read()) }
@@ -358,6 +483,17 @@ class LibraryEntryTest {
             android.util.Log.i("ORMeasure", "PDF first PSS KiB=" + android.os.Debug.getPss())
             turn(KeyEvent.KEYCODE_PAGE_DOWN, 1)
             turn(KeyEvent.KEYCODE_PAGE_UP, 0)
+            prefs.edit().putBoolean(REVERSE_PAGE_KEYS,true).commit()
+            turn(KeyEvent.KEYCODE_VOLUME_UP,1)
+            turn(KeyEvent.KEYCODE_VOLUME_DOWN,0)
+            prefs.edit().putBoolean(REVERSE_PAGE_KEYS,false).commit()
+            prefs.edit().putBoolean(PAGE_KEYS,false).commit()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN)
+            ui.waitForIdle()
+            scenario.onActivity { assertEquals(0,it.displayedPage) }
+            prefs.edit().putBoolean(PAGE_KEYS,true).commit()
+            reading.write(prefs,scope=localScope(pdfUri.toString()))
+            ReadingProfile(size=15f).write(prefs)
             android.util.Log.i("ORMeasure", "PDF return PSS KiB=" + android.os.Debug.getPss())
             scenario.onActivity { it.toggleReaderBars() }
             fun pdfOptions() {
@@ -371,6 +507,28 @@ class LibraryEntryTest {
             ui.onNodeWithTag("pdfRead").performClick()
             ui.waitUntil(30000) { ui.onAllNodesWithTag("pdfText").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("pdfText").assertTextContains("Page 1",substring=true)
+            compareProse("PDF")
+            fun flowPress(code: Int, expected: Int) {
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(code)
+                ui.waitUntil(15000) { pages.getInt(pageKey,-1) == expected &&
+                    (if (expected == 1) ui.onAllNodesWithText(labels.getString(R.string.pdf_warning))
+                     else ui.onAllNodesWithTag("pdfText")).fetchSemanticsNodes().isNotEmpty() }
+                ui.waitForIdle()
+                assertEquals(expected,pages.getInt(pageKey,-1))
+            }
+            prefs.edit().putBoolean(PAGE_KEYS,false).commit()
+            flowPress(KeyEvent.KEYCODE_PAGE_DOWN,0)
+            prefs.edit().putBoolean(PAGE_KEYS,true).commit()
+            flowPress(KeyEvent.KEYCODE_PAGE_DOWN,1)
+            flowPress(KeyEvent.KEYCODE_VOLUME_DOWN,2)
+            ui.onNodeWithTag("pdfText").assertTextContains("Right column",substring=true)
+            flowPress(KeyEvent.KEYCODE_PAGE_UP,1)
+            flowPress(KeyEvent.KEYCODE_VOLUME_UP,0)
+            prefs.edit().putBoolean(REVERSE_PAGE_KEYS,true).commit()
+            flowPress(KeyEvent.KEYCODE_VOLUME_UP,1)
+            flowPress(KeyEvent.KEYCODE_PAGE_DOWN,0)
+            prefs.edit().putBoolean(REVERSE_PAGE_KEYS,false).commit()
+            android.util.Log.i("ORMeasure","FlowKey controls OK")
             ui.onNodeWithTag("pdfOriginal").performClick()
             scenario.onActivity { assertEquals(baseline,it.viewportSnapshot) }
             pdfOptions()
