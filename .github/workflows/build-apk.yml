@@ -3,15 +3,23 @@ name: Build OpenReader APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "fix/reader-formats-regression-631" ]
-    tags: [ "v*" ]
+    branches: [ "build/pr-28-rc17" ]
+
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [universal, arm]
+        edition: [phone, eink]
+    env:
+      ORG_GRADLE_PROJECT_readerEink: ${{ matrix.edition == 'eink' }}
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -24,9 +32,61 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Run JVM unit tests
-        run: gradle testDebugUnitTest
-      - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle testReleaseUnitTest
+      - name: Build non-debuggable release APK
+        run: gradle assembleRelease -PreaderArm=${{ matrix.variant == 'arm' }}
+      - name: Inspect resolved release POM licences and packaged notices
+        if: matrix.variant == 'universal'
+        run: |
+          cat > "$RUNNER_TEMP/inventory.gradle" <<'GRADLE'
+          allprojects { project ->
+              project.afterEvaluate {
+                  if (project.path == ':app') {
+                      project.tasks.register('inventory') {
+                          doLast {
+                              project.configurations.releaseRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.each { a ->
+                                  println("RESOLVED " + a.moduleVersion.id + " " + a.file)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          GRADLE
+          gradle -I "$RUNNER_TEMP/inventory.gradle" :app:inventory > "$RUNNER_TEMP/modules"
+          python3 - "$RUNNER_TEMP/modules" <<'PY'
+          from pathlib import Path
+          import sys,os,zipfile,hashlib,xml.etree.ElementTree as ET,io,re
+          cache=Path(os.environ.get('GRADLE_USER_HOME',Path.home()/'.gradle'))/'caches/modules-2/files-2.1'
+          dest=Path('audit-notices')
+          dest.mkdir()
+          def inspect(z,folder):
+              with zipfile.ZipFile(z) as archive:
+                  for name in archive.namelist():
+                      if name=='classes.jar':
+                          inspect(io.BytesIO(archive.read(name)),folder)
+                      elif re.search(r'(?i)(?:^|/)(?:license|notice|copying|copyright|third.party)[^/]*$',name) and not name.endswith(('/', '.class')):
+                          data=archive.read(name)
+                          (folder/(hashlib.sha256(data).hexdigest()[:10]+'-'+Path(name).name)).write_bytes(data)
+          with (dest/'manifest.tsv').open('w') as out:
+              for row in sorted(Path(sys.argv[1]).read_text().splitlines()):
+                  if not row.startswith('RESOLVED '):continue
+                  _,coord,source=row.split(' ',2)
+                  g,n,v=coord.split(':')
+                  folder=dest/(g+'-'+n+'-'+v)
+                  folder.mkdir(exist_ok=True)
+                  licenses=[]
+                  for p in (cache/g/n/v).glob('*/*.pom'):
+                      licenses.extend(e.text.strip() for e in ET.parse(p).findall('.//{*}licenses/{*}license/{*}name') if e.text)
+                  if zipfile.is_zipfile(source):inspect(source,folder)
+                  print(coord, ','.join(licenses) or 'review parent POM',len(list(folder.iterdir())),sep='\t',file=out)
+          PY
+          cat audit-notices/manifest.tsv
+      - uses: actions/upload-artifact@v6
+        if: matrix.variant == 'universal'
+        with:
+          name: release-licences-${{ matrix.edition }}
+          path: audit-notices/
       - name: Sign APK with permanent OpenReader key
         env:
           KEYSTORE_BASE64: ${{ secrets.OPENREADER_KEYSTORE_BASE64 }}
@@ -44,28 +104,69 @@ jobs:
             --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEYSTORE_PASSWORD \
-            --out app/build/outputs/apk/debug/app-debug-signed.apk \
-            app/build/outputs/apk/debug/app-debug.apk
-          "$APKSIGNER" verify app/build/outputs/apk/debug/app-debug-signed.apk
+            --out app/build/outputs/apk/release/OpenLekt-rc17-${{ matrix.edition }}-signed.apk \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          "$APKSIGNER" verify app/build/outputs/apk/release/OpenLekt-rc17-${{ matrix.edition }}-signed.apk
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52978045119
+          name: OpenReader-rc14-${{ matrix.edition }}-universal
+          path: previous
+      - name: Verify signer against signed build 687
+        run: |
+          set -eu
+          ls -lh previous
+          set -x
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          for f in previous/OpenReader-rc14-${{ matrix.edition }}-signed.apk app/build/outputs/apk/release/OpenLekt-rc17-${{ matrix.edition }}-signed.apk; do
+            "$APKSIGNER" verify --print-certs "$f" > "$f.public"
+            grep -i 'sha-256' "$f.public" || true
+            sed -nE 's/.*certificate SHA-256 digest: *([0-9a-fA-F]{64}).*/\1/p' "$f.public" > "$f.fingerprint"
+            if [ ! -s "$f.fingerprint" ]; then
+              "$APKSIGNER" verify --print-certs-pem "$f" | openssl x509 -noout -fingerprint -sha256 > "$f.fingerprint"
+            fi
+            test -s "$f.fingerprint"
+          done
+          cmp previous/OpenReader-rc14-${{ matrix.edition }}-signed.apk.fingerprint app/build/outputs/apk/release/OpenLekt-rc17-${{ matrix.edition }}-signed.apk.fingerprint
+          python3 app/apk_sizes.py app/build/outputs/apk/release/OpenLekt-rc17-${{ matrix.edition }}-signed.apk
+      - name: Confirm release flags and contents
+        run: |
+          apk=app/build/outputs/apk/release/OpenLekt-rc17-${{ matrix.edition }}-signed.apk
+          check="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$check" manifest debuggable "$apk")" = false
+          test "$("$check" manifest application-id "$apk")" = com.openreader
+          test "$("$check" manifest version-code "$apk")" -gt 793
+          "$check" apk summary "$apk"
+          "$check" manifest permissions "$apk"
+          "$check" manifest print "$apk" | grep -E 'allowBackup|fullBackupContent|usesCleartextTraffic|dataExtractionRules'
+          unzip -p "$apk" assets/dependency_notices.txt > "$RUNNER_TEMP/notices.txt"
+          wc -c "$RUNNER_TEMP/notices.txt"
+          grep -q 'Apache Commons Codec' "$RUNNER_TEMP/notices.txt"
+          gradle :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/graph.txt"
+          python3 app/check_edition.py "$apk" "$RUNNER_TEMP/graph.txt" "${{ matrix.edition }}"
+          grep -q 'org.apache.logging.log4j:log4j-api' "$RUNNER_TEMP/notices.txt"
+          if unzip -Z1 "$apk" | grep -Ei '([.]p12|[.]jks|[.]keystore|[.]pem|[.]key|google-services[.]json|local[.]properties)$'; then exit 1; fi
+          sha256sum "$apk"
+          python3 - "$apk" <<'PY'
+          import sys,zipfile,struct
+          z=zipfile.ZipFile(sys.argv[1])
+          for f in z.namelist():
+              if f.startswith(('lib/arm64-v8a/','lib/x86_64/')) and f.endswith('.so'):
+                  b=z.read(f)
+                  o=struct.unpack_from('<Q',b,32)[0]
+                  step,n=struct.unpack_from('<HH',b,54)
+                  align=min(struct.unpack_from('<Q',b,i+48)[0] for i in range(o,o+step*n,step) if struct.unpack_from('<I',b,i)[0]==1)
+                  print('ELF',f,align)
+                  if align < 16384: print('::warning::Check 16 KB compatibility '+f)
+          PY
+          aligner=$(find "$ANDROID_HOME/build-tools" -name zipalign | sort -V | tail -1)
+          "$aligner" -c -P 16 4 "$apk" || echo "::warning::Check APK alignment"
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
-          name: OpenReader-debug
-          path: app/build/outputs/apk/debug/app-debug-signed.apk
+          name: OpenLekt-rc17-${{ matrix.edition }}-${{ matrix.variant }}
+          path: app/build/outputs/apk/release/OpenLekt-rc17-${{ matrix.edition }}-signed.apk
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
-      - name: Publish versioned APK
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
-          test -n "$VERSION"
-          TAG="v$VERSION"
-          FILE="OpenReader-$VERSION.apk"
-          cp app/build/outputs/apk/debug/app-debug-signed.apk "$FILE"
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "OpenReader $VERSION" --notes "Настройки оформления чтения: цвета страниц, размер текста, интервал и поля. Независимая тема приложения." --prerelease --target "${GITHUB_SHA}"
-          fi
-          gh release upload "$TAG" "$FILE" --clobber
