@@ -40,7 +40,7 @@ internal fun PdfFlow(file: File, document: String?, page: Int, count: Int,
     val style = profile.style
     val font = readingFamily(profile.font, prefs.getString("custom_reader_font_path", "").orEmpty())
     var size by remember { mutableFloatStateOf(pdf.getFloat("flow_size",profile.size).coerceIn(12f,32f)) }
-    var join by remember { mutableStateOf(pdf.getBoolean("join_$document",false)) }
+    var join by remember { mutableStateOf(pdf.getBoolean("join_$document",true)) }
     var options by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     var book by remember(file) { mutableStateOf<ScanBook?>(null) }
@@ -50,13 +50,14 @@ internal fun PdfFlow(file: File, document: String?, page: Int, count: Int,
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { cacheError = true }
     }
+    var task by remember(page) { mutableStateOf<Job?>(null) }
     var notice by remember { mutableStateOf(true) }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = style.background, contentColor = style.foreground) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(close, Modifier.weight(1f).testTag("pdfOriginal")) { Text(uiString(R.string.pdf_original)) }
-                    TextButton({ options = true }, enabled = book != null, modifier = Modifier.testTag("ocrTools")) { Text("OCR") }
+                    TextButton({ options = true }, enabled = book != null && task == null, modifier = Modifier.testTag("ocrTools")) { Text("OCR") }
                     for (step in listOf(-1,1)) TextButton({
                         size = (size + step).coerceIn(12f,32f)
                         pdf.edit().putFloat("flow_size",size).apply()
@@ -71,8 +72,8 @@ internal fun PdfFlow(file: File, document: String?, page: Int, count: Int,
                     var attempted by remember { mutableStateOf(false) }
                     var recognized by remember { mutableStateOf(false) }
                     val scope = rememberCoroutineScope()
-                    var task by remember { mutableStateOf<Job?>(null) }
-                    LaunchedEffect(file,page,book,cacheError) {
+                    LaunchedEffect(file,page,book,cacheError,join,notice) {
+                        if (notice) return@LaunchedEffect
                         val cache = book
                         if (cache == null && !cacheError) return@LaunchedEffect
                         try {
@@ -80,7 +81,7 @@ internal fun PdfFlow(file: File, document: String?, page: Int, count: Int,
                                 openTextPdf(context,file).use { doc ->
                                     val cached = cache?.cached(doc,page)
                                     if (cached != null) cached to true
-                                    else (initial?.takeIf { revision == 0 } ?: pageLayer(doc,page)) to false
+                                    else (initial?.takeIf { revision == 0 && !join } ?: pageLayer(doc,page,join)) to false
                                 }
                             }
                             raw = loaded.first
@@ -124,7 +125,7 @@ internal fun PdfFlow(file: File, document: String?, page: Int, count: Int,
                                 }
                             }
                             else -> {
-                                val shown = remember(value,join) { if (join) joinProseLines(value) else value }
+                                val shown = remember(value,join,recognized) { if (join && recognized) joinProseLines(value) else value }
                                 val slot = document?.let { "flowScroll_${it}_${page}_${size}_$join" }
                                 val scroll = rememberScrollState(if (slot == null) 0 else pdf.getInt(slot,0))
                                 DisposableEffect(scroll,slot) {

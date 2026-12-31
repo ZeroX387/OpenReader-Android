@@ -173,6 +173,8 @@ class PdfLoadTest {
             }
             val oldStart = elapsedRealtime()
             val expected = openTextPdf(context, file).use { doc ->
+                assertEquals(pageLayer(doc,299).filterNot { it.isWhitespace() },
+                    pageLayer(doc,299,true).filterNot { it.isWhitespace() })
                 val stripper = PDFTextStripper()
                 (1..doc.numberOfPages).filter {
                     stripper.startPage = it

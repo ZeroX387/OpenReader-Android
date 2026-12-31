@@ -9,11 +9,12 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.*
 
-internal fun pageLayer(doc: PDDocument, page: Int): String {
+internal fun pageLayer(doc: PDDocument, page: Int, join: Boolean = false): String {
     check(doc.currentAccessPermission.canExtractContent())
     return PDFTextStripper().apply {
         startPage = page + 1
         endPage = page + 1
+        if (join) { lineSeparator = " "; paragraphEnd = "\n" }
     }.getText(doc).trim().also { require(it.length <= 200000) }
 }
 
@@ -59,23 +60,26 @@ internal class ScanBook private constructor(private val root: File) {
             var failed = 0
             var prepared = false
             withScanRenderer(file) { renderer ->
-            for (i in 0 until doc.numberOfPages) {
-                ensureActive()
-                try {
-                    if (cached(doc,i) == null && pageLayer(doc,i).isBlank()) {
-                        if (russian && !prepared) {
-                            prepareRussianModel(context, download)
-                            prepared = true
+                for (i in 0 until doc.numberOfPages) {
+                    ensureActive()
+                    if (cached(doc,i) == null) {
+                        val blank = try { pageLayer(doc,i).isBlank() }
+                            catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { failed++; false }
+                        if (blank) {
+                            if (russian && !prepared) {
+                                prepareRussianModel(context, download)
+                                prepared = true
+                            }
+                            val value = try { recognizePermittedPage(context,renderer,i,russian,doc) }
+                                catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { "" }
+                            ensureActive()
+                            if (value.isBlank() || value.length > 200000) failed++ else save(i,value)
                         }
-                        val value = recognizePermittedPage(context,renderer,i,russian,doc)
-                        ensureActive()
-                        if (value.isBlank()) failed++ else save(i,value)
                     }
-                } catch (e: CancellationException) { throw e }
-                  catch (e: java.io.IOException) { throw e }
-                  catch (_: Exception) { failed++ }
-                progress(i+1,failed)
-            }
+                    progress(i+1,failed)
+                }
             }
         }
     }
