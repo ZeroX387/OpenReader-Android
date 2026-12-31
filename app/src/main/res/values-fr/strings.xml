@@ -336,6 +336,6 @@
     <string name="support_update">Obtenez les mises à jour auprès de la même source. Installez la même édition sans désinstaller OpenLekt.</string>
     <string name="support_copy">Copier l’adresse e-mail</string>
     <string name="support_copied">Adresse copiée</string>
-    <string name="support_mail">Ouvrir la messagerie</string>
+    <string name="support_mail">Ouvrir le brouillon du courriel</string>
     <string name="support_missing">Aucune messagerie disponible. Copiez le texte et l’adresse.</string>
 </resources>

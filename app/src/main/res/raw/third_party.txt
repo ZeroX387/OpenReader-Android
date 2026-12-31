@@ -1,4 +1,4 @@
-OpenLekt 0.4.20-rc17
+OpenLekt 0.4.20-rc18
 Third-party components and acknowledgements
 
 AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines, Apache POI 5.5.1, PDFBox Android 2.0.27.0,

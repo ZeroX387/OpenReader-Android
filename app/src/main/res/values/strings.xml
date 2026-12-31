@@ -335,6 +335,6 @@
     <string name="support_update">Get updates from the source of your installed version. Keep the same edition and install over the current app.</string>
     <string name="support_copy">Copy email address</string>
     <string name="support_copied">Email address copied</string>
-    <string name="support_mail">Open email app</string>
+    <string name="support_mail">Open email draft</string>
     <string name="support_missing">No email app available. Copy the text and address to use elsewhere.</string>
 </resources>

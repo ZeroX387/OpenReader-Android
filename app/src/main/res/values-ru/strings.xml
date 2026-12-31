@@ -337,6 +337,6 @@
     <string name="support_update">Обновления берите там, где получили приложение. Выберите ту же версию Phone или E-Ink и установите поверх текущей.</string>
     <string name="support_copy">Копировать адрес</string>
     <string name="support_copied">Адрес скопирован</string>
-    <string name="support_mail">Открыть почту</string>
+    <string name="support_mail">Открыть черновик письма</string>
     <string name="support_missing">Почта недоступна. Скопируйте текст и адрес, чтобы написать позже.</string>
 </resources>

@@ -336,6 +336,6 @@
     <string name="support_update">Obtén las actualizaciones del mismo origen. Instala la misma edición sobre la aplicación actual.</string>
     <string name="support_copy">Copiar correo electrónico</string>
     <string name="support_copied">Dirección copiada</string>
-    <string name="support_mail">Abrir correo</string>
+    <string name="support_mail">Abrir borrador de correo</string>
     <string name="support_missing">No hay aplicación de correo disponible. Copia el texto y la dirección.</string>
 </resources>

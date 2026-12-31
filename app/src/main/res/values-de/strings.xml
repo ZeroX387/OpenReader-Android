@@ -335,6 +335,6 @@
     <string name="support_update">Beziehen Sie Updates aus derselben Quelle. Installieren Sie dieselbe Variante über die vorhandene App.</string>
     <string name="support_copy">E-Mail-Adresse kopieren</string>
     <string name="support_copied">Adresse kopiert</string>
-    <string name="support_mail">E-Mail-App öffnen</string>
+    <string name="support_mail">E-Mail-Entwurf öffnen</string>
     <string name="support_missing">Keine E-Mail-App verfügbar. Kopieren Sie Text und Adresse.</string>
 </resources>

@@ -334,6 +334,6 @@
     <string name="support_update">请从原渠道获取更新，选择相同版本并覆盖安装。</string>
     <string name="support_copy">复制邮箱地址</string>
     <string name="support_copied">地址已复制</string>
-    <string name="support_mail">打开邮件应用</string>
+    <string name="support_mail">打开邮件草稿</string>
     <string name="support_missing">邮件应用不可用。请复制文本和地址。</string>
 </resources>
