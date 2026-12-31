@@ -3,7 +3,10 @@ package com.openreader
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
-import android.graphics.pdf.PdfDocument
+import com.tom_roush.pdfbox.pdmodel.*
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.openreader.pdf.SimplePdfActivity
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -381,24 +384,36 @@ class LibraryEntryTest {
             waitText("● Chapter 9")
         }
         val pdf = File(context.filesDir, "keys.pdf")
-        val doc = PdfDocument()
-        try {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context)
+        PDDocument().use { doc ->
             for (number in 1..64) {
-                val page = doc.startPage(PdfDocument.PageInfo.Builder(if (number % 2 == 0) 680 else 300, 450, number).create())
-                val paint = android.graphics.Paint()
-                if (number == 1) {
-                    paint.textSize = 6f
-                    page.canvas.drawText(prose,10f,40f,paint)
-                } else if (number == 3) {
-                    page.canvas.drawText("Left column",10f,40f,paint)
-                    page.canvas.drawText("Right column",170f,40f,paint)
-                } else if (number != 2) page.canvas.drawText("Page $number", 10f, 40f, paint)
-                else page.canvas.drawBitmap(android.graphics.Bitmap.createBitmap(80, 80, android.graphics.Bitmap.Config.RGB_565), 0f, 0f, paint)
-                for (i in 0..10) page.canvas.drawLine(10f, 50f + i * 20, 280f, 50f + i * 20, paint)
-                doc.finishPage(page)
+                val page = PDPage(PDRectangle(if (number % 2 == 0) 680f else 300f,450f))
+                doc.addPage(page)
+                PDPageContentStream(doc,page).use { out ->
+                    if (number == 2) {
+                        val bitmap = android.graphics.Bitmap.createBitmap(80,80,android.graphics.Bitmap.Config.RGB_565)
+                        out.drawImage(JPEGFactory.createFromImage(doc,bitmap),0f,0f)
+                        bitmap.recycle()
+                    } else {
+                        out.beginText()
+                        out.setFont(PDType1Font.HELVETICA,6f)
+                        out.newLineAtOffset(20f,370f)
+                        if (number == 3) {
+                            out.showText("Left column")
+                            out.newLineAtOffset(150f,0f)
+                            out.showText("Right column")
+                        } else out.showText(if (number == 1) prose else "Page $number")
+                        out.endText()
+                    }
+                    for (i in 0..10) {
+                        out.moveTo(20f,120f+i*20)
+                        out.lineTo(270f,120f+i*20)
+                        out.stroke()
+                    }
+                }
             }
-            pdf.outputStream().use { doc.writeTo(it) }
-        } finally { doc.close() }
+            doc.save(pdf)
+        }
         context.getSharedPreferences("shared_books", 0).edit().putString("pdf-fixture", pdf.canonicalPath).commit()
         val pdfUri = Uri.parse("content://${context.packageName}.bookshare/pdf-fixture")
         context.contentResolver.openInputStream(pdfUri)!!.use { assertEquals(37, it.read()) }
