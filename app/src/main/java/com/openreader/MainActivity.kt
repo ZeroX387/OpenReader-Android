@@ -2925,7 +2925,7 @@ https://developers.google.com/ml-kit/android-data-disclosure""")
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (BuildConfig.STORE) {
-                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(monochrome,role=Role.Switch) { enabled ->
+                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(monochrome,role=androidx.compose.ui.semantics.Role.Switch) { enabled ->
                                 storeInk.value = enabled
                                 prefs.edit().putBoolean("store_ink",enabled).apply()
                                 if (!prefs.contains("page_fold")) folds = !enabled
