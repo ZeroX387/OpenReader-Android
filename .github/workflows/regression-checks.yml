@@ -148,6 +148,12 @@ jobs:
               grep -F 'OK (1 test)' "$RUNNER_TEMP/open.txt" || { echo "PROFILE_FAILED $format"; profiles_ok=0; }
             done
             test "$profiles_ok" = 1
+            # Batch teardown can leave Pixel Launcher in an ANR on API 30.
+            # Keep the clean emulator on Settings while removing instrumented packages.
+            adb shell am start -W -a android.settings.SETTINGS
+            if [ "${{ matrix.api }}" = 30 ]; then
+              adb shell am force-stop com.google.android.apps.nexuslauncher
+            fi
             adb uninstall com.openreader.test
             adb uninstall com.openreader
             if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then adb shell wm size reset; adb shell wm density reset; fi
