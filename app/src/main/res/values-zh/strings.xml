@@ -40,7 +40,7 @@
     <string name="ui_remove_book">"移除图书？"</string>
     <string name="ui_remove">"移除"</string>
     <string name="ui_update_available">"有可用更新"</string>
-    <string name="ui_a_new_version_of_openreader_is_available_downloa">"有新版 OpenReader，下载 APK 吗？"</string>
+    <string name="ui_a_new_version_of_openreader_is_available_downloa">"有新版 OpenLekt，下载 APK 吗？"</string>
     <string name="ui_download">"下载"</string>
     <string name="ui_later">"稍后"</string>
     <string name="ui_got_it">"知道了"</string>
@@ -54,7 +54,7 @@
     <string name="ui_show_more_remaining">"显示更多 · 剩余"</string>
     <string name="ui_book_position">"书中位置"</string>
     <string name="ui_original_word">"原文"</string>
-    <string name="ui_new_in_openreader">"OpenReader 新功能"</string>
+    <string name="ui_new_in_openreader">"OpenLekt 新功能"</string>
     <string name="ui_local_corrections">"局部修改"</string>
     <string name="ui_throughout_the_book">全部匹配项</string>
     <string name="ui_read">"阅读"</string>
@@ -141,7 +141,7 @@
     <string name="nav_appearance">外观</string>
     <string name="nav_light">浅色</string>
     <string name="nav_dark">深色</string>
-    <string name="nav_updates">OpenReader 更新</string>
+    <string name="nav_updates">OpenLekt 更新</string>
     <string name="nav_check">检查更新</string>
     <string name="nav_unchecked">尚未检查</string>
     <string name="nav_contents">目录</string>

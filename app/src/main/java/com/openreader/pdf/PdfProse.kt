@@ -51,7 +51,13 @@ private suspend fun importProse(context: Context, file: File, uri: Uri): Reading
             text.append('\uFFFC').append('\n')
         } finally { bitmap.recycle() }
     }
-    openTextPdf(context,file).use { doc ->
+    return openTextPdf(context,file).use { doc ->
+        require(doc.currentAccessPermission.canExtractContent() && doc.numberOfPages in 1..2000)
+        val cacheKey = if (!doc.isEncrypted && file.length() in 1L..16_777_216L)
+            "pdf-prose:" + uri + ":" + file.inputStream().use(::digestId) else null
+        job.ensureActive()
+        ReaderSessionCache.get(cacheKey)?.let { return@use it }
+
         withScanRenderer(file) { renderer ->
             ProseStripper({ job.ensureActive() }) { n, raw, image ->
                 val prose = raw.replace('\u00a0',' ').replace(Regex("[ \\t]+")," ").trim()
@@ -77,6 +83,9 @@ private suspend fun importProse(context: Context, file: File, uri: Uri): Reading
         }
         val key = uri.toString().hashCode()
         context.getSharedPreferences("pdf_progress",0).edit().putInt("pages_$key",doc.numberOfPages).apply()
+        val prose = text.toString()
+        ReadingDocument(prose, sourceFormat="pdf", resources=images,
+            blocks=(paragraphBlocks(prose)+blocks).sortedBy { it.range.start }
+        ).also { ReaderSessionCache.put(cacheKey,it) }
     }
-    return ReadingDocument(text.toString(),sourceFormat="pdf",blocks=(paragraphBlocks(text.toString())+blocks).sortedBy { it.range.start })
 }

@@ -12,7 +12,7 @@
         android:usesCleartextTraffic="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:label="OpenReader"
+        android:label="OpenLekt"
         android:icon="@drawable/openreader_icon"
         android:roundIcon="@drawable/openreader_icon"
         android:supportsRtl="true"

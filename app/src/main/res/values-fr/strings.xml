@@ -40,7 +40,7 @@
     <string name="ui_remove_book">"Retirer le livre ?"</string>
     <string name="ui_remove">"Retirer"</string>
     <string name="ui_update_available">"Mise à jour disponible"</string>
-    <string name="ui_a_new_version_of_openreader_is_available_downloa">"Nouvelle version d’OpenReader disponible. Télécharger l’APK ?"</string>
+    <string name="ui_a_new_version_of_openreader_is_available_downloa">"Nouvelle version d’OpenLekt disponible. Télécharger l’APK ?"</string>
     <string name="ui_download">"Télécharger"</string>
     <string name="ui_later">"Plus tard"</string>
     <string name="ui_got_it">"Compris"</string>
@@ -54,7 +54,7 @@
     <string name="ui_show_more_remaining">"Afficher plus · reste"</string>
     <string name="ui_book_position">"Position dans le livre"</string>
     <string name="ui_original_word">"Mot initial"</string>
-    <string name="ui_new_in_openreader">"Nouveautés d’OpenReader"</string>
+    <string name="ui_new_in_openreader">"Nouveautés d’OpenLekt"</string>
     <string name="ui_local_corrections">"Corrections locales"</string>
     <string name="ui_throughout_the_book">Toutes les occurrences</string>
     <string name="ui_read">"Lire"</string>
@@ -143,7 +143,7 @@
     <string name="nav_appearance">Apparence</string>
     <string name="nav_light">Clair</string>
     <string name="nav_dark">Sombre</string>
-    <string name="nav_updates">Mises à jour d’OpenReader</string>
+    <string name="nav_updates">Mises à jour d’OpenLekt</string>
     <string name="nav_check">Vérifier les mises à jour</string>
     <string name="nav_unchecked">Pas encore vérifié</string>
     <string name="nav_contents">Table des matières</string>
@@ -333,7 +333,7 @@
     <string name="support_docs">Fichiers, confidentialité et aide</string>
     <string name="support_data">Ouvrez les livres que vous êtes autorisé à utiliser. Les corrections et les positions restent sur cet appareil. Vous choisissez la destination des exports. Les modules linguistiques peuvent nécessiter un téléchargement. Certains composants peuvent envoyer des mesures techniques.</string>
     <string name="support_feedback">Indiquez le format et le résultat attendu. Vérifiez le brouillon avant de l’envoyer dans votre messagerie.</string>
-    <string name="support_update">Obtenez les mises à jour auprès de la même source. Installez la même édition sans désinstaller OpenReader.</string>
+    <string name="support_update">Obtenez les mises à jour auprès de la même source. Installez la même édition sans désinstaller OpenLekt.</string>
     <string name="support_copy">Copier l’adresse e-mail</string>
     <string name="support_copied">Adresse copiée</string>
     <string name="support_mail">Ouvrir la messagerie</string>

@@ -40,7 +40,7 @@
     <string name="ui_remove_book">"本を削除しますか？"</string>
     <string name="ui_remove">"削除"</string>
     <string name="ui_update_available">"更新があります"</string>
-    <string name="ui_a_new_version_of_openreader_is_available_downloa">"OpenReader の新しいバージョンがあります。APK をダウンロードしますか？"</string>
+    <string name="ui_a_new_version_of_openreader_is_available_downloa">"OpenLekt の新しいバージョンがあります。APK をダウンロードしますか？"</string>
     <string name="ui_download">"ダウンロード"</string>
     <string name="ui_later">"後で"</string>
     <string name="ui_got_it">"了解"</string>
@@ -54,7 +54,7 @@
     <string name="ui_show_more_remaining">"さらに表示 · 残り"</string>
     <string name="ui_book_position">"本の中の位置"</string>
     <string name="ui_original_word">"元の単語"</string>
-    <string name="ui_new_in_openreader">"OpenReader の新機能"</string>
+    <string name="ui_new_in_openreader">"OpenLekt の新機能"</string>
     <string name="ui_local_corrections">"個別の修正"</string>
     <string name="ui_throughout_the_book">一致するすべての箇所</string>
     <string name="ui_read">"読む"</string>
@@ -141,7 +141,7 @@
     <string name="nav_appearance">外観</string>
     <string name="nav_light">ライト</string>
     <string name="nav_dark">ダーク</string>
-    <string name="nav_updates">OpenReader の更新</string>
+    <string name="nav_updates">OpenLekt の更新</string>
     <string name="nav_check">更新を確認</string>
     <string name="nav_unchecked">未確認</string>
     <string name="nav_contents">目次</string>
