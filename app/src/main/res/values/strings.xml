@@ -317,4 +317,11 @@
     <string name="pdf_flow_note">Text only. Tables and columns may appear out of order. Check the original.</string>
     <string name="pdf_join">Join lines</string>
     <string name="pdf_original">Original PDF</string>
+    <string name="word_web">This file contains a web page. Download the book itself and add that file.</string>
+    <string name="pdf_batch">OCR for pages without text · start or resume</string>
+    <string name="pdf_warning">Recognition can make mistakes. Results are stored on this device. Failed pages are skipped and retried on resume. Keep this window open.</string>
+    <string name="pdf_ocr_options">OCR options</string>
+    <string name="pdf_clear_ocr">Remove OCR results</string>
+    <string name="pdf_retry">Recognize this page again</string>
+    <string name="pdf_latin">Latin script</string>
 </resources>

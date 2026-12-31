@@ -318,4 +318,11 @@
     <string name="pdf_flow_note">Solo texto. Las tablas y columnas pueden perder el orden. Consulta el original.</string>
     <string name="pdf_join">Unir líneas</string>
     <string name="pdf_original">PDF original</string>
+    <string name="word_web">El archivo contiene una página web. Descarga el libro y añade ese archivo.</string>
+    <string name="pdf_batch">Iniciar o continuar OCR de páginas sin texto</string>
+    <string name="pdf_warning">Puede haber errores. Resultados locales. Al continuar se reintentan las páginas omitidas. Mantén abierta la ventana.</string>
+    <string name="pdf_ocr_options">Reconocimiento</string>
+    <string name="pdf_clear_ocr">Eliminar resultados OCR</string>
+    <string name="pdf_retry">Reconocer de nuevo</string>
+    <string name="pdf_latin">Alfabeto latino</string>
 </resources>

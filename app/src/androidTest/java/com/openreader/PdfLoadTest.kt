@@ -133,6 +133,43 @@ class PdfLoadTest {
                 assertTrue(result.contains("Солнечный день", ignoreCase = true))
                 check(runCatching { installRussianModel(context, byteArrayOf(1).inputStream()) }.isFailure)
                 prepareRussianModel(context, false)
+                if (offline) {
+                    val mixed = File(context.cacheDir,"batch.pdf")
+                    try {
+                        openTextPdf(context,file).use { source ->
+                            PDDocument().use { target ->
+                                listOf(20,1,20).forEach { target.importPage(source.getPage(it)) }
+                                target.save(mixed)
+                            }
+                        }
+                        val cache = ScanBook.forFile(context,mixed)
+                        cache.clear()
+                        val stopped = runCatching {
+                            cache.run(context,mixed,true,false) { i, failures ->
+                                check(failures == 0)
+                                if (i == 1) throw kotlinx.coroutines.CancellationException("stop")
+                            }
+                        }
+                        check(stopped.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+                        val restored = ScanBook.forFile(context,mixed)
+                        openTextPdf(context,mixed).use {
+                            check(restored.cached(it,0)?.contains("Солнечный день",true) == true)
+                            check(restored.cached(it,2) == null)
+                        }
+                        var progress = 0
+                        restored.run(context,mixed,true,false) { i, failures ->
+                            check(failures == 0)
+                            progress = i
+                        }
+                        check(progress == 3)
+                        openTextPdf(context,mixed).use {
+                            check(restored.cached(it,1) == null)
+                            check(restored.cached(it,2)?.contains("Солнечный день",true) == true)
+                        }
+                        restored.clear()
+                        Log.i("ORMeasure","Offline batch OCR cancellation, resume and text layer skip OK")
+                    } finally { mixed.delete() }
+                }
             }
             val oldStart = elapsedRealtime()
             val expected = openTextPdf(context, file).use { doc ->
@@ -161,6 +198,9 @@ class PdfLoadTest {
                 doc.save(file)
             }
             assertThrows(InvalidPasswordException::class.java) { openTextPdf(context, file).close() }
+            assertThrows(InvalidPasswordException::class.java) {
+                runBlocking { ScanBook.forFile(context,file).run(context,file,false,false) { _,_ -> } }
+            }
         } finally { file.delete() }
     }
 }

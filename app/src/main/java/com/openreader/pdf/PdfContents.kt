@@ -103,7 +103,7 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
                                     attempted = false
                                     scan = scope.launch {
                                         try {
-                                            ocr = scanPage(context, file, page, russian, russian && !installed).takeIf { it.isNotBlank() }
+                                            ocr = ScanBook.forFile(context,file).single(context, file, page, russian, russian && !installed).takeIf { it.isNotBlank() }
                                         } catch (e: CancellationException) { throw e }
                                           catch (_: Exception) { ocr = null }
                                         installed = russianModel(context).isFile

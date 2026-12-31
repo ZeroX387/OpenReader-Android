@@ -316,4 +316,11 @@
     <string name="pdf_flow_note">文字のみ。表や段組みの順序が異なる場合があります。原文をご確認ください。</string>
     <string name="pdf_join">行を結合</string>
     <string name="pdf_original">元の PDF</string>
+    <string name="word_web">ウェブページが保存されています。書籍本体をダウンロードして追加してください。</string>
+    <string name="pdf_batch">文字のないページの認識を開始・再開</string>
+    <string name="pdf_warning">誤認識の可能性があります。結果は端末に保存され、再開時に失敗したページを再試行します。画面は閉じないでください。</string>
+    <string name="pdf_ocr_options">文字認識</string>
+    <string name="pdf_clear_ocr">認識結果を削除</string>
+    <string name="pdf_retry">このページを再認識</string>
+    <string name="pdf_latin">ラテン文字</string>
 </resources>

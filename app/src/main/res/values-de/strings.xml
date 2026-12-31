@@ -317,4 +317,11 @@
     <string name="pdf_flow_note">Nur Text. Tabellen und Spalten können vertauscht sein. Original prüfen.</string>
     <string name="pdf_join">Zeilen verbinden</string>
     <string name="pdf_original">Original-PDF</string>
+    <string name="word_web">Diese Datei ist eine Webseite. Laden Sie das Buch herunter und fügen Sie es hinzu.</string>
+    <string name="pdf_batch">OCR für Seiten ohne Text starten oder fortsetzen</string>
+    <string name="pdf_warning">Fehler sind möglich. Ergebnisse bleiben auf dem Gerät. Übersprungene Seiten werden erneut geprüft. Fenster offen lassen.</string>
+    <string name="pdf_ocr_options">Texterkennung</string>
+    <string name="pdf_clear_ocr">OCR-Ergebnisse löschen</string>
+    <string name="pdf_retry">Seite erneut erkennen</string>
+    <string name="pdf_latin">Lateinische Schrift</string>
 </resources>

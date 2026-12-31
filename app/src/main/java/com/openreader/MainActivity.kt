@@ -1731,23 +1731,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val readerFontFamily = readingFamily(selectedFont, customFontPath)
                         // Material3 Text merges its style with LocalTextStyle.current.
                         // Pagination must measure the exact same effective style that Text renders.
-                        val readerTextStyle = LocalTextStyle.current.merge(
-                            TextStyle(
-                                fontFamily = readerFontFamily,
-                                fontSize = fontSize.sp,
-                                lineHeight = (fontSize * readerSpacing).sp,
-                                textAlign = when (textAlignment) {
-                                    "start" -> TextAlign.Start
-                                    "center" -> TextAlign.Center
-                                    "end" -> TextAlign.End
-                                    else -> TextAlign.Justify
-                                },
-                                lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
-                                hyphens = if (hyphenationEnabled) androidx.compose.ui.text.style.Hyphens.Auto
-                                    else androidx.compose.ui.text.style.Hyphens.None,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false)
-                            )
-                        )
+                        val readerTextStyle = bookTextStyle(readerFontFamily, fontSize, readerSpacing, textAlignment, hyphenationEnabled)
                         // Wait until the window dimensions settle (system bars, keyboard,
                         // split-screen and returning from Recents can all resize the reader).
                         var stableBounds by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -3155,3 +3139,24 @@ internal fun readingFamily(selectedFont: String, customFontPath: String): FontFa
             else -> FontFamily.Serif
         }
     }
+
+
+@Composable
+internal fun bookTextStyle(readerFontFamily: FontFamily, fontSize: Float, readerSpacing: Float,
+                           textAlignment: String, hyphenationEnabled: Boolean): TextStyle = LocalTextStyle.current.merge(
+    TextStyle(
+        fontFamily = readerFontFamily,
+        fontSize = fontSize.sp,
+        lineHeight = (fontSize * readerSpacing).sp,
+        textAlign = when (textAlignment) {
+            "start" -> TextAlign.Start
+            "center" -> TextAlign.Center
+            "end" -> TextAlign.End
+            else -> TextAlign.Justify
+        },
+        lineBreak = androidx.compose.ui.text.style.LineBreak.Paragraph,
+        hyphens = if (hyphenationEnabled) androidx.compose.ui.text.style.Hyphens.Auto
+            else androidx.compose.ui.text.style.Hyphens.None,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+)
