@@ -371,6 +371,9 @@ class LibraryEntryTest {
             ui.onNodeWithTag("pdfRead").performClick()
             ui.waitUntil(30000) { ui.onAllNodesWithTag("pdfText").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithTag("pdfText").assertTextContains("Page 1",substring=true)
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN)
+            android.os.SystemClock.sleep(1000)
+            android.util.Log.i("ORMeasure", "FlowKey page=" + pages.getInt(pageKey,-1))
             ui.onNodeWithTag("pdfOriginal").performClick()
             scenario.onActivity { assertEquals(baseline,it.viewportSnapshot) }
             pdfOptions()

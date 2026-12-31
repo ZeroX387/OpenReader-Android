@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686", "feature/profiles-687", "feature/beta-688", "fix/large-word-689" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686", "feature/profiles-687", "feature/beta-688", "fix/large-word-689", "feature/pdf-reading-690" ]
 
 permissions:
   contents: read
