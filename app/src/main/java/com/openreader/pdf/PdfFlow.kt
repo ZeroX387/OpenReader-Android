@@ -18,6 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.openreader.R
+import com.openreader.ReaderKeys
+import com.openreader.PAGE_KEYS
+import com.openreader.REVERSE_PAGE_KEYS
+import com.openreader.localScope
+import com.openreader.ProfileDialog
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import com.openreader.ReadingProfile
 import com.openreader.readingFamily
 import com.openreader.uiString
@@ -31,15 +38,25 @@ internal fun joinProseLines(source: String) = source.replace(
 )
 
 @Composable
-internal fun PdfFlow(file: File, document: String?, page: Int, count: Int,
+internal fun PdfFlow(file: File, uri: String, document: String?, page: Int, count: Int,
                      close: () -> Unit, go: (Int) -> Unit, initial: String? = null) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("openreader", Context.MODE_PRIVATE) }
     val pdf = remember { context.getSharedPreferences("pdf_progress", Context.MODE_PRIVATE) }
-    val profile = remember { ReadingProfile.load(prefs, null) }
+    val own = remember(uri) { localScope(uri) }
+    var personal by remember(uri) { mutableStateOf(prefs.contains(own + "font_size")) }
+    var profile by remember(uri) { mutableStateOf(ReadingProfile.load(prefs,null,if (personal) own else "")) }
+    var editing by remember { mutableStateOf(false) }
     val style = profile.style
-    val font = readingFamily(profile.font, prefs.getString("custom_reader_font_path", "").orEmpty())
-    var size by remember { mutableFloatStateOf(pdf.getFloat("flow_size",profile.size).coerceIn(12f,32f)) }
+    val fontPath = prefs.getString((if (personal) own else "") + "custom_reader_font_path","").orEmpty()
+    val font = readingFamily(profile.font,fontPath)
+    val size = profile.size
+    fun save(next: ReadingProfile) {
+        next.write(prefs,scope = own)
+        prefs.edit().putString(own + "custom_reader_font_path",fontPath).apply()
+        personal = true
+        profile = next
+    }
     var join by remember { mutableStateOf(pdf.getBoolean("join_$document",true)) }
     var options by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
@@ -53,14 +70,17 @@ internal fun PdfFlow(file: File, document: String?, page: Int, count: Int,
     var task by remember(page) { mutableStateOf<Job?>(null) }
     var notice by remember { mutableStateOf(true) }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        if (editing) ProfileDialog(prefs,profile,fontPath,{ editing = false }) {
+            save(it)
+            editing = false
+        }
         Surface(Modifier.fillMaxSize(), color = style.background, contentColor = style.foreground) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(close, Modifier.weight(1f).testTag("pdfOriginal")) { Text(uiString(R.string.pdf_original)) }
                     TextButton({ options = true }, enabled = book != null && task == null, modifier = Modifier.testTag("ocrTools")) { Text("OCR") }
                     for (step in listOf(-1,1)) TextButton({
-                        size = (size + step).coerceIn(12f,32f)
-                        pdf.edit().putFloat("flow_size",size).apply()
+                        save(profile.copy(size = (size + step).coerceIn(12f,32f)))
                     }, enabled = size + step in 12f..32f) { Text(if (step < 0) "A−" else "A+") }
                 }
                 if (options) book?.let { cache ->
@@ -89,11 +109,33 @@ internal fun PdfFlow(file: File, document: String?, page: Int, count: Int,
                         } catch (e: CancellationException) { throw e }
                         catch (_: Exception) { error = true }
                     }
+                    val slot = document?.let { "flowScroll_${it}_${page}_${size}_$join" }
+                    val scroll = rememberScrollState(if (slot == null) 0 else pdf.getInt(slot,0))
+                    FlowKeys(!notice && !options && !editing && task == null && raw != null) { delta ->
+                        val start = scroll.value
+                        if (!raw.isNullOrBlank() && (if (delta > 0) scroll.canScrollForward else scroll.canScrollBackward)) {
+                            val step = (scroll.viewportSize * .9f).toInt().coerceAtLeast(1)
+                            scope.launch { scroll.scrollTo((start + delta * step).coerceIn(0,scroll.maxValue)) }
+                        } else if (page + delta in 0 until count) go(page + delta)
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         val value = raw
                         when {
                             notice -> Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
                                 Text(uiString(R.string.pdf_flow_note))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(personal, { on ->
+                                        if (on) save(profile) else {
+                                            val editor = prefs.edit()
+                                            prefs.all.keys.filter { it.startsWith(own) }.forEach { editor.remove(it) }
+                                            editor.apply()
+                                            personal = false
+                                            profile = ReadingProfile.load(prefs,null)
+                                        }
+                                    })
+                                    Text(uiString(R.string.personal))
+                                }
+                                TextButton({ editing = true }) { Text(uiString(R.string.profiles)) }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(join, { join = it; pdf.edit().putBoolean("join_$document",it).apply() })
                                     Text(uiString(R.string.pdf_join))
@@ -126,8 +168,6 @@ internal fun PdfFlow(file: File, document: String?, page: Int, count: Int,
                             }
                             else -> {
                                 val shown = remember(value,join,recognized) { if (join && recognized) joinProseLines(value) else value }
-                                val slot = document?.let { "flowScroll_${it}_${page}_${size}_$join" }
-                                val scroll = rememberScrollState(if (slot == null) 0 else pdf.getInt(slot,0))
                                 DisposableEffect(scroll,slot) {
                                     onDispose { if (slot != null) pdf.edit().putInt(slot,scroll.value).apply() }
                                 }
@@ -207,4 +247,31 @@ private fun OcrOptions(book: ScanBook, file: File, page: Int, count: Int, close:
         confirmButton = { TextButton({ confirmDelete = false; runAction { withContext(Dispatchers.IO) { book.clear() } } }) {
             Text(uiString(R.string.ui_delete))
         } }, dismissButton = { TextButton({ confirmDelete = false }) { Text(uiString(R.string.ui_cancel)) } })
+}
+
+// A Compose Dialog owns a separate Android window. Route only the active reading window.
+@Composable
+private fun FlowKeys(enabled: Boolean, turn: (Int) -> Unit) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    val prefs = LocalContext.current.getSharedPreferences("openreader",0)
+    val active by rememberUpdatedState(enabled)
+    val action by rememberUpdatedState(turn)
+    val keys = remember { ReaderKeys() }
+    DisposableEffect(window) {
+        val previous = window.callback
+        val handler = object : android.view.Window.Callback by previous {
+            override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+                val eligible = active && window.decorView.hasWindowFocus() &&
+                    window.currentFocus?.onCheckIsTextEditor() != true &&
+                    event.hasNoModifiers() && !event.isCanceled && prefs.getBoolean(PAGE_KEYS,false)
+                return keys.route(event.deviceId,event.keyCode,event.action,event.repeatCount,
+                    eligible,prefs.getBoolean(REVERSE_PAGE_KEYS,false)) {
+                    action(it)
+                    true
+                } || previous.dispatchKeyEvent(event)
+            }
+        }
+        window.callback = handler
+        onDispose { if (window.callback === handler) window.callback = previous }
+    }
 }

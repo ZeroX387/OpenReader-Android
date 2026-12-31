@@ -204,7 +204,7 @@ class SimplePdfActivity : ComponentActivity() {
                         )
                     }
                     if (showFlow) openedPdfFile?.let { file ->
-                        PdfFlow(file, documentKey, pageIndexState.intValue, pageCount,
+                        PdfFlow(file, intent.data.toString(), documentKey, pageIndexState.intValue, pageCount,
                             close = { showFlow = false; flowSource = null }, go = { showPage(it) },
                             initial = flowSource?.takeIf { it.first == pageIndexState.intValue }?.second)
                     }

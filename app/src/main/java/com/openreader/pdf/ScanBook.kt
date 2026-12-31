@@ -18,6 +18,30 @@ internal fun pageLayer(doc: PDDocument, page: Int, join: Boolean = false): Strin
     }.getText(doc).trim().also { require(it.length <= 200000) }
 }
 
+// One page-tree walk. Pages without content streams never reach processPage.
+internal suspend fun scanTargets(doc: PDDocument, cached: (Int) -> Boolean): BooleanArray {
+    check(doc.currentAccessPermission.canExtractContent())
+    val job = currentCoroutineContext()
+    val needed = BooleanArray(doc.numberOfPages) { i ->
+        job.ensureActive()
+        !cached(i)
+    }
+    if (needed.none { it }) return needed
+    val output = java.io.StringWriter()
+    val stripper = object : PDFTextStripper() {
+        override fun processPage(page: com.tom_roush.pdfbox.pdmodel.PDPage) {
+            job.ensureActive()
+            val index = currentPageNo - 1
+            if (!needed[index]) return
+            output.buffer.setLength(0)
+            super.processPage(page)
+            needed[index] = output.buffer.isBlank()
+        }
+    }
+    stripper.writeText(doc,output)
+    return needed
+}
+
 internal class ScanBook private constructor(private val root: File) {
     companion object {
         suspend fun forFile(context: Context, file: File): ScanBook = withContext(Dispatchers.IO) {
@@ -59,11 +83,15 @@ internal class ScanBook private constructor(private val root: File) {
             check(doc.currentAccessPermission.canExtractContent())
             var failed = 0
             var prepared = false
+            val targets = try {
+                scanTargets(doc) { slot(it).let { f -> f.isFile && f.length() in 1..800000L } }
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { null } // isolate a malformed page using the original extraction path
             withScanRenderer(file) { renderer ->
                 for (i in 0 until doc.numberOfPages) {
                     ensureActive()
-                    if (cached(doc,i) == null) {
-                        val blank = try { pageLayer(doc,i).isBlank() }
+                    if (targets?.get(i) ?: (cached(doc,i) == null)) {
+                        val blank = try { targets != null || pageLayer(doc,i).isBlank() }
                             catch (e: CancellationException) { throw e }
                             catch (_: Exception) { failed++; false }
                         if (blank) {

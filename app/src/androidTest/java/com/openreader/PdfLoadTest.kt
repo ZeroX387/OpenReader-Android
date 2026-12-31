@@ -50,7 +50,10 @@ class PdfLoadTest {
             }
             val start = elapsedRealtime()
             val missing = (0 until 800).filter { pageLayer(doc,it).isBlank() }
-            Log.i("ORMeasure","Scan800 baselineMs=" + (elapsedRealtime()-start))
+            val middle = elapsedRealtime()
+            val targets = runBlocking { scanTargets(doc) { false } }
+            Log.i("ORMeasure","Scan800 baselineMs=" + (middle-start) + " singleMs=" + (elapsedRealtime()-middle))
+            assertEquals(missing,targets.indices.filter { targets[it] })
             assertEquals((0 until 800 step 4).toList(),missing)
         }
     }
@@ -189,6 +192,9 @@ class PdfLoadTest {
                         }
                         check(progress == 3)
                         openTextPdf(context,mixed).use {
+                            val input = it
+                            check(scanTargets(input) { index -> restored.cached(input,index) != null }.none { flag -> flag })
+                            check(pageLayer(input,1).contains("quiet valley"))
                             check(restored.cached(it,1) == null)
                             check(restored.cached(it,2)?.contains("Солнечный день",true) == true)
                         }

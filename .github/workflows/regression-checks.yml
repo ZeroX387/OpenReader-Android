@@ -216,7 +216,7 @@ jobs:
           fi
           adb shell am instrument -w -e viewport small -e class com.openreader.PdfLoadTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/small.txt"
           adb logcat -d -s ORMeasure:I
-          grep -F 'OK (2 tests)' "$RUNNER_TEMP/small.txt"
+          grep -F 'OK (3 tests)' "$RUNNER_TEMP/small.txt"
           if [ -d previous690 ]; then
             adb shell svc wifi enable
             adb shell svc data enable
