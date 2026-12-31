@@ -120,9 +120,15 @@ class ProseEntryTest {
             val key = book.uri.hashCode()
             val pdfPrefs = ctx.getSharedPreferences("pdf_progress",0)
             ui.waitUntil(10000) { pdfPrefs.getBoolean("original_$key",false) }
+            android.util.Log.i("ORMeasure","ProseFull resume=" + prefs.getInt("page_char_$key",0) + " source=" + pdfPrefs.getInt("page_$key",0))
             check(pdfPrefs.getInt("page_$key",0) > 0)
             check(prefs.getInt("page_char_$key",0) == expected)
             capture("original")
+            inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            await(hasTestTag("readCover"))
+            ui.onAllNodesWithTag("readCover")[0].performClick()
+            Thread.sleep(1400)
+            check(pdfPrefs.getBoolean("original_$key",false))
             inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         }
     }

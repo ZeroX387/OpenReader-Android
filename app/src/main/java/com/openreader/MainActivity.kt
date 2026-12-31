@@ -1233,7 +1233,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         val uri = pendingOriginal
         pendingOriginal = null
         if (uri != null && result.resultCode == android.app.Activity.RESULT_OK) {
-            pdfPrefs.edit().remove("original_" + uri.hashCode()).apply()
+            pdfPrefs.edit().remove("original_" + uri.hashCode()).putBoolean("fromSheet_" + uri.hashCode(),true).apply()
             currentBookUri = uri
         }
     }
@@ -1401,10 +1401,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val anchors = correctedDocument.blocks.filter { it.marker?.startsWith(com.openreader.pdf.PDF_SOURCE) == true }
                     fun pageOf(block: DocumentBlock) = block.marker!!.substringAfter(':').toInt()
                     val savedSheet = anchors.lastOrNull { it.range.start <= requested }?.let { pageOf(it) }
-                    if (sheet != savedSheet && prefs.getInt("jump_$hash",-1) < 0) {
+                    val fromSheet = pdfPrefs.getBoolean("fromSheet_$hash",false) || !prefs.contains("page_char_$hash")
+                    if (fromSheet && sheet != savedSheet && prefs.getInt("jump_$hash",-1) < 0) {
                         val target = anchors.firstOrNull { pageOf(it) >= sheet } ?: anchors.lastOrNull()
                         prefs.edit().putInt("page_char_$hash",target?.range?.start ?: 0).apply()
                     }
+                    pdfPrefs.edit().remove("fromSheet_$hash").apply()
                 }
                 content = correctedDocument.text
                 inlineStyles = correctedDocument.styles
@@ -1833,7 +1835,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             if (book.format == "pdf") sourceBlocks.filter { it.marker?.startsWith(com.openreader.pdf.PDF_SOURCE) == true }
                             else emptyList()
                         }
-                        val sheet = sheets.lastOrNull { it.range.start <= safePosition }?.marker?.substringAfter(':')?.toIntOrNull()
+                        fun sourcePage(offset: Int) = sheets.lastOrNull { it.range.start <= offset }?.marker?.substringAfter(':')?.toIntOrNull()
+                        val sheet = sourcePage(safePosition)
+                        fun saveOffset(offset: Int) {
+                            prefs.edit().putInt(positionKey,offset).apply()
+                            sourcePage(offset)?.let { pdfPrefs.edit().putInt("page_" + book.uri.hashCode(),it).apply() }
+                        }
                         LaunchedEffect(sheet,loadedBookUri) {
                             if (sheet != null && loadedBookUri == book.uri && prefs.getInt(positionKey,0) == safePosition)
                                 pdfPrefs.edit().putInt("page_" + book.uri.hashCode(),sheet).apply()
@@ -1862,7 +1869,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val speech = rememberNarrator(content, book.uri) { start, _ ->
                             if (charPosition != start) {
                                 charPosition = start
-                                prefs.edit().putInt(positionKey, start).apply()
+                                saveOffset(start)
                             }
                         }
                         if (speechMenu) SpeechMenu(speech, safePosition) { speechMenu = false }
@@ -1879,7 +1886,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             searchHighlight = null
                             charPosition = pages[target]
                             // Persist the current position without blocking the UI thread.
-                            prefs.edit().putInt(positionKey, charPosition).apply()
+                            saveOffset(charPosition)
                         }
                         var translating by remember(book.uri) { mutableStateOf(false) }
                         if (BuildConfig.HAS_TRANSLATION && translating) TranslationDialog(englishUi, content.substring(safePosition,
@@ -2149,7 +2156,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     speech.stop()
                                     charPosition = offset.coerceIn(0, content.length)
                                     searchHighlight = highlight
-                                    prefs.edit().putInt(positionKey, charPosition).apply()
+                                    saveOffset(charPosition)
                                     navigationMode = null
                                 }
                             )

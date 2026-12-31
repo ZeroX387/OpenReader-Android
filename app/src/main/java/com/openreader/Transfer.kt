@@ -161,6 +161,7 @@ internal class Transfer(context: Context, private val books: List<LocalBook>) {
                 val target = if (fixed) pdf else prefs
                 val merged = (target.marks(book.markKey, fixed) + marks).sorted()
                 actions.add {
+                    if (book.format == "pdf") fixedChanges.putBoolean("fromSheet_" + book.uri.hashCode(),true)
                     val edit = (if (fixed) fixedChanges else mainChanges).putInt(book.positionKey, position)
                     if (fixed) edit.putStringSet(book.markKey, merged.map { it.toString() }.toSet())
                     else edit.putString(book.markKey, JSONArray(merged).toString()).remove("jump_" + book.uri.hashCode())
