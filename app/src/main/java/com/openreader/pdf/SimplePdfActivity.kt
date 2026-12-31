@@ -265,7 +265,10 @@ class SimplePdfActivity : ComponentActivity() {
                                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                                     if (comic == null && openedPdfFile != null) TextButton(onClick = {
                                         showAppearanceSettings = false
-                                        showFlow = true
+                                        if (intent.getBooleanExtra(RETURN_PROSE,false)) {
+                                            setResult(android.app.Activity.RESULT_OK)
+                                            finish()
+                                        } else showFlow = true
                                     }) { Text(com.openreader.uiString(com.openreader.R.string.pdf_flow)) }
                                     TextButton(onClick = { showAppearanceSettings = false; fitInk(true) }) {
                                         Text(com.openreader.uiString(com.openreader.R.string.pdf_height))
