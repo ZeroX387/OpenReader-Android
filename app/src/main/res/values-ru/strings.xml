@@ -56,7 +56,7 @@
     <string name="ui_original_word">"Исходное слово"</string>
     <string name="ui_new_in_openreader">"Что нового в OpenReader"</string>
     <string name="ui_local_corrections">"Локальные"</string>
-    <string name="ui_throughout_the_book">"По всей книге"</string>
+    <string name="ui_throughout_the_book">Все совпадения</string>
     <string name="ui_read">"Читать"</string>
     <string name="ui_series">"Серия: "</string>
     <string name="ui_collection_alt">"Коллекция: "</string>
@@ -192,7 +192,7 @@
     <string name="rc_local_edit">Локальная правка</string>
     <string name="rc_selected_only">Только выбранное место</string>
     <string name="rc_global_edit">Заменить все</string>
-    <string name="rc_all_matches">Все совпадения в книге</string>
+    <string name="rc_all_matches">Книга или коллекция</string>
     <string name="rc_left">Слева</string>
     <string name="rc_center">По центру</string>
     <string name="rc_right">Справа</string>
@@ -244,7 +244,7 @@
     <string name="rc_local_help">Изменения в одном выбранном месте книги.</string>
     <string name="rc_global_help">Правило действует и для новых книг коллекции. Приоритет у правки одного места, затем у правила книги.</string>
     <string name="rc_empty_local">Локальных исправлений пока нет.</string>
-    <string name="rc_empty_global">Нет глобальных замен. Выберите карандаш и «Глобальная замена».</string>
+    <string name="rc_empty_global">Замен пока нет. Выберите карандаш и «Заменить все».</string>
     <string name="rc_old">Место не сохранено</string>
     <string name="rc_depth">Проверено до 12 уровней папок</string>
     <string name="rc_limit">Достигнут лимит в 10 000 книг</string>
@@ -329,4 +329,5 @@
     <string name="edit_book">Только эта книга</string>
     <string name="edit_shelf">Вся коллекция «%1$s»</string>
     <string name="edit_count">Совпадений в книге до правок</string>
+    <string name="edit_override">В этой книге продолжит действовать собственное правило для этого слова.</string>
 </resources>

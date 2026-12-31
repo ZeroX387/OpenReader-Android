@@ -56,7 +56,7 @@
     <string name="ui_original_word">"Original word"</string>
     <string name="ui_new_in_openreader">"New in OpenReader"</string>
     <string name="ui_local_corrections">"Local corrections"</string>
-    <string name="ui_throughout_the_book">"Throughout the book"</string>
+    <string name="ui_throughout_the_book">All matches</string>
     <string name="ui_read">"Read"</string>
     <string name="ui_series">"Series: "</string>
     <string name="ui_collection_alt">"Collection: "</string>
@@ -190,7 +190,7 @@
     <string name="rc_local_edit">Local correction</string>
     <string name="rc_selected_only">Selected occurrence only</string>
     <string name="rc_global_edit">Replace all</string>
-    <string name="rc_all_matches">All occurrences in the book</string>
+    <string name="rc_all_matches">Book or collection</string>
     <string name="rc_left">Left</string>
     <string name="rc_center">Center</string>
     <string name="rc_right">Right</string>
@@ -242,7 +242,7 @@
     <string name="rc_local_help">Changes at one selected location.</string>
     <string name="rc_global_help">Rules apply to current and future books in the collection. Single edits take priority, then book rules.</string>
     <string name="rc_empty_local">No local corrections yet.</string>
-    <string name="rc_empty_global">No replacements yet. Select the pencil and Global replacement.</string>
+    <string name="rc_empty_global">No replacements yet. Choose the pencil and Replace all.</string>
     <string name="rc_old">Location not saved</string>
     <string name="rc_depth">Scanned up to 12 folder levels</string>
     <string name="rc_limit">Limit of 10,000 books reached</string>
@@ -327,4 +327,5 @@
     <string name="edit_book">Only this book</string>
     <string name="edit_shelf">Entire collection “%1$s”</string>
     <string name="edit_count">Matches in this book before edits</string>
+    <string name="edit_override">This book has its own rule for this word. It will still take priority.</string>
 </resources>

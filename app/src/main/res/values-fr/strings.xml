@@ -56,7 +56,7 @@
     <string name="ui_original_word">"Mot initial"</string>
     <string name="ui_new_in_openreader">"Nouveautés d’OpenReader"</string>
     <string name="ui_local_corrections">"Corrections locales"</string>
-    <string name="ui_throughout_the_book">"Dans tout le livre"</string>
+    <string name="ui_throughout_the_book">Toutes les occurrences</string>
     <string name="ui_read">"Lire"</string>
     <string name="ui_series">"Série : "</string>
     <string name="ui_collection_alt">"Collection : "</string>
@@ -191,7 +191,7 @@
     <string name="rc_local_edit">Correction locale</string>
     <string name="rc_selected_only">Cette occurrence uniquement</string>
     <string name="rc_global_edit">Tout remplacer</string>
-    <string name="rc_all_matches">Toutes les occurrences du livre</string>
+    <string name="rc_all_matches">Livre ou collection</string>
     <string name="rc_left">Gauche</string>
     <string name="rc_center">Centré</string>
     <string name="rc_right">Droite</string>
@@ -243,7 +243,7 @@
     <string name="rc_local_help">Modifications à un seul endroit.</string>
     <string name="rc_global_help">La règle concerne aussi les futurs livres de la collection. Les corrections locales priment sur les règles du livre, puis de la collection.</string>
     <string name="rc_empty_local">Aucune correction locale.</string>
-    <string name="rc_empty_global">Aucun remplacement. Choisissez le crayon puis Remplacement global.</string>
+    <string name="rc_empty_global">Aucun remplacement. Choisissez le crayon puis « Tout remplacer ».</string>
     <string name="rc_old">Position non enregistrée</string>
     <string name="rc_depth">Limite de 12 niveaux de dossiers</string>
     <string name="rc_limit">Limite de 10 000 livres atteinte</string>
@@ -328,4 +328,5 @@
     <string name="edit_book">Ce livre uniquement</string>
     <string name="edit_shelf">Toute la collection « %1$s »</string>
     <string name="edit_count">Occurrences dans le livre avant modification</string>
+    <string name="edit_override">La règle de ce livre reste prioritaire.</string>
 </resources>

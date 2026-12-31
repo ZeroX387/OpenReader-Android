@@ -56,7 +56,7 @@
     <string name="ui_original_word">"元の単語"</string>
     <string name="ui_new_in_openreader">"OpenReader の新機能"</string>
     <string name="ui_local_corrections">"個別の修正"</string>
-    <string name="ui_throughout_the_book">"本全体"</string>
+    <string name="ui_throughout_the_book">一致するすべての箇所</string>
     <string name="ui_read">"読む"</string>
     <string name="ui_series">"シリーズ："</string>
     <string name="ui_collection_alt">"コレクション："</string>
@@ -189,7 +189,7 @@
     <string name="rc_local_edit">個別の修正</string>
     <string name="rc_selected_only">選択箇所のみ</string>
     <string name="rc_global_edit">すべて置換</string>
-    <string name="rc_all_matches">本全体の一致箇所</string>
+    <string name="rc_all_matches">本またはコレクション</string>
     <string name="rc_left">左揃え</string>
     <string name="rc_center">中央揃え</string>
     <string name="rc_right">右揃え</string>
@@ -241,7 +241,7 @@
     <string name="rc_local_help">選択した箇所だけを修正します。</string>
     <string name="rc_global_help">今後追加される本にも適用します。個別の修正、本のルール、コレクションのルールの順で優先します。</string>
     <string name="rc_empty_local">個別の修正はありません。</string>
-    <string name="rc_empty_global">鉛筆から一括置換を選んでください。</string>
+    <string name="rc_empty_global">鉛筆から「すべて置換」を選んでください。</string>
     <string name="rc_old">位置の記録なし</string>
     <string name="rc_depth">フォルダは 12 階層までです</string>
     <string name="rc_limit">上限の 1 万冊に達しました</string>
@@ -326,4 +326,5 @@
     <string name="edit_book">この本のみ</string>
     <string name="edit_shelf">コレクション「%1$s」全体</string>
     <string name="edit_count">編集前の本での一致数</string>
+    <string name="edit_override">この本に設定されたルールが引き続き優先されます。</string>
 </resources>

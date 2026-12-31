@@ -7,7 +7,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** A per-book overlay. The imported/cached source text is never modified. */
-internal data class WordCorrection(val original: String, val replacement: String, val position: Int = -1, val scope: String = "global")
+internal data class WordCorrection(val original: String, val replacement: String, val position: Int = -1, val scope: String = "global", val anchored: Boolean = true)
 
 private fun correctionFile(context: Context, bookUri: String): File {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -120,7 +120,7 @@ internal fun loadWordCorrections(context: Context, bookUri: String): List<WordCo
             val position = item.optInt("position", -1)
             val scope = item.optString("scope", "global")
             if (original.isBlank() || replacement.isBlank()) null
-            else WordCorrection(original, replacement, position, scope)
+            else WordCorrection(original, replacement, position, scope, item.optBoolean("anchored",false))
         }
     }
 } catch (_: Exception) {
@@ -138,7 +138,8 @@ internal fun saveWordCorrections(
             .put("original", correction.original)
             .put("replacement", correction.replacement)
             .put("position", correction.position)
-            .put("scope", correction.scope))
+            .put("scope", correction.scope)
+            .put("anchored",correction.anchored))
     }
     val target = correctionFile(context, bookUri)
     val temporary = File(target.parentFile, target.name + ".tmp")
@@ -355,8 +356,37 @@ internal fun renderCorrections(source: ReadingDocument, book: List<WordCorrectio
 }
 
 internal fun applyWordCorrectionsToDocument(context: Context, bookUri: String, source: ReadingDocument,
-    collectionName: String = "") = renderCorrections(source,loadWordCorrections(context,bookUri),
-    loadCollectionWordCorrections(context,collectionName))
+    collectionName: String = ""): CorrectedReadingDocument {
+    val book = loadWordCorrections(context,bookUri)
+    val shelf = loadCollectionWordCorrections(context,collectionName)
+    val normalized = anchorLegacy(source,book,shelf)
+    if (normalized != book) saveWordCorrections(context,bookUri,normalized)
+    return renderCorrections(source,normalized,shelf)
+}
+
+// Older local positions referred to the displayed text at the time of the edit.
+// Only migrate a rule when the original token can be verified at its source offset.
+internal fun anchorLegacy(source: ReadingDocument, book: List<WordCorrection>,
+                          shelf: List<WordCorrection>): List<WordCorrection> {
+    if (book.none { !it.anchored && it.scope == "local" }) return book
+    val result = mutableListOf<WordCorrection>()
+    for (item in book) {
+        if (item.anchored || item.scope != "local" || item.position < 0) {
+            result += item
+            continue
+        }
+        val prior = renderCorrections(source,result,shelf)
+        val at = prior.offsets.original(item.position,true)
+        val token = wordAt(source.text,at)
+        result += when {
+            token != null && wordStartAt(source.text,at) == at &&
+                wordAt(prior.text,item.position).equals(item.original,true) -> item.copy(original=token,position=at,anchored=true)
+            wordAt(source.text,item.position).equals(item.original,true) -> item.copy(anchored=true)
+            else -> item
+        }
+    }
+    return result
+}
 
 internal fun remapReaderPositions(prefs: android.content.SharedPreferences, uri: String,
                                  old: EditOffsets, next: EditOffsets) {
@@ -382,5 +412,7 @@ internal fun remapReaderPositions(prefs: android.content.SharedPreferences, uri:
         }
         if (array.length()>0) edit.putString(key,array.toString())
     }
+    val current = prefs.getInt("page_char_$hash",0)
+    edit.putInt("edit_display_$hash",point(current)).putInt("edit_source_$hash",old.original(current))
     edit.apply()
 }

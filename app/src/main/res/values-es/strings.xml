@@ -56,7 +56,7 @@
     <string name="ui_original_word">"Palabra original"</string>
     <string name="ui_new_in_openreader">"Novedades de OpenReader"</string>
     <string name="ui_local_corrections">"Correcciones locales"</string>
-    <string name="ui_throughout_the_book">"En todo el libro"</string>
+    <string name="ui_throughout_the_book">Todas las coincidencias</string>
     <string name="ui_read">"Leer"</string>
     <string name="ui_series">"Serie: "</string>
     <string name="ui_collection_alt">"Colección: "</string>
@@ -191,7 +191,7 @@
     <string name="rc_local_edit">Corrección local</string>
     <string name="rc_selected_only">Solo esta aparición</string>
     <string name="rc_global_edit">Reemplazar todo</string>
-    <string name="rc_all_matches">Todas las coincidencias del libro</string>
+    <string name="rc_all_matches">Libro o colección</string>
     <string name="rc_left">Izquierda</string>
     <string name="rc_center">Centro</string>
     <string name="rc_right">Derecha</string>
@@ -243,7 +243,7 @@
     <string name="rc_local_help">Cambios en un lugar seleccionado.</string>
     <string name="rc_global_help">Se aplica también a los libros nuevos de la colección. Tienen prioridad los cambios individuales y después las reglas del libro.</string>
     <string name="rc_empty_local">Sin correcciones locales.</string>
-    <string name="rc_empty_global">Sin cambios. Elige el lápiz y Reemplazo global.</string>
+    <string name="rc_empty_global">Sin cambios. Elige el lápiz y «Reemplazar todo».</string>
     <string name="rc_old">Posición no guardada</string>
     <string name="rc_depth">Hasta 12 niveles de carpetas</string>
     <string name="rc_limit">Límite de 10 000 libros alcanzado</string>
@@ -328,4 +328,5 @@
     <string name="edit_book">Solo este libro</string>
     <string name="edit_shelf">Toda la colección «%1$s»</string>
     <string name="edit_count">Coincidencias en el libro antes de editar</string>
+    <string name="edit_override">La regla de este libro seguirá teniendo prioridad.</string>
 </resources>

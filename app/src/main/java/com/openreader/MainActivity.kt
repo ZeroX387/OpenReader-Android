@@ -1403,6 +1403,16 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     }
                     normalizedDocument to corrected
                 }
+                val anchorKey = book.uri.hashCode()
+                val previous = prefs.getInt("page_char_$anchorKey",0)
+                if (prefs.getInt("edit_display_$anchorKey",-1) == previous &&
+                    prefs.getInt("jump_$anchorKey",-1) < 0) {
+                    val raw = prefs.getInt("edit_source_$anchorKey",-1)
+                    if (raw in 0..loaded.text.length) {
+                        val mapped = correctedDocument.offsets.display(raw)
+                        prefs.edit().putInt("page_char_$anchorKey",mapped).putInt("edit_display_$anchorKey",mapped).apply()
+                    }
+                }
                 if (book.format == "pdf") {
                     val hash = book.uri.hashCode()
                     val sheet = pdfPrefs.getInt("page_$hash",0)
@@ -1853,7 +1863,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         fun sourcePage(offset: Int) = sheets.lastOrNull { it.range.start <= offset }?.marker?.substringAfter(':')?.toIntOrNull()
                         val sheet = sourcePage(safePosition)
                         fun saveOffset(offset: Int) {
-                            prefs.edit().putInt(positionKey,offset).apply()
+                            val hash = book.uri.hashCode()
+                            prefs.edit().putInt(positionKey,offset).putInt("edit_display_$hash",offset)
+                                .putInt("edit_source_$hash",editMap.original(offset)).apply()
                             sourcePage(offset)?.let { pdfPrefs.edit().putInt("page_" + book.uri.hashCode(),it).apply() }
                         }
                         LaunchedEffect(sheet,loadedBookUri) {
@@ -2539,6 +2551,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(sourceBook.title, style = MaterialTheme.typography.titleMedium)
+                                        if (correction.scope == "global") Text(uiString(R.string.edit_book))
                                         Text("«${correction.original}» → «${correction.replacement}»", style = MaterialTheme.typography.bodyLarge)
                                         Text(
                                             if (correction.position >= 0) labels.getString(R.string.ui_book_position) + " ${correction.position}"
@@ -2659,7 +2672,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             val mapped = editMap.original(correctionPosition,true)
             val start = wordStartAt(base.text,mapped)
             val original = wordAt(base.text,start) ?: selected
-            CorrectionDialog(target,base,original,selected,start,correctionScope == "local",
+            val visible = content.substring(editMap.display(start).coerceIn(0,content.length),
+                editMap.display(start + original.length).coerceIn(0,content.length)).ifBlank { selected }
+            CorrectionDialog(target,base,original,visible,start,correctionScope == "local",
                 close = { cancelWordSelection() },
                 applied = { result ->
                     ReaderSessionCache.clear()

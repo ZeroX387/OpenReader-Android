@@ -101,7 +101,11 @@ internal fun CorrectionDialog(book: LocalBook, source: ReadingDocument, original
                         }
                     }
                     Text(uiString(R.string.edit_count)+" "+(count?.toString() ?: "…"),style=MaterialTheme.typography.bodySmall)
-                    if (shared) Text(uiString(R.string.rc_global_help),style=MaterialTheme.typography.bodySmall)
+                    if (shared) {
+                        Text(uiString(R.string.rc_global_help),style=MaterialTheme.typography.bodySmall)
+                        if (personal.any { it.scope != "local" && it.original.equals(original,true) })
+                            Text(uiString(R.string.edit_override),color=MaterialTheme.colorScheme.primary)
+                    }
                 }
                 if (existing != null) {
                     Text("«${existing.original}» → «${existing.replacement}»")

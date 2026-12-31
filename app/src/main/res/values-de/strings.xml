@@ -56,7 +56,7 @@
     <string name="ui_original_word">"Ursprüngliches Wort"</string>
     <string name="ui_new_in_openreader">"Neu in OpenReader"</string>
     <string name="ui_local_corrections">"Lokale Korrekturen"</string>
-    <string name="ui_throughout_the_book">"Im gesamten Buch"</string>
+    <string name="ui_throughout_the_book">Alle Treffer</string>
     <string name="ui_read">"Lesen"</string>
     <string name="ui_series">"Reihe: "</string>
     <string name="ui_collection_alt">"Sammlung: "</string>
@@ -190,7 +190,7 @@
     <string name="rc_local_edit">Lokale Korrektur</string>
     <string name="rc_selected_only">Nur diese Stelle</string>
     <string name="rc_global_edit">Alle ersetzen</string>
-    <string name="rc_all_matches">Alle Treffer im Buch</string>
+    <string name="rc_all_matches">Buch oder Sammlung</string>
     <string name="rc_left">Links</string>
     <string name="rc_center">Zentriert</string>
     <string name="rc_right">Rechts</string>
@@ -242,7 +242,7 @@
     <string name="rc_local_help">Änderungen an einer Stelle.</string>
     <string name="rc_global_help">Gilt auch für neue Bücher der Sammlung. Einzelne Änderungen haben Vorrang vor Buchregeln und diese vor Sammlungsregeln.</string>
     <string name="rc_empty_local">Keine lokalen Korrekturen.</string>
-    <string name="rc_empty_global">Keine Ersetzungen. Stift und Überall ersetzen wählen.</string>
+    <string name="rc_empty_global">Keine Ersetzungen. Wähle den Stift und „Alle ersetzen“.</string>
     <string name="rc_old">Position nicht gespeichert</string>
     <string name="rc_depth">Bis zu 12 Ordnerebenen durchsucht</string>
     <string name="rc_limit">Grenze von 10.000 Büchern erreicht</string>
@@ -327,4 +327,5 @@
     <string name="edit_book">Nur dieses Buch</string>
     <string name="edit_shelf">Gesamte Sammlung „%1$s“</string>
     <string name="edit_count">Treffer im Buch vor Änderungen</string>
+    <string name="edit_override">Die eigene Regel dieses Buchs hat weiterhin Vorrang.</string>
 </resources>

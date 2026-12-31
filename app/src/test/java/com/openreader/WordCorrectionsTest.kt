@@ -60,6 +60,15 @@ class WordCorrectionsTest {
         }
     }
 
+    @Test fun migrateDisplayedPosition() {
+        val source = ReadingDocument("cat cat cat")
+        val old = listOf(WordCorrection("cat","kitten"),WordCorrection("kitten","tiger",7,"local",false))
+        val rules = anchorLegacy(source,old,emptyList())
+        assertEquals(4,rules.last().position)
+        assertEquals("kitten tiger kitten",renderCorrections(source,rules,emptyList()).text)
+        assertEquals("cat tiger cat",renderCorrections(source,rules.drop(1),emptyList()).text)
+    }
+
     @Test fun largeRepeatedText() {
         val source = ReadingDocument("river riverboat river. ".repeat(50000))
         val before = System.nanoTime()
