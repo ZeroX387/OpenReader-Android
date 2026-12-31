@@ -1,0 +1,145 @@
+
+name: Signed update smoke
+on:
+  push:
+    branches: ["qa/word-store-31"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [phone, eink]
+        api: [30]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53029220394
+          name: OpenLekt-rc19-${{ matrix.edition }}-universal
+          path: previous
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53042351966
+          name: OpenLekt-rc20-store-universal
+          path: candidate
+      - name: Install, open, update and verify
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          if [ "${{ matrix.api }}" = 26 ]; then image="system-images;android-26;google_apis;x86"; fi
+          sdkmanager "emulator" "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n library -k "$image" --device pixel_4
+          if [ ! -s "$ANDROID_AVD_HOME/library.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name library.ini -type f -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          emulator -list-avds | grep -Fx library
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          emulator -avd library -cores 2 -memory 1536 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true' EXIT
+          sleep 6
+          kill -0 "$emulator_pid" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell input keyevent 82
+          # First-run immersive-mode education can take focus on Android 8.
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          launch() {
+            adb shell am start -W -n com.openreader/.MainActivity | tee "$RUNNER_TEMP/start.txt"
+            grep 'Status: ok' "$RUNNER_TEMP/start.txt"
+            sleep 5
+            adb shell pidof com.openreader
+          }
+          dump() {
+            sleep 3
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb exec-out cat /sdcard/ui.xml > ui.xml
+            if grep -q "Pixel Launcher isn" ui.xml; then
+              adb shell am force-stop com.google.android.apps.nexuslauncher || true
+              sleep 3
+              adb shell uiautomator dump /sdcard/ui.xml
+              adb exec-out cat /sdcard/ui.xml > ui.xml
+            fi
+            grep -o 'text="[^"]\+"' ui.xml | head -35 || true
+          }
+          tap() {
+            xy=$(python3 -c 'import sys,re,xml.etree.ElementTree as ET; n=next(n for n in ET.parse("ui.xml").iter("node") if sys.argv[1].lower() in (n.get("text","")+" "+n.get("content-desc","")).lower()); a,b,c,d=map(int,re.findall("[0-9]+",n.get("bounds")));print((a+c)//2,(b+d)//2)' "$1")
+            echo "$xy"
+            if [ "$1" = OpenReader ] || [ "$1" = OpenLekt ]; then
+              adb shell input tap $xy
+            else
+              adb shell input swipe $xy $xy 120
+            fi
+            dump
+          }
+          network() {
+            appuid=$(adb shell pm list packages -U com.openreader | sed -n 's/.*uid:\([0-9]*\).*/\1/p')
+            test -n "$appuid"
+            adb shell dumpsys netstats --poll >/dev/null || true
+            echo "Netstats $1 uid=$appuid"
+            adb shell dumpsys netstats detail | grep -F -A 3 "uid=$appuid " | head -18 || true
+          }
+          adb shell wm density 320
+          # Private attachments never leave the local workstation. Build synthetic runs here.
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("Atlas.doc","w",zipfile.ZIP_DEFLATED) as z:
+              z.writestr("[Content_Types].xml",'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+              with z.open("word/document.xml","w") as w:
+                  w.write(b'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>')
+                  for i in range(120):
+                      w.write(('<w:p><w:r><w:t>Chapter %d</w:t></w:r></w:p>'%(i+1)).encode())
+                      w.write(b'<w:p><w:r><w:t>Morning light</w:t></w:r></w:p>')
+                      w.write((b'<w:p>'+b'<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">Water </w:t></w:r>'*25+b'</w:p>')*110)
+                  w.write(b'</w:body></w:document>')
+          PY
+          adb shell mkdir -p /sdcard/Download/WordTest
+          adb push Atlas.doc /sdcard/Download/WordTest/
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/WordTest/Atlas.doc
+          for version in previous candidate; do
+            adb install "$version"/*.apk
+            launch
+            dump
+            tap 'Got it'
+            for sample in 1 2; do
+              adb shell am force-stop com.openreader
+          adb shell am start -W -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload%2FWordTest -t vnd.android.document/directory -p com.google.android.documentsui
+          dump
+          if ! grep -qi 'Atlas.doc' ui.xml; then tap WordTest; fi
+          started=$(date +%s%3N)
+          tap Atlas.doc
+          if grep -qi 'Atlas.doc' ui.xml && grep -q 'DocumentsUI\|com.google.android.documentsui' ui.xml; then
+            adb shell input keyevent KEYCODE_DPAD_DOWN KEYCODE_MOVE_END KEYCODE_ENTER
+            dump
+          fi
+          if grep -qi 'text="OpenLekt"' ui.xml && grep -qi 'Just once' ui.xml; then
+            tap OpenLekt
+            if grep -qi 'Just once' ui.xml; then tap 'Just once'; fi
+          if grep -qi 'Just once' ui.xml && grep -qi 'text="OpenLekt"' ui.xml; then
+            tap OpenLekt
+            if grep -qi 'Just once' ui.xml; then tap 'Just once'; fi
+          fi
+          fi
+          for i in 1 2 3 4 5 6 7 8; do
+            if grep -q 'Morning light' ui.xml; then break; fi
+            dump
+          done
+          adb exec-out screencap -p > word.png
+          grep -q 'Morning light' ui.xml
+              echo "FilesWord $version $sample upper_ms=$(( $(date +%s%3N) - started ))"
+            done
+            adb uninstall com.openreader
+          done
