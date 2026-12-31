@@ -56,7 +56,7 @@
     <string name="ui_original_word">"原文"</string>
     <string name="ui_new_in_openreader">"OpenReader 新功能"</string>
     <string name="ui_local_corrections">"局部修改"</string>
-    <string name="ui_throughout_the_book">"全书替换"</string>
+    <string name="ui_throughout_the_book">全部匹配项</string>
     <string name="ui_read">"阅读"</string>
     <string name="ui_series">"丛书："</string>
     <string name="ui_collection_alt">"书单："</string>
@@ -188,8 +188,8 @@
     <string name="rc_summary">支持 PDF 搜索、翻译和按章节导出。内置拉丁字母识别功能。下载一次俄语模型后即可离线识别俄语。</string>
     <string name="rc_local_edit">局部修改</string>
     <string name="rc_selected_only">仅此处</string>
-    <string name="rc_global_edit">全局替换</string>
-    <string name="rc_all_matches">书中所有匹配项</string>
+    <string name="rc_global_edit">全部替换</string>
+    <string name="rc_all_matches">书籍或书单</string>
     <string name="rc_left">左对齐</string>
     <string name="rc_center">居中</string>
     <string name="rc_right">右对齐</string>
@@ -239,9 +239,9 @@
     <string name="rc_library">正在打开书库…</string>
     <string name="rc_library_alt">正在准备图书…</string>
     <string name="rc_local_help">只修改选中的位置。</string>
-    <string name="rc_global_help">替换本书及所在书单中所有匹配项。</string>
+    <string name="rc_global_help">规则也适用于以后加入书单的书。单处修改优先，其次是本书规则，最后是书单规则。</string>
     <string name="rc_empty_local">暂无局部修改。</string>
-    <string name="rc_empty_global">暂无替换。请点铅笔，选择全局替换。</string>
+    <string name="rc_empty_global">暂无替换。请点铅笔，选择“全部替换”。</string>
     <string name="rc_old">位置未保存</string>
     <string name="rc_depth">已扫描至 12 层目录</string>
     <string name="rc_limit">已达到 10000 本上限</string>
@@ -323,4 +323,17 @@
     <string name="pdf_clear_ocr">删除识别结果</string>
     <string name="pdf_retry">重新识别此页</string>
     <string name="pdf_latin">拉丁字母</string>
+    <string name="edit_book">仅此书</string>
+    <string name="edit_shelf">整个书单“%1$s”</string>
+    <string name="edit_count">编辑前本书中的匹配数</string>
+    <string name="edit_override">本书的规则仍将优先。</string>
+    <string name="support_project">项目支持</string>
+    <string name="support_docs">文件、隐私与帮助</string>
+    <string name="support_data">请打开有权使用的书籍。修改和阅读位置保存在本机。导出位置由你选择。语言包可能需要下载。部分组件可能会发送技术指标。</string>
+    <string name="support_feedback">请注明文件格式和预期结果。发送前请在邮件应用中检查草稿。</string>
+    <string name="support_update">请从原渠道获取更新，选择相同版本并覆盖安装。</string>
+    <string name="support_copy">复制邮箱地址</string>
+    <string name="support_copied">地址已复制</string>
+    <string name="support_mail">打开邮件应用</string>
+    <string name="support_missing">邮件应用不可用。请复制文本和地址。</string>
 </resources>

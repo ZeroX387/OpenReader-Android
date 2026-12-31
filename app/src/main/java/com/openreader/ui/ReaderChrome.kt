@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +40,7 @@ import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FindReplace
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -188,7 +189,7 @@ fun ReaderTopBar(
                     }
                     if (onEditWord != null) {
                         Box {
-                            IconButton(onClick = { onCorrectionMenuChange(true) }) {
+                            IconButton(onClick = { onCorrectionMenuChange(true) },modifier=Modifier.testTag("editPencil")) {
                                 Icon(Icons.Outlined.Edit, contentDescription = com.openreader.uiString(com.openreader.R.string.nav_correct))
                             }
                             DropdownMenu(
@@ -204,10 +205,14 @@ fun ReaderTopBar(
                                                 style = MaterialTheme.typography.bodySmall)
                                         }
                                     },
-                                    onClick = { onEditWord("local") }
+                                    modifier=Modifier.testTag("editOnce"), onClick = { onEditWord("local") }
                                 )
                                 DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Outlined.FindReplace, null) },
+                                    leadingIcon = { Box(Modifier.size(28.dp)) {
+                                        Icon(Icons.Outlined.MenuBook,null,Modifier.size(24.dp))
+                                        Icon(Icons.Outlined.Edit,null,Modifier.align(Alignment.BottomEnd)
+                                            .background(MaterialTheme.colorScheme.surface,androidx.compose.foundation.shape.CircleShape).size(15.dp))
+                                    } },
                                     text = {
                                         Column {
                                             Text(uiString(R.string.rc_global_edit))
@@ -215,7 +220,7 @@ fun ReaderTopBar(
                                                 style = MaterialTheme.typography.bodySmall)
                                         }
                                     },
-                                    onClick = { onEditWord("global") }
+                                    modifier=Modifier.testTag("editEvery"), onClick = { onEditWord("global") }
                                 )
                             }
                         }

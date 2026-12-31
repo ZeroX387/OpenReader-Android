@@ -56,7 +56,7 @@
     <string name="ui_original_word">"Original word"</string>
     <string name="ui_new_in_openreader">"New in OpenReader"</string>
     <string name="ui_local_corrections">"Local corrections"</string>
-    <string name="ui_throughout_the_book">"Throughout the book"</string>
+    <string name="ui_throughout_the_book">All matches</string>
     <string name="ui_read">"Read"</string>
     <string name="ui_series">"Series: "</string>
     <string name="ui_collection_alt">"Collection: "</string>
@@ -189,8 +189,8 @@
     <string name="rc_summary">PDF search, translation and export with chapters. Latin OCR is built in. Russian OCR works offline after a one-time model download.</string>
     <string name="rc_local_edit">Local correction</string>
     <string name="rc_selected_only">Selected occurrence only</string>
-    <string name="rc_global_edit">Global replacement</string>
-    <string name="rc_all_matches">All occurrences in the book</string>
+    <string name="rc_global_edit">Replace all</string>
+    <string name="rc_all_matches">Book or collection</string>
     <string name="rc_left">Left</string>
     <string name="rc_center">Center</string>
     <string name="rc_right">Right</string>
@@ -240,9 +240,9 @@
     <string name="rc_library">Opening library…</string>
     <string name="rc_library_alt">Preparing books…</string>
     <string name="rc_local_help">Changes at one selected location.</string>
-    <string name="rc_global_help">Replacements apply throughout the book and its collection.</string>
+    <string name="rc_global_help">Rules apply to current and future books in the collection. Single edits take priority, then book rules.</string>
     <string name="rc_empty_local">No local corrections yet.</string>
-    <string name="rc_empty_global">No replacements yet. Select the pencil and Global replacement.</string>
+    <string name="rc_empty_global">No replacements yet. Choose the pencil and Replace all.</string>
     <string name="rc_old">Location not saved</string>
     <string name="rc_depth">Scanned up to 12 folder levels</string>
     <string name="rc_limit">Limit of 10,000 books reached</string>
@@ -324,4 +324,17 @@
     <string name="pdf_clear_ocr">Remove OCR results</string>
     <string name="pdf_retry">Recognize this page again</string>
     <string name="pdf_latin">Latin script</string>
+    <string name="edit_book">Only this book</string>
+    <string name="edit_shelf">Entire collection “%1$s”</string>
+    <string name="edit_count">Matches in this book before edits</string>
+    <string name="edit_override">This book has its own rule for this word. It will still take priority.</string>
+    <string name="support_project">Project support</string>
+    <string name="support_docs">Files, privacy and help</string>
+    <string name="support_data">Open books you have permission to use. Edits and reading positions are stored locally. Exported files are under your control. Language packs can require downloads and SDKs may send technical metrics.</string>
+    <string name="support_feedback">Include the file format and expected result. Check the draft before sending it in your email app.</string>
+    <string name="support_update">Get updates from the source of your installed version. Keep the same edition and install over the current app.</string>
+    <string name="support_copy">Copy email address</string>
+    <string name="support_copied">Email address copied</string>
+    <string name="support_mail">Open email app</string>
+    <string name="support_missing">No email app available. Copy the text and address to use elsewhere.</string>
 </resources>

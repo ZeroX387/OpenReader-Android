@@ -43,4 +43,39 @@ class WordCorrectionsTest {
         assertEquals(TextRange(14, 14), changed.second[1])
     }
 
+
+    @Test fun sourceAnchorsSurviveRuleChanges() {
+        val shelf = listOf(WordCorrection("cat","kitten"))
+        val book = listOf(WordCorrection("cat","feline"),WordCorrection("cat","lynx",4,"local"))
+        for (format in listOf("txt","fb2","epub","doc","docx","rtf","mobi","azw3","odt","md","html","pdf")) {
+            val source = ReadingDocument("cat cat cat catalog",sourceFormat=format,
+                styles=listOf(InlineStyleRange(TextRange(4,7),italic=true)))
+            val result = renderCorrections(source,book,shelf)
+            assertEquals("feline lynx feline catalog",result.text)
+            assertEquals(TextRange(7,11),result.styles.single().range)
+            assertEquals(4,result.offsets.original(7))
+            assertEquals(12,result.offsets.display(8))
+            assertEquals("kitten lynx kitten catalog",renderCorrections(source,book.drop(1),shelf).text)
+            assertEquals(source.text,renderCorrections(source,emptyList(),emptyList()).text)
+        }
+    }
+
+    @Test fun migrateDisplayedPosition() {
+        val source = ReadingDocument("cat cat cat")
+        val old = listOf(WordCorrection("cat","kitten"),WordCorrection("kitten","tiger",7,"local",false))
+        val rules = anchorLegacy(source,old,emptyList())
+        assertEquals(4,rules.last().position)
+        assertEquals("kitten tiger kitten",renderCorrections(source,rules,emptyList()).text)
+        assertEquals("cat tiger cat",renderCorrections(source,rules.drop(1),emptyList()).text)
+    }
+
+    @Test fun largeRepeatedText() {
+        val source = ReadingDocument("river riverboat river. ".repeat(50000))
+        val before = System.nanoTime()
+        val result = renderCorrections(source,emptyList(),listOf(WordCorrection("river","waterway")))
+        val elapsed = (System.nanoTime()-before)/1000000
+        println("Editor chars="+source.text.length+" result="+result.text.length+" ms="+elapsed)
+        assertEquals("waterway riverboat waterway. ".repeat(50000),result.text)
+        assertEquals(source.text.length,result.offsets.original(result.text.length))
+    }
 }

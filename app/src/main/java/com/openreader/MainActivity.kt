@@ -136,6 +136,8 @@ internal val coverBitmapCache: android.util.LruCache<String, android.graphics.Bi
 }
 
 internal object ReaderSessionCache {
+    var source: ReadingDocument? = null
+    var offsets = EditOffsets()
     @Volatile private var cachedUri: String? = null
     @Volatile private var cachedText: String = ""
     @Volatile private var cachedItalicRanges: List<TextRange> = emptyList()
@@ -176,6 +178,8 @@ internal object ReaderSessionCache {
     }
 
     fun clear() {
+        source = null
+        offsets = EditOffsets()
         cachedUri = null
         cachedText = ""
         cachedItalicRanges = emptyList()
@@ -999,7 +1003,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var bookmarkPosition by remember { mutableIntStateOf(0) }
     var quoteEditor by remember { mutableStateOf(false) }
     var wordToCorrect by remember { mutableStateOf<String?>(null) }
-    var correctionDraft by remember { mutableStateOf("") }
     var correctionPosition by remember { mutableIntStateOf(-1) }
     var correctionScope by rememberSaveable { mutableStateOf("global") }
     var historyRefresh by remember { mutableIntStateOf(0) }
@@ -1075,6 +1078,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     // Restore the cached text immediately so reopening an already-read book does not
     // show an unnecessary loading delay. Read the cache only once per selected URI.
     // Disk cache reads happen on IO, never while composing the first frame.
+    var editSource by remember(currentBookUri) {
+        mutableStateOf(ReaderSessionCache.get(currentBookUri)?.let { ReaderSessionCache.source })
+    }
+    var editMap by remember(currentBookUri) {
+        mutableStateOf(if (editSource != null) ReaderSessionCache.offsets else EditOffsets())
+    }
+    var editRevision by remember(currentBookUri) { mutableIntStateOf(0) }
     var content by remember(currentBookUri) {
         mutableStateOf(ReaderSessionCache.get(currentBookUri) ?: "")
     }
@@ -1222,7 +1232,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         wordCorrectionEditMode = false
         showCorrectionModePicker = false
         correctionPosition = -1
-        correctionDraft = ""
         wordToCorrect = null
     }
     BackHandler(enabled = wordCorrectionEditMode) { cancelWordSelection() }
@@ -1394,6 +1403,16 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     }
                     normalizedDocument to corrected
                 }
+                val anchorKey = book.uri.hashCode()
+                val previous = prefs.getInt("page_char_$anchorKey",0)
+                if (prefs.getInt("edit_display_$anchorKey",-1) == previous &&
+                    prefs.getInt("jump_$anchorKey",-1) < 0) {
+                    val raw = prefs.getInt("edit_source_$anchorKey",-1)
+                    if (raw in 0..loaded.text.length) {
+                        val mapped = correctedDocument.offsets.display(raw)
+                        prefs.edit().putInt("page_char_$anchorKey",mapped).putInt("edit_display_$anchorKey",mapped).apply()
+                    }
+                }
                 if (book.format == "pdf") {
                     val hash = book.uri.hashCode()
                     val sheet = pdfPrefs.getInt("page_$hash",0)
@@ -1407,6 +1426,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         prefs.edit().putInt("page_char_$hash",target?.range?.start ?: 0).apply()
                     }
                     pdfPrefs.edit().remove("fromSheet_$hash").apply()
+                }
+                editSource = loaded
+                editMap = correctedDocument.offsets
+                if (book.format != "pdf") {
+                    ReaderSessionCache.source = loaded
+                    ReaderSessionCache.offsets = editMap
                 }
                 content = correctedDocument.text
                 inlineStyles = correctedDocument.styles
@@ -1744,7 +1769,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         )
                     }
                     // Reload migrated progress only after the importer has produced the new text model.
-                    LaunchedEffect(book.uri, loadedBookUri) {
+                    LaunchedEffect(book.uri, loadedBookUri, editRevision) {
                         if (loadedBookUri == book.uri) {
                             val jumpKey = "jump_" + book.uri.hashCode()
                             val pendingJump = prefs.getInt(jumpKey, -1)
@@ -1838,7 +1863,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         fun sourcePage(offset: Int) = sheets.lastOrNull { it.range.start <= offset }?.marker?.substringAfter(':')?.toIntOrNull()
                         val sheet = sourcePage(safePosition)
                         fun saveOffset(offset: Int) {
-                            prefs.edit().putInt(positionKey,offset).apply()
+                            val hash = book.uri.hashCode()
+                            prefs.edit().putInt(positionKey,offset).putInt("edit_display_$hash",offset)
+                                .putInt("edit_source_$hash",editMap.original(offset)).apply()
                             sourcePage(offset)?.let { pdfPrefs.edit().putInt("page_" + book.uri.hashCode(),it).apply() }
                         }
                         LaunchedEffect(sheet,loadedBookUri) {
@@ -2084,7 +2111,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                                     if (selected != null) {
                                                                         wordToCorrect = selected
                                                                         correctionPosition = layoutStart + wordStartAt(layoutText, offset ?: 0)
-                                                                        correctionDraft = ""
                                                                         wordCorrectionEditMode = false
                                                                     }
                                                                 }
@@ -2484,10 +2510,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     sources.flatMap { sourceBook ->
                                         ensureActive()
                                         loadWordCorrections(context, sourceBook.uri).map { sourceBook to it }
-                                    }
+                                    } + (sources.map { it.collection } + prefs.getStringSet("collections",emptySet()).orEmpty())
+                                        .filter { it.isNotBlank() }.distinct().flatMap { name ->
+                                            val shelf = LocalBook("",labels.getString(R.string.edit_shelf,name),collection=name)
+                                            loadCollectionWordCorrections(context,name).map { shelf to it.copy(scope="collection") }
+                                        }
                                 }
                             }
-                            val visibleCorrections = allCorrections.filter { it.second.scope == historyScopeTab }
+                            val visibleCorrections = allCorrections.filter { (it.second.scope == "local") == (historyScopeTab == "local") }
                             TabRow(selectedTabIndex = if (historyScopeTab == "local") 0 else 1) {
                                 Tab(
                                     selected = historyScopeTab == "local",
@@ -2521,10 +2551,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(sourceBook.title, style = MaterialTheme.typography.titleMedium)
+                                        if (correction.scope == "global") Text(uiString(R.string.edit_book))
                                         Text("«${correction.original}» → «${correction.replacement}»", style = MaterialTheme.typography.bodyLarge)
                                         Text(
                                             if (correction.position >= 0) labels.getString(R.string.ui_book_position) + " ${correction.position}"
-                                            else labels.getString(R.string.rc_old),
+                                            else if (correction.scope == "collection") labels.getString(R.string.rc_global_edit) else labels.getString(R.string.rc_old),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2547,13 +2578,13 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 historyDraft = correction.replacement
                                             }) { Text(com.openreader.uiString(com.openreader.R.string.ui_edit)) }
                                             TextButton(onClick = {
-                                                val remaining = loadWordCorrections(context, sourceBook.uri)
-                                                    .filterNot { it == correction }
-                                                saveWordCorrections(context, sourceBook.uri, remaining)
-                                                ReaderSessionCache.clear()
-                                                if (correction.scope != "local") {
-                                                    removeCollectionGlobalCorrection(context, sourceBook.collection, correction.original)
+                                                if (correction.scope == "collection") {
+                                                    removeCollectionGlobalCorrection(context,sourceBook.collection,correction.original)
+                                                } else {
+                                                    saveWordCorrections(context,sourceBook.uri,
+                                                        loadWordCorrections(context,sourceBook.uri).filterNot { it == correction })
                                                 }
+                                                ReaderSessionCache.clear()
                                                 historyRefresh++
                                             }) { Text(com.openreader.uiString(com.openreader.R.string.ui_delete)) }
                                         }
@@ -2627,7 +2658,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             prefs.edit().putStringSet("collections", (prefs.getStringSet("collections", emptySet()) ?: emptySet()) + collectionName.trim()).apply()
                         }
                         saveBooks(context, books)
-                        addBookGlobalCorrectionsToCollection(context, target.uri, collectionName.trim())
                         ReaderSessionCache.clear()
                     }
                     collectionTarget = null
@@ -2635,128 +2665,30 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 dismissButton = { TextButton(onClick = { collectionTarget = null }) { Text(com.openreader.uiString(com.openreader.R.string.ui_cancel)) } }
             )
         }
-        if (wordToCorrect != null && currentBook != null) {
-            val selectedWord = wordToCorrect!!
-            val editingBook = currentBook!!
-            val savedCorrections = remember(editingBook.uri, selectedWord) {
-                loadWordCorrections(context, editingBook.uri)
-            }
-            fun matchesSelection(rule: WordCorrection) = rule.scope == correctionScope &&
-                (correctionScope != "local" || rule.position == correctionPosition)
-            val existingCorrection = savedCorrections.firstOrNull {
-                matchesSelection(it) && it.replacement.equals(selectedWord, ignoreCase = true)
-            }
-            val matchCount by produceState<Int?>(null, content, selectedWord, correctionScope) {
-                if (correctionScope != "local") {
-                    val source = content
-                    value = withContext(Dispatchers.Default) { countWholeWordOccurrences(source, selectedWord) }
-                }
-            }
-            var saving by remember { mutableStateOf(false) }
-            AlertDialog(
-                onDismissRequest = { if (!saving) cancelWordSelection() },
-                title = { Text(if (correctionScope == "local") labels.getString(R.string.act_local) else labels.getString(R.string.act_every)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = correctionDraft,
-                            enabled = !saving,
-                            onValueChange = { correctionDraft = it },
-                            label = { Text(com.openreader.uiString(com.openreader.R.string.ui_new_word)) },
-                            singleLine = true
-                        )
-                        Text(if (correctionScope == "local") labels.getString(R.string.act_single) else labels.getString(R.string.act_matches) + " ${matchCount?.toString() ?: "…"}", style = MaterialTheme.typography.bodySmall)
+        if (wordToCorrect != null && currentBook != null && editSource != null) {
+            val selected = wordToCorrect!!
+            val target = currentBook!!
+            val base = editSource!!
+            val mapped = editMap.original(correctionPosition,true)
+            val start = wordStartAt(base.text,mapped)
+            val original = wordAt(base.text,start) ?: selected
+            val visible = content.substring(editMap.display(start).coerceIn(0,content.length),
+                editMap.display(start + original.length).coerceIn(0,content.length)).ifBlank { selected }
+            CorrectionDialog(target,base,original,visible,start,correctionScope == "local",
+                close = { cancelWordSelection() },
+                applied = { result ->
+                    ReaderSessionCache.clear()
+                    if (currentBookUri == target.uri) {
+                        remapReaderPositions(prefs,target.uri,editMap,result.offsets)
+                        editMap = result.offsets
+                        content = result.text
+                        inlineStyles = result.styles
+                        semanticBlocks = result.blocks
+                        italicRanges = inlineStyles.filter { it.italic }.map { it.range }
+                        editRevision++
+                        cancelWordSelection()
                     }
-                },
-                confirmButton = {
-                    TextButton(
-                        enabled = !saving && correctionDraft.trim().isNotEmpty() &&
-                            !correctionDraft.trim().equals(selectedWord, ignoreCase = true),
-                        onClick = {
-                            val replacement = correctionDraft.trim()
-                            if (saving) return@TextButton
-                            saving = true
-                            val bookUri = editingBook.uri
-                            val source = content
-                            val styles = inlineStyles
-                            val blocks = semanticBlocks
-                            val scope = correctionScope
-                            val selectedPosition = correctionPosition
-                            val original = existingCorrection?.original ?: selectedWord
-                            val rule = WordCorrection(original, replacement, selectedPosition, scope)
-                            val updated = savedCorrections.filterNot {
-                                matchesSelection(it) && it.original.equals(original, ignoreCase = true)
-                            } + rule
-                            libraryScope.launch {
-                                try {
-                                    val corrected = withContext(Dispatchers.Default) {
-                                        val ranges = styles.map { it.range } + blocks.map { it.range }
-                                        val (newText, mapped) = if (scope == "local")
-                                            replaceWordAtPositionWithRanges(source, selectedWord, replacement, selectedPosition, ranges)
-                                        else replaceWholeWordWithRanges(source, selectedWord, replacement, ranges)
-                                        CorrectedReadingDocument(
-                                            newText,
-                                            styles.mapIndexed { i, item -> item.copy(range = mapped[i]) },
-                                            blocks.mapIndexed { i, item -> item.copy(range = mapped[styles.size + i]) }
-                                        )
-                                    }
-                                    withContext(Dispatchers.IO) {
-                                        saveWordCorrections(context, bookUri, updated)
-                                        if (scope != "local") saveGlobalCorrectionToCollection(
-                                            context, editingBook.collection, rule.copy(position = -1)
-                                        )
-                                    }
-                                    ReaderSessionCache.clear()
-                                    if (currentBookUri != bookUri) return@launch
-                                    content = corrected.text
-                                    inlineStyles = corrected.styles
-                                    semanticBlocks = corrected.blocks
-                                    italicRanges = inlineStyles.filter { it.italic }.map { it.range }
-                                    ReaderSessionCache.put(bookUri, content, italicRanges, inlineStyles, semanticBlocks, semanticResources)
-                                    cancelWordSelection()
-                                    android.widget.Toast.makeText(context, labels.getString(R.string.act_saved), android.widget.Toast.LENGTH_SHORT).show()
-                                } catch (e: Exception) {
-                                    if (e is kotlinx.coroutines.CancellationException) throw e
-                                    error = labels.getString(R.string.rc_write_error)
-                                } finally {
-                                    saving = false
-                                }
-                            }
-                        }
-                    ) { Text(com.openreader.uiString(com.openreader.R.string.ui_save)) }
-                },
-                dismissButton = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!saving && existingCorrection != null) {
-                            TextButton(onClick = {
-                                val bookUri = currentBook!!.uri
-                                try {
-                                    val remaining = savedCorrections.filterNot {
-                                        it == existingCorrection
-                                    }
-                                    saveWordCorrections(context, bookUri, remaining)
-                                    if (existingCorrection.scope != "local") {
-                                        removeCollectionGlobalCorrection(context, currentBook!!.collection, existingCorrection.original)
-                                        ReaderSessionCache.clear()
-                                    }
-                                    val originalText = readCachedBookText(context, bookUri) ?: content
-                                    val originalRanges = readCachedItalicRanges(context, bookUri) ?: emptyList()
-                                    val corrected = applyWordCorrectionsWithRanges(context, bookUri, originalText, originalRanges, currentBook!!.collection)
-                                    content = corrected.first
-                                    italicRanges = corrected.second
-                                    ReaderSessionCache.put(bookUri, content, italicRanges)
-                                    wordToCorrect = null
-                                    correctionDraft = ""
-                                    android.widget.Toast.makeText(context, labels.getString(R.string.act_deleted), android.widget.Toast.LENGTH_SHORT).show()
-                                } catch (e: Exception) {
-                                    error = labels.getString(R.string.rc_write_error)
-                                }
-                            }) { Text(com.openreader.uiString(com.openreader.R.string.ui_delete_correction)) }
-                        }
-                        TextButton(enabled = !saving, onClick = { cancelWordSelection() }) { Text(com.openreader.uiString(com.openreader.R.string.ui_cancel)) }
-                    }
-                }
-            )
+                })
         }
         if (historyEditingBook != null) {
             val targetBook = historyEditingBook!!
@@ -2780,22 +2712,18 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         enabled = historyDraft.isNotBlank() &&
                             !historyDraft.trim().equals(historyEditingOriginal, ignoreCase = true),
                         onClick = {
-                            val current = loadWordCorrections(context, targetBook.uri)
-                            val updated = current.map { item ->
-                                if (item.scope == historyEditingScope && (item.scope != "local" || item.position == historyPosition) &&
-                                    item.original.equals(historyEditingOriginal, ignoreCase = true))
-                                    item.copy(replacement = historyDraft.trim())
-                                else item
+                            if (historyEditingScope == "collection") {
+                                saveGlobalCorrectionToCollection(context,targetBook.collection,
+                                    WordCorrection(historyEditingOriginal,historyDraft.trim()))
+                            } else {
+                                val updated = loadWordCorrections(context,targetBook.uri).map { item ->
+                                    if (item.scope == historyEditingScope && (item.scope != "local" || item.position == historyPosition) &&
+                                        item.original.equals(historyEditingOriginal,true)) item.copy(replacement=historyDraft.trim())
+                                    else item
+                                }
+                                saveWordCorrections(context,targetBook.uri,updated)
                             }
-                            saveWordCorrections(context, targetBook.uri, updated)
                             ReaderSessionCache.clear()
-                            if (historyEditingScope != "local") {
-                                saveGlobalCorrectionToCollection(
-                                    context, targetBook.collection,
-                                    WordCorrection(historyEditingOriginal, historyDraft.trim(), -1, "global")
-                                )
-                                ReaderSessionCache.clear()
-                            }
                             historyEditingBook = null
                             historyDraft = ""
                             historyRefresh++
@@ -3125,13 +3053,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         HorizontalDivider()
-                        TextButton(onClick = { showLicenses = true }) { Text(labels.getString(R.string.rc_license)) }
-                        LocalTools(books)
+                        ProjectSupport(appVersion) { showLicenses = true }
                         if (BuildConfig.DEBUG) {
                             Text(labels.getString(R.string.nav_updates))
                             Text(updateStatus.ifBlank { labels.getString(R.string.nav_unchecked) }, style = MaterialTheme.typography.bodySmall)
                             OutlinedButton(onClick = { updateCheck++ }) { Text(labels.getString(R.string.nav_check)) }
                         }
+                        HorizontalDivider()
+                        LocalTools(books)
                     }
                 },
                 confirmButton = { TextButton(onClick = { showSettings = false }) { Text(labels.getString(R.string.ui_done)) } }

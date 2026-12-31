@@ -7,7 +7,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** A per-book overlay. The imported/cached source text is never modified. */
-internal data class WordCorrection(val original: String, val replacement: String, val position: Int = -1, val scope: String = "global")
+internal data class WordCorrection(val original: String, val replacement: String, val position: Int = -1, val scope: String = "global", val anchored: Boolean = true)
 
 private fun correctionFile(context: Context, bookUri: String): File {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -24,7 +24,19 @@ private fun collectionCorrectionFile(context: Context, collectionName: String): 
         .digest(key.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
     val directory = File(context.filesDir, "collection_word_corrections").apply { mkdirs() }
-    return File(directory, "$digest.json")
+    // New shelves have exact names. Give a legacy case-folded file one stable owner.
+    val legacy = File(directory, "$digest.json")
+    val name = collectionName.trim()
+    val exact = File(directory,"v2-" + digestId(name.byteInputStream()) + ".json")
+    if (!exact.exists() && legacy.exists()) synchronized(WordCorrection::class.java) {
+        val prefs = context.getSharedPreferences("openreader",0)
+        val ownerKey = "legacy_rule_owner_$digest"
+        val owner = prefs.getString(ownerKey,null) ?: (prefs.getStringSet("collections",emptySet())
+            .orEmpty().filter { it.lowercase(java.util.Locale.ROOT) == key }.sorted().firstOrNull() ?: name)
+        if (!prefs.contains(ownerKey)) prefs.edit().putString(ownerKey,owner).apply()
+        if (owner == name && !exact.exists()) return legacy
+    }
+    return exact
 }
 
 internal fun loadCollectionWordCorrections(context: Context, collectionName: String): List<WordCorrection> = try {
@@ -72,22 +84,6 @@ internal fun saveCollectionWordCorrections(
     }
 }
 
-/** Seed a collection with global rules from a book being assigned to it. */
-internal fun addBookGlobalCorrectionsToCollection(
-    context: Context,
-    bookUri: String,
-    collectionName: String
-) {
-    if (collectionName.isBlank()) return
-    val existing = loadCollectionWordCorrections(context, collectionName).toMutableList()
-    loadWordCorrections(context, bookUri).filter { it.scope != "local" }.forEach { correction ->
-        val index = existing.indexOfFirst { it.original.equals(correction.original, ignoreCase = true) }
-        if (index >= 0) existing[index] = correction.copy(position = -1, scope = "global")
-        else existing.add(correction.copy(position = -1, scope = "global"))
-    }
-    saveCollectionWordCorrections(context, collectionName, existing)
-}
-
 /** A global correction made inside a collection becomes a reusable collection rule. */
 internal fun saveGlobalCorrectionToCollection(
     context: Context,
@@ -124,7 +120,7 @@ internal fun loadWordCorrections(context: Context, bookUri: String): List<WordCo
             val position = item.optInt("position", -1)
             val scope = item.optString("scope", "global")
             if (original.isBlank() || replacement.isBlank()) null
-            else WordCorrection(original, replacement, position, scope)
+            else WordCorrection(original, replacement, position, scope, item.optBoolean("anchored",false))
         }
     }
 } catch (_: Exception) {
@@ -142,7 +138,8 @@ internal fun saveWordCorrections(
             .put("original", correction.original)
             .put("replacement", correction.replacement)
             .put("position", correction.position)
-            .put("scope", correction.scope))
+            .put("scope", correction.scope)
+            .put("anchored",correction.anchored))
     }
     val target = correctionFile(context, bookUri)
     val temporary = File(target.parentFile, target.name + ".tmp")
@@ -279,117 +276,6 @@ internal fun replaceWordAtPositionWithRanges(
     return updated to ranges.map { TextRange(mapOffset(it.start), mapOffset(it.end)) }
 }
 
-internal fun applyWordCorrectionsWithRanges(
-    context: Context,
-    bookUri: String,
-    sourceText: String,
-    sourceRanges: List<TextRange>,
-    collectionName: String = ""
-): Pair<String, List<TextRange>> {
-    val collectionRules = loadCollectionWordCorrections(context, collectionName)
-    val bookRules = loadWordCorrections(context, bookUri)
-    // An explicit book-level global rule wins over a collection rule for the same source word.
-    val effectiveRules = collectionRules.filterNot { collectionRule ->
-        bookRules.any { it.scope != "local" && it.original.equals(collectionRule.original, ignoreCase = true) }
-    } + bookRules
-    return effectiveRules.fold(sourceText to sourceRanges) { (text, ranges), correction ->
-        if (correction.scope == "local" && correction.position >= 0)
-            replaceWordAtPositionWithRanges(text, correction.original, correction.replacement, correction.position, ranges)
-        else replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
-    }
-}
-
-/** Apply the same correction overlay to text, inline styles and semantic block offsets. */
-internal data class CorrectedReadingDocument(
-    val text: String,
-    val styles: List<InlineStyleRange>,
-    val blocks: List<DocumentBlock>
-)
-
-internal fun applyWordCorrectionsToDocument(
-    context: Context,
-    bookUri: String,
-    source: ReadingDocument,
-    collectionName: String = ""
-): CorrectedReadingDocument {
-    val collectionRules = loadCollectionWordCorrections(context, collectionName)
-    val bookRules = loadWordCorrections(context, bookUri)
-    val effectiveRules = collectionRules.filterNot { collectionRule ->
-        bookRules.any { it.scope != "local" && it.original.equals(collectionRule.original, ignoreCase = true) }
-    } + bookRules
-
-    var text = source.text
-    var styles = source.styles
-    var blocks = source.blocks
-    effectiveRules.forEach { correction ->
-        val ranges = styles.map { it.range } + blocks.map { it.range }
-        val mapped = if (correction.scope == "local" && correction.position >= 0) {
-            replaceWordAtPositionWithRanges(
-                text, correction.original, correction.replacement, correction.position, ranges
-            )
-        } else {
-            replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
-        }
-        text = mapped.first
-        val styleCount = styles.size
-        styles = styles.mapIndexed { index, style ->
-            style.copy(range = mapped.second[index])
-        }
-        blocks = blocks.mapIndexed { index, block ->
-            block.copy(range = mapped.second[styleCount + index])
-        }
-    }
-    return CorrectedReadingDocument(text, styles, blocks)
-}
-
-internal fun applyWordCorrectionsWithStyles(
-    context: Context,
-    bookUri: String,
-    sourceText: String,
-    sourceStyles: List<InlineStyleRange>,
-    collectionName: String = ""
-): Pair<String, List<InlineStyleRange>> {
-    val collectionRules = loadCollectionWordCorrections(context, collectionName)
-    val bookRules = loadWordCorrections(context, bookUri)
-    val effectiveRules = collectionRules.filterNot { collectionRule ->
-        bookRules.any { it.scope != "local" && it.original.equals(collectionRule.original, ignoreCase = true) }
-    } + bookRules
-
-    var text = sourceText
-    var styles = sourceStyles
-    effectiveRules.forEach { correction ->
-        val ranges = styles.map { it.range }
-        val mapped = if (correction.scope == "local" && correction.position >= 0) {
-            replaceWordAtPositionWithRanges(
-                text, correction.original, correction.replacement, correction.position, ranges
-            )
-        } else {
-            replaceWholeWordWithRanges(text, correction.original, correction.replacement, ranges)
-        }
-        text = mapped.first
-        styles = styles.zip(mapped.second).map { (style, range) -> style.copy(range = range) }
-    }
-    return text to styles
-}
-
-internal fun applyWordCorrections(
-    context: Context,
-    bookUri: String,
-    sourceText: String,
-    collectionName: String = ""
-): String {
-    val collectionRules = loadCollectionWordCorrections(context, collectionName)
-    val bookRules = loadWordCorrections(context, bookUri)
-    val effectiveRules = collectionRules.filterNot { collectionRule ->
-        bookRules.any { it.scope != "local" && it.original.equals(collectionRule.original, ignoreCase = true) }
-    } + bookRules
-    return effectiveRules.fold(sourceText) { text, correction ->
-        if (correction.scope == "local" && correction.position >= 0)
-            replaceWordAtPositionWithRanges(text, correction.original, correction.replacement, correction.position, emptyList()).first
-        else replaceWholeWord(text, correction.original, correction.replacement)
-    }
-}
-
 internal fun wordStartAt(text: String, offset: Int): Int {
     var start = offset.coerceIn(0, text.length)
     while (start > 0 && (text[start - 1].isLetterOrDigit() || text[start - 1] == '_')) start--
@@ -404,4 +290,129 @@ internal fun wordAt(text: String, offset: Int): String? {
     var end = offset + 1
     while (end < text.length && isWordCharacter(text[end])) end++
     return text.substring(start, end).takeIf { it.isNotBlank() }
+}
+
+// Store changed spans only. An entry maps [source start,end) to [display start,end).
+internal class EditOffsets {
+    private var data = IntArray(32)
+    private var used = 0
+    fun add(a: Int,b: Int,c: Int,d: Int) {
+        if (used == data.size) data = data.copyOf(used * 2)
+        data[used++] = a
+        data[used++] = b
+        data[used++] = c
+        data[used++] = d
+    }
+    private fun map(point: Int, from: Int, to: Int, snap: Boolean): Int {
+        var lo = 0
+        var hi = used / 4
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (data[mid*4+from] <= point) lo = mid + 1 else hi = mid
+        }
+        if (lo == 0) return point
+        val k = (lo-1)*4
+        val end = data[k+from+1]
+        if (point >= end) return data[k+to+1] + (point-end)
+        val start = data[k+from]
+        val out = data[k+to]
+        return if (snap) out else out + ((point-start).toLong()*(data[k+to+1]-out)/(end-start)).toInt()
+    }
+    fun original(point: Int, snap: Boolean = false) = map(point,2,0,snap)
+    fun display(point: Int) = map(point,0,2,false)
+}
+
+internal data class CorrectedReadingDocument(
+    val text: String, val styles: List<InlineStyleRange>, val blocks: List<DocumentBlock>,
+    val offsets: EditOffsets = EditOffsets()
+)
+
+internal fun renderCorrections(source: ReadingDocument, book: List<WordCorrection>,
+                               shelf: List<WordCorrection>): CorrectedReadingDocument {
+    val rules = (shelf + book.filter { it.scope != "local" }).associateBy { it.original.lowercase() }
+    val singles = book.filter { it.scope == "local" }.associateBy { it.position }
+    if (rules.isEmpty() && singles.isEmpty()) return CorrectedReadingDocument(source.text,source.styles,source.blocks)
+    val map = EditOffsets()
+    val out = StringBuilder()
+    var cursor = 0
+    val text = source.text
+    val matches = Regex("""[\p{L}\p{N}_]+""").toPattern().matcher(text)
+    while (matches.find()) {
+        val start = matches.start()
+        if (rules.isEmpty() && start !in singles) continue
+        val token = matches.group()
+        val rule = singles[start]?.takeIf { it.original.equals(token,true) } ?: rules[token.lowercase()] ?: continue
+        out.append(text,cursor,start)
+        val before = out.length
+        out.append(matchCase(token,rule.replacement))
+        cursor = matches.end()
+        map.add(start,cursor,before,out.length)
+    }
+    if (cursor == 0) return CorrectedReadingDocument(text,source.styles,source.blocks)
+    out.append(text,cursor,text.length)
+    fun remap(r: TextRange) = TextRange(map.display(r.start),map.display(r.end))
+    return CorrectedReadingDocument(out.toString(),source.styles.map { it.copy(range=remap(it.range)) },
+        source.blocks.map { it.copy(range=remap(it.range)) },map)
+}
+
+internal fun applyWordCorrectionsToDocument(context: Context, bookUri: String, source: ReadingDocument,
+    collectionName: String = ""): CorrectedReadingDocument {
+    val book = loadWordCorrections(context,bookUri)
+    val shelf = loadCollectionWordCorrections(context,collectionName)
+    val normalized = anchorLegacy(source,book,shelf)
+    if (normalized != book) saveWordCorrections(context,bookUri,normalized)
+    return renderCorrections(source,normalized,shelf)
+}
+
+// Older local positions referred to the displayed text at the time of the edit.
+// Only migrate a rule when the original token can be verified at its source offset.
+internal fun anchorLegacy(source: ReadingDocument, book: List<WordCorrection>,
+                          shelf: List<WordCorrection>): List<WordCorrection> {
+    if (book.none { !it.anchored && it.scope == "local" }) return book
+    val result = mutableListOf<WordCorrection>()
+    for (item in book) {
+        if (item.anchored || item.scope != "local" || item.position < 0) {
+            result += item
+            continue
+        }
+        val prior = renderCorrections(source,result,shelf)
+        val at = prior.offsets.original(item.position,true)
+        val token = wordAt(source.text,at)
+        result += when {
+            token != null && wordStartAt(source.text,at) == at &&
+                wordAt(prior.text,item.position).equals(item.original,true) -> item.copy(original=token,position=at,anchored=true)
+            wordAt(source.text,item.position).equals(item.original,true) -> item.copy(anchored=true)
+            else -> item
+        }
+    }
+    return result
+}
+
+internal fun remapReaderPositions(prefs: android.content.SharedPreferences, uri: String,
+                                 old: EditOffsets, next: EditOffsets) {
+    val hash = uri.hashCode()
+    fun point(pos: Int) = next.display(old.original(pos))
+    val edit = prefs.edit()
+    for (key in listOf("page_char_$hash","jump_$hash")) {
+        val pos = prefs.getInt(key,-1)
+        if (pos >= 0) edit.putInt(key,point(pos))
+    }
+    runCatching {
+        val key = "bookmarks_$hash"
+        val array = JSONArray(prefs.getString(key,null) ?: "[]")
+        for (i in 0 until array.length()) array.put(i,point(array.getInt(i)))
+        if (array.length()>0) edit.putString(key,array.toString())
+    }
+    runCatching {
+        val key = "quotes_$hash"
+        val array = JSONArray(prefs.getString(key,null) ?: "[]")
+        for (i in 0 until array.length()) {
+            val quote = array.getJSONObject(i)
+            if (quote.has("position")) quote.put("position",point(quote.getInt("position")))
+        }
+        if (array.length()>0) edit.putString(key,array.toString())
+    }
+    val current = prefs.getInt("page_char_$hash",0)
+    edit.putInt("edit_display_$hash",point(current)).putInt("edit_source_$hash",old.original(current))
+    edit.apply()
 }
