@@ -3053,13 +3053,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         HorizontalDivider()
-                        TextButton(onClick = { showLicenses = true }) { Text(labels.getString(R.string.rc_license)) }
-                        LocalTools(books)
+                        ProjectSupport(appVersion) { showLicenses = true }
                         if (BuildConfig.DEBUG) {
                             Text(labels.getString(R.string.nav_updates))
                             Text(updateStatus.ifBlank { labels.getString(R.string.nav_unchecked) }, style = MaterialTheme.typography.bodySmall)
                             OutlinedButton(onClick = { updateCheck++ }) { Text(labels.getString(R.string.nav_check)) }
                         }
+                        HorizontalDivider()
+                        LocalTools(books)
                     }
                 },
                 confirmButton = { TextButton(onClick = { showSettings = false }) { Text(labels.getString(R.string.ui_done)) } }

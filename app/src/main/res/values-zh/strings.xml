@@ -327,4 +327,9 @@
     <string name="edit_shelf">整个书单“%1$s”</string>
     <string name="edit_count">编辑前本书中的匹配数</string>
     <string name="edit_override">本书的规则仍将优先。</string>
+    <string name="support_project">项目支持</string>
+    <string name="support_docs">文件、隐私与帮助</string>
+    <string name="support_data">请打开有权使用的书籍。修改和阅读位置保存在本机。导出位置由你选择。语言包可能需要下载。部分组件可能会发送技术指标。</string>
+    <string name="support_feedback">请复制报告并手动发送给提供应用的人，注明文件格式和预期结果。</string>
+    <string name="support_update">请从原渠道获取更新，选择相同版本并覆盖安装。</string>
 </resources>

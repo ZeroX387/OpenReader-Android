@@ -12,6 +12,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -31,7 +33,7 @@ private class ReadLocal : ActivityResultContracts.OpenDocument() {
 internal fun LocalTools(books: List<LocalBook>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var report by remember { mutableStateOf<String?>(null) }
+
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Transfer.Plan?>(null) }
@@ -94,16 +96,37 @@ internal fun LocalTools(books: List<LocalBook>) {
                 TextButton({ pending = null }) { Text(uiString(R.string.ui_cancel)) }
             })
     }
+}
+
+@Composable
+internal fun ProjectSupport(version: String, licenses: () -> Unit) {
+    val context = LocalContext.current
+    var report by remember { mutableStateOf<String?>(null) }
+    var documents by remember { mutableStateOf(false) }
+    Text(uiString(R.string.support_project),Modifier.testTag("supportTitle").semantics { heading() },
+        style=MaterialTheme.typography.titleMedium)
+    Text("OpenReader $version",Modifier.testTag("supportVersion"),style=MaterialTheme.typography.bodyMedium)
+    TextButton(licenses,Modifier.heightIn(min=48.dp).testTag("supportLicenses")) { Text(uiString(R.string.rc_license)) }
+    TextButton({documents=true},Modifier.heightIn(min=48.dp).testTag("supportDocs")) { Text(uiString(R.string.support_docs)) }
+    if (documents) AlertDialog(onDismissRequest = { documents=false },
+        title = { Text(uiString(R.string.support_docs)) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text(uiString(R.string.support_data))
+            Text(uiString(R.string.support_feedback))
+            Text(uiString(R.string.nav_updates),Modifier.semantics { heading() },style=MaterialTheme.typography.titleSmall)
+            Text(uiString(R.string.support_update))
+        } },
+        confirmButton = { TextButton({ documents=false },Modifier.testTag("supportBack")) { Text(uiString(R.string.ui_close)) } })
     val label = uiString(R.string.report_issue)
     TextButton({
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         report = "OpenReader $version · Android API " + android.os.Build.VERSION.SDK_INT + "\n\n"
-    }, Modifier.testTag("issue")) { Text(label) }
+    }, Modifier.heightIn(min=48.dp).testTag("issue")) { Text(label) }
     report?.let { draft ->
         AlertDialog(onDismissRequest = { report = null }, title = { Text(label) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(uiString(R.string.issue_hint))
-                OutlinedTextField(draft, { report = it.take(4000) }, Modifier.fillMaxWidth().heightIn(min = 120.dp).testTag("issueBody"))
+                Text(uiString(R.string.support_feedback))
+                Text(uiString(R.string.issue_hint),Modifier.padding(vertical=8.dp))
+                OutlinedTextField(draft, { report = it.take(4000) }, Modifier.fillMaxWidth().heightIn(min = 120.dp).testTag("issueBody"),label={Text(label)})
             } }, confirmButton = { TextButton({
                 context.getSystemService(android.content.ClipboardManager::class.java)
                     ?.setPrimaryClip(android.content.ClipData.newPlainText("OpenReader", draft))
@@ -112,5 +135,5 @@ internal fun LocalTools(books: List<LocalBook>) {
                 TextButton({ report = null }, Modifier.testTag("closeIssue")) { Text(uiString(R.string.ui_close)) }
             })
     }
-    HorizontalDivider()
+    Text(uiString(R.string.support_update),style=MaterialTheme.typography.bodySmall)
 }

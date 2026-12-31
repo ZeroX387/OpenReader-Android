@@ -43,6 +43,12 @@ class LocaleRouteTest {
                 ui.onNodeWithTag("lang_$code").performScrollTo().performClick()
                 ui.waitUntil(10000) { prefs.getString("language", "") == code }
                 val labels = context.readerLabels()
+                ui.onNodeWithTag("supportTitle").performScrollTo().assertTextEquals(labels.getString(R.string.support_project))
+                ui.onNodeWithTag("supportVersion").assertTextContains("OpenReader",substring=true)
+                ui.onNodeWithTag("supportDocs").performScrollTo().assertHasClickAction().performClick()
+                waitFor(hasTestTag("supportBack"))
+                ui.onNodeWithTag("supportBack").performClick()
+                ui.onNodeWithTag("issue").performScrollTo().assertHasClickAction().assertTextEquals(labels.getString(R.string.report_issue))
                 val done = labels.getString(R.string.ui_done)
                 waitFor(hasText(done))
                 ui.onNodeWithText(done).performClick()

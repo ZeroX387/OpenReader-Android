@@ -328,4 +328,9 @@
     <string name="edit_shelf">Entire collection “%1$s”</string>
     <string name="edit_count">Matches in this book before edits</string>
     <string name="edit_override">This book has its own rule for this word. It will still take priority.</string>
+    <string name="support_project">Project support</string>
+    <string name="support_docs">Files, privacy and help</string>
+    <string name="support_data">Open books you have permission to use. Edits and reading positions are stored locally. Exported files are under your control. Language packs can require downloads and SDKs may send technical metrics.</string>
+    <string name="support_feedback">Copy the report and share it manually with the person who supplied the app. Include the file format and what you expected to happen.</string>
+    <string name="support_update">Get updates from the source of your installed version. Keep the same edition and install over the current app.</string>
 </resources>

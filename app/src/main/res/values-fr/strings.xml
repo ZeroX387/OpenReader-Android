@@ -329,4 +329,9 @@
     <string name="edit_shelf">Toute la collection « %1$s »</string>
     <string name="edit_count">Occurrences dans le livre avant modification</string>
     <string name="edit_override">La règle de ce livre reste prioritaire.</string>
+    <string name="support_project">Assistance du projet</string>
+    <string name="support_docs">Fichiers, confidentialité et aide</string>
+    <string name="support_data">Ouvrez les livres que vous êtes autorisé à utiliser. Les corrections et les positions restent sur cet appareil. Vous choisissez la destination des exports. Les modules linguistiques peuvent nécessiter un téléchargement. Certains composants peuvent envoyer des mesures techniques.</string>
+    <string name="support_feedback">Copiez le rapport et transmettez-le vous-même à la personne qui vous a fourni OpenReader. Indiquez le format et le résultat attendu.</string>
+    <string name="support_update">Obtenez les mises à jour auprès de la même source. Installez la même édition sans désinstaller OpenReader.</string>
 </resources>
