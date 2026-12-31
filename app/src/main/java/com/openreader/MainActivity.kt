@@ -136,7 +136,7 @@ internal val coverBitmapCache: android.util.LruCache<String, android.graphics.Bi
 }
 
 internal object ReaderSessionCache {
-    // Only normalized, unedited text. Re-evaluate membership and corrections on every open.
+    // Only unedited imports (normalized for reflow, extracted for PDF). Re-evaluate membership and corrections on every open.
     private data class Entry(val key: String, val source: ReadingDocument)
     @Volatile private var last: Entry? = null
     fun get(key: String?) = last?.takeIf { it.key == key }?.source
@@ -1254,7 +1254,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val loaded = traceReaderSection("OR.validate") { parsed.validated() }
                     traceReaderSection("OR.normalize") {
                         if (book.format == "epub") loaded else normalizeReadingDocument(loaded)
-                    }.also { ReaderSessionCache.put(verifiedKey,it) }
+                    }.also { if (book.format != "pdf") ReaderSessionCache.put(verifiedKey,it) }
                     }
                     if (book.format == "epub") {
                         // EPUB character offsets are valid only for the exact imported spine text.
@@ -1694,7 +1694,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         var paginationError by remember(paginationStyleKey, heightPx) { mutableStateOf<String?>(null) }
                         val pageMap by key(content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision, book.format) {
                             produceState<ReaderPageMap?>(initialValue = pageMapCache[heightPx], content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
-                                if (value == null && boundsStable && widthPx > 0 && heightPx > 0) {
+                                if (value == null && content.isNotEmpty() && boundsStable && widthPx > 0 && heightPx > 0) {
                                     val measuredMap = try {
                                         suspend fun measure(chunks: List<TextRange>, stage: String) = withContext(Dispatchers.Default) {
                                             val calculationContext = currentCoroutineContext()
