@@ -35,8 +35,10 @@ class LocaleRouteTest {
                 if (code == "en") {
                     ui.onNodeWithTag("supportAddress").performScrollTo().assertTextEquals("openreader.app@yandex.ru")
                     ui.onNodeWithTag("copyAddress").performScrollTo().performClick()
-                    ui.waitUntil(5000) { context.getSystemService(android.content.ClipboardManager::class.java)
-                        .primaryClip?.getItemAt(0)?.text?.toString() == SUPPORT_EMAIL }
+                    ui.runOnIdle {
+                        val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                        assertEquals(SUPPORT_EMAIL,clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+                    }
                     ui.onNodeWithTag("openMail").performScrollTo().assertHasClickAction()
                     val mail = supportMail("Test","Synthetic draft")
                     assertEquals(android.content.Intent.ACTION_SENDTO,mail.action)
