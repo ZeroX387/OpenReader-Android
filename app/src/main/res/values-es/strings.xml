@@ -190,7 +190,7 @@
     <string name="rc_summary">Búsqueda en PDF, traducción y exportación con capítulos. El OCR de caracteres latinos está integrado. Para reconocer texto en ruso sin conexión, descarga el modelo una vez.</string>
     <string name="rc_local_edit">Corrección local</string>
     <string name="rc_selected_only">Solo esta aparición</string>
-    <string name="rc_global_edit">Reemplazo global</string>
+    <string name="rc_global_edit">Reemplazar todo</string>
     <string name="rc_all_matches">Todas las coincidencias del libro</string>
     <string name="rc_left">Izquierda</string>
     <string name="rc_center">Centro</string>
@@ -241,7 +241,7 @@
     <string name="rc_library">Abriendo biblioteca…</string>
     <string name="rc_library_alt">Preparando los libros…</string>
     <string name="rc_local_help">Cambios en un lugar seleccionado.</string>
-    <string name="rc_global_help">Se reemplazan todas las coincidencias del libro y su colección.</string>
+    <string name="rc_global_help">Se aplica también a los libros nuevos de la colección. Tienen prioridad los cambios individuales y después las reglas del libro.</string>
     <string name="rc_empty_local">Sin correcciones locales.</string>
     <string name="rc_empty_global">Sin cambios. Elige el lápiz y Reemplazo global.</string>
     <string name="rc_old">Posición no guardada</string>
@@ -325,4 +325,7 @@
     <string name="pdf_clear_ocr">Eliminar resultados OCR</string>
     <string name="pdf_retry">Reconocer de nuevo</string>
     <string name="pdf_latin">Alfabeto latino</string>
+    <string name="edit_book">Solo este libro</string>
+    <string name="edit_shelf">Toda la colección «%1$s»</string>
+    <string name="edit_count">Coincidencias en el libro antes de editar</string>
 </resources>

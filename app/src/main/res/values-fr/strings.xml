@@ -190,7 +190,7 @@
     <string name="rc_summary">Recherche PDF, traduction et export avec chapitres. La reconnaissance des caractères latins est intégrée. Pour le russe, téléchargez le modèle une seule fois.</string>
     <string name="rc_local_edit">Correction locale</string>
     <string name="rc_selected_only">Cette occurrence uniquement</string>
-    <string name="rc_global_edit">Remplacement global</string>
+    <string name="rc_global_edit">Tout remplacer</string>
     <string name="rc_all_matches">Toutes les occurrences du livre</string>
     <string name="rc_left">Gauche</string>
     <string name="rc_center">Centré</string>
@@ -241,7 +241,7 @@
     <string name="rc_library">Ouverture de la bibliothèque…</string>
     <string name="rc_library_alt">Préparation des livres…</string>
     <string name="rc_local_help">Modifications à un seul endroit.</string>
-    <string name="rc_global_help">Remplace toutes les occurrences dans le livre et sa collection.</string>
+    <string name="rc_global_help">La règle concerne aussi les futurs livres de la collection. Les corrections locales priment sur les règles du livre, puis de la collection.</string>
     <string name="rc_empty_local">Aucune correction locale.</string>
     <string name="rc_empty_global">Aucun remplacement. Choisissez le crayon puis Remplacement global.</string>
     <string name="rc_old">Position non enregistrée</string>
@@ -325,4 +325,7 @@
     <string name="pdf_clear_ocr">Supprimer les résultats OCR</string>
     <string name="pdf_retry">Relire cette page par OCR</string>
     <string name="pdf_latin">Alphabet latin</string>
+    <string name="edit_book">Ce livre uniquement</string>
+    <string name="edit_shelf">Toute la collection « %1$s »</string>
+    <string name="edit_count">Occurrences dans le livre avant modification</string>
 </resources>

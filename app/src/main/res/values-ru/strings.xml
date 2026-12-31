@@ -191,7 +191,7 @@
     <string name="rc_summary">Поиск по PDF, перевод и экспорт с главами. Распознавание латиницы встроено. Для распознавания русского текста без сети один раз скачайте модель.</string>
     <string name="rc_local_edit">Локальная правка</string>
     <string name="rc_selected_only">Только выбранное место</string>
-    <string name="rc_global_edit">Глобальная замена</string>
+    <string name="rc_global_edit">Заменить все</string>
     <string name="rc_all_matches">Все совпадения в книге</string>
     <string name="rc_left">Слева</string>
     <string name="rc_center">По центру</string>
@@ -242,7 +242,7 @@
     <string name="rc_library">Открываем библиотеку…</string>
     <string name="rc_library_alt">Подготавливаем книги к чтению…</string>
     <string name="rc_local_help">Изменения в одном выбранном месте книги.</string>
-    <string name="rc_global_help">Замены всех совпадений в книге и книгах этой коллекции.</string>
+    <string name="rc_global_help">Правило действует и для новых книг коллекции. Приоритет у правки одного места, затем у правила книги.</string>
     <string name="rc_empty_local">Локальных исправлений пока нет.</string>
     <string name="rc_empty_global">Нет глобальных замен. Выберите карандаш и «Глобальная замена».</string>
     <string name="rc_old">Место не сохранено</string>
@@ -326,4 +326,7 @@
     <string name="pdf_clear_ocr">Удалить результаты OCR</string>
     <string name="pdf_retry">Распознать страницу повторно</string>
     <string name="pdf_latin">Латиница</string>
+    <string name="edit_book">Только эта книга</string>
+    <string name="edit_shelf">Вся коллекция «%1$s»</string>
+    <string name="edit_count">Совпадений в книге до правок</string>
 </resources>

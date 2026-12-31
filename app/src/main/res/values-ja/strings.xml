@@ -188,7 +188,7 @@
     <string name="rc_summary">PDF 検索、翻訳、章構成を保った書き出しに対応。ラテン文字の認識機能は内蔵されています。ロシア語はモデルを一度ダウンロードするとオフラインで認識できます。</string>
     <string name="rc_local_edit">個別の修正</string>
     <string name="rc_selected_only">選択箇所のみ</string>
-    <string name="rc_global_edit">一括置換</string>
+    <string name="rc_global_edit">すべて置換</string>
     <string name="rc_all_matches">本全体の一致箇所</string>
     <string name="rc_left">左揃え</string>
     <string name="rc_center">中央揃え</string>
@@ -239,7 +239,7 @@
     <string name="rc_library">本棚を開いています…</string>
     <string name="rc_library_alt">本を準備しています…</string>
     <string name="rc_local_help">選択した箇所だけを修正します。</string>
-    <string name="rc_global_help">本全体と同じコレクションの本で置換します。</string>
+    <string name="rc_global_help">今後追加される本にも適用します。個別の修正、本のルール、コレクションのルールの順で優先します。</string>
     <string name="rc_empty_local">個別の修正はありません。</string>
     <string name="rc_empty_global">鉛筆から一括置換を選んでください。</string>
     <string name="rc_old">位置の記録なし</string>
@@ -323,4 +323,7 @@
     <string name="pdf_clear_ocr">認識結果を削除</string>
     <string name="pdf_retry">このページを再認識</string>
     <string name="pdf_latin">ラテン文字</string>
+    <string name="edit_book">この本のみ</string>
+    <string name="edit_shelf">コレクション「%1$s」全体</string>
+    <string name="edit_count">編集前の本での一致数</string>
 </resources>

@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686", "feature/profiles-687", "feature/beta-688", "fix/large-word-689", "feature/pdf-reading-690", "fix/pdf-keys-691" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686", "feature/profiles-687", "feature/beta-688", "fix/large-word-689", "feature/pdf-reading-690", "fix/pdf-keys-691", "feature/pdf-prose-692" ]
 
 permissions:
   contents: read
@@ -51,13 +51,13 @@ jobs:
             app/build/reports/lint-results-release.*
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692"]'), github.head_ref)
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693"]'), github.head_ref)
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         edition: [phone, eink]
-        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
+        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
         exclude:
           - edition: eink
             api: 35
@@ -74,7 +74,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692"]'), github.head_ref) && matrix.api == 30
+        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693"]'), github.head_ref) && matrix.api == 30
         with:
           ref: a5e9468ff26fc6f56974f0871689be7f9713c983
           path: previous690

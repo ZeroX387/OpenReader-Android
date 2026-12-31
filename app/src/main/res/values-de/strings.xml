@@ -189,7 +189,7 @@
     <string name="rc_summary">PDF-Suche, Übersetzung und Export mit Kapiteln. Die Erkennung lateinischer Schrift ist integriert. Für russischen Text genügt ein einmaliger Modelldownload.</string>
     <string name="rc_local_edit">Lokale Korrektur</string>
     <string name="rc_selected_only">Nur diese Stelle</string>
-    <string name="rc_global_edit">Überall ersetzen</string>
+    <string name="rc_global_edit">Alle ersetzen</string>
     <string name="rc_all_matches">Alle Treffer im Buch</string>
     <string name="rc_left">Links</string>
     <string name="rc_center">Zentriert</string>
@@ -240,7 +240,7 @@
     <string name="rc_library">Bibliothek wird geöffnet…</string>
     <string name="rc_library_alt">Bücher werden vorbereitet…</string>
     <string name="rc_local_help">Änderungen an einer Stelle.</string>
-    <string name="rc_global_help">Ersetzt alle Treffer im Buch und seiner Sammlung.</string>
+    <string name="rc_global_help">Gilt auch für neue Bücher der Sammlung. Einzelne Änderungen haben Vorrang vor Buchregeln und diese vor Sammlungsregeln.</string>
     <string name="rc_empty_local">Keine lokalen Korrekturen.</string>
     <string name="rc_empty_global">Keine Ersetzungen. Stift und Überall ersetzen wählen.</string>
     <string name="rc_old">Position nicht gespeichert</string>
@@ -324,4 +324,7 @@
     <string name="pdf_clear_ocr">OCR-Ergebnisse löschen</string>
     <string name="pdf_retry">Seite erneut erkennen</string>
     <string name="pdf_latin">Lateinische Schrift</string>
+    <string name="edit_book">Nur dieses Buch</string>
+    <string name="edit_shelf">Gesamte Sammlung „%1$s“</string>
+    <string name="edit_count">Treffer im Buch vor Änderungen</string>
 </resources>
