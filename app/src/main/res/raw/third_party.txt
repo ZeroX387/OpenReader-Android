@@ -1,4 +1,4 @@
-OpenLekt 0.4.20-rc19
+OpenLekt 0.4.20-rc20
 Third-party components and acknowledgements
 
 AndroidX, Jetpack Compose, Kotlin, kotlinx.coroutines, Apache POI 5.5.1, PDFBox Android 2.0.27.0,
@@ -7,10 +7,6 @@ Apache License 2.0
 https://github.com/adaptech-cz/Tesseract4Android
 https://github.com/tesseract-ocr/tessdata_fast
 https://github.com/TomRoush/PdfBox-Android
-
-Google ML Kit Text Recognition 16.0.1
-https://developers.google.com/ml-kit/terms
-https://developers.google.com/ml-kit/android-data-disclosure
 
 Apache 2.0
 

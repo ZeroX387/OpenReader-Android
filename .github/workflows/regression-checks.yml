@@ -11,8 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [phone, eink]
+        edition: [phone, eink, store]
     env:
+      ORG_GRADLE_PROJECT_readerStore: ${{ matrix.edition == 'store' }}
       ORG_GRADLE_PROJECT_readerEink: ${{ matrix.edition == 'eink' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -56,12 +57,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [phone, eink]
+        edition: [phone, eink, store]
         api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
         exclude:
           - edition: eink
             api: 35
     env:
+      ORG_GRADLE_PROJECT_readerStore: ${{ matrix.edition == 'store' }}
       ORG_GRADLE_PROJECT_readerEink: ${{ matrix.edition == 'eink' }}
     timeout-minutes: 60
     steps:
@@ -74,7 +76,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698"]'), github.head_ref) && matrix.api == 30
+        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698"]'), github.head_ref) && matrix.api == 30 && matrix.edition != 'store'
         with:
           ref: a5e9468ff26fc6f56974f0871689be7f9713c983
           path: previous690
@@ -124,7 +126,7 @@ jobs:
           sleep 12
           # First-run immersive-mode education can take focus on Android 8.
           adb shell settings put secure immersive_mode_confirmations confirmed
-          if [ "$ORG_GRADLE_PROJECT_readerEink" = true ] || [ "${{ matrix.api }}" = 35 ]; then
+          if [ "$ORG_GRADLE_PROJECT_readerEink" = true ] || [ "${{ matrix.api }}" = 35 ] || [ "$ORG_GRADLE_PROJECT_readerStore" = true ]; then
             gradle assembleDebug assembleDebugAndroidTest
             adb install -t app/build/outputs/apk/debug/app-debug.apk
             adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -227,7 +229,7 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
-          if [ -d previous690 ]; then
+          if [ -d previous690 ] || [ "$ORG_GRADLE_PROJECT_readerStore" = true ]; then
             adb shell svc wifi disable
             adb shell svc data disable
             sleep 4
@@ -256,7 +258,7 @@ jobs:
           fi
           adb shell am instrument -w -e phase languages -e class com.openreader.LocaleRouteTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/languages.txt"
           grep -F 'OK (1 test)' "$RUNNER_TEMP/languages.txt"
-          if [ "$ORG_GRADLE_PROJECT_readerEink" = false ]; then
+          if [ "$ORG_GRADLE_PROJECT_readerEink" = false ] && [ "$ORG_GRADLE_PROJECT_readerStore" = false ]; then
             adb shell am instrument -w -e phase badge -e class com.openreader.AttributionUi com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/badge.txt"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/badge.txt"
           fi
@@ -342,7 +344,7 @@ jobs:
             adb shell wm size reset
             adb shell wm density reset
             adb shell pm clear com.openreader
-            if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then exit 0; fi
+            if [ "$ORG_GRADLE_PROJECT_readerEink" = true ] || [ "$ORG_GRADLE_PROJECT_readerStore" = true ]; then exit 0; fi
             # Separate network diagnostic. A missing model is not evidence of a successful translation.
             timeout 180 adb shell am instrument -w -e phase model -e class com.openreader.TranslationProbe com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/model.txt" || true
             if grep -F 'OK (1 test)' "$RUNNER_TEMP/model.txt"; then

@@ -229,7 +229,7 @@ internal fun normalizeReadingDocument(document: ReadingDocument): ReadingDocumen
     ).validated()
 }
 
-private fun hasCanonicalBreaks(text: String): Boolean {
+internal fun hasCanonicalBreaks(text: String): Boolean {
     if (text.isEmpty()) return true
     if (text.first() == '\n' || text.last().isWhitespace()) return false
     var afterBreak = false

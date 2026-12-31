@@ -1,3 +1,5 @@
+import java.net.URL
+import java.security.MessageDigest
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import groovy.json.JsonSlurper
@@ -10,12 +12,17 @@ plugins {
 
 val readerEink = providers.gradleProperty("readerEink").orNull == "true"
 
+val storeEdition = providers.gradleProperty("readerStore").orNull == "true"
+require(!(storeEdition && readerEink))
+val translation = !readerEink && !storeEdition
+
 android {
-    sourceSets.getByName("main").java.srcDir(if (readerEink) "src/eink/java" else "src/phone/java")
-    if (!readerEink) {
+    sourceSets.getByName("main").java.srcDir(if (!translation) "src/eink/java" else "src/phone/java")
+    if (translation) {
         sourceSets.getByName("test").java.srcDir("src/phoneTest/java")
         sourceSets.getByName("androidTest").java.srcDir("src/phoneAndroidTest/java")
     }
+    sourceSets.getByName("main").java.srcDir(if (storeEdition) "src/store/java" else "src/latin/java")
     namespace = "com.openreader"
     compileSdk = 35
 
@@ -40,8 +47,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 4) + 100
-        versionName = if (readerEink) "0.4.20-rc19-eink" else "0.4.20-rc19-phone"
-        buildConfigField("boolean", "HAS_TRANSLATION", (!readerEink).toString())
+        buildConfigField("boolean", "EINK", readerEink.toString())
+        buildConfigField("boolean", "STORE", storeEdition.toString())
+        versionName = if (storeEdition) "0.4.20-rc20-store" else if (readerEink) "0.4.20-rc20-eink" else "0.4.20-rc20-phone"
+        buildConfigField("boolean", "HAS_TRANSLATION", translation.toString())
     }
 
     buildFeatures {
@@ -60,8 +69,8 @@ android {
 
 dependencies {
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
-    implementation("com.google.mlkit:text-recognition:16.0.1")
-    if (!readerEink) implementation("com.google.mlkit:translate:17.0.3")
+    if (!storeEdition) implementation("com.google.mlkit:text-recognition:16.0.1")
+    if (translation) implementation("com.google.mlkit:translate:17.0.3")
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("org.commonmark:commonmark:0.24.0")
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
@@ -85,7 +94,7 @@ dependencies {
 
 // AGP does not retain every dependency's META-INF and SDK resource notices.
 // Rebuild this index from the actual release artifacts, without external requests.
-val noticeRoot = layout.buildDirectory.dir("generated/openreaderNotices")
+val noticeRoot = layout.buildDirectory.dir("generated/openreaderNotices-" + if (storeEdition) "store" else if (readerEink) "eink" else "phone")
 val collectReaderNotices = tasks.register("collectReaderNotices") {
     val runtime = configurations.named("releaseRuntimeClasspath")
     inputs.files(runtime)
@@ -128,11 +137,19 @@ val collectReaderNotices = tasks.register("collectReaderNotices") {
                 } else if (!path.endsWith("third_party_licenses.txt")) include(owner, data.decodeToString())
             }
         }
-        check(groups.values.flatten().any { it.contains("com.google.mlkit:translate:") } == !readerEink) {
+        check(groups.values.flatten().any { it.contains("com.google.mlkit:translate:") } == translation) {
             "Translation notice does not match the selected edition"
         }
         val target = noticeRoot.get().file("dependency_notices.txt").asFile
         target.parentFile.mkdirs()
+        if (storeEdition) {
+            val model = target.resolveSibling("eng.traineddata")
+            val bytes = URL("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/eng.traineddata").openConnection()
+                .apply { connectTimeout = 15000; readTimeout = 60000 }.getInputStream().use { it.readBytes() }
+            check(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } ==
+                "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2")
+            model.writeBytes(bytes)
+        }
         target.bufferedWriter().use { writer ->
             groups.forEach { (body, owners) ->
                 writer.appendLine(owners.joinToString("\n"))

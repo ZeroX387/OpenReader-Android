@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
             else R.style.OpenReaderTheme_Light
         )
         super.onCreate(savedInstanceState)
+        if (BuildConfig.STORE) storeInk.value = getSharedPreferences("openreader",MODE_PRIVATE).getBoolean("store_ink",false)
         if (savedInstanceState == null) acceptIntent(intent)
         setContent { UiLanguage { OpenReaderApp(externalBook) } }
     }
@@ -1170,7 +1171,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         }
     }
 
-    LaunchedEffect(currentBookUri, booksLoaded) {
+    var importing by remember(externalBook) { mutableStateOf(externalBook != null) }
+    LaunchedEffect(currentBookUri, booksLoaded, importing) {
+        if (importing) return@LaunchedEffect
         if (!booksLoaded) return@LaunchedEffect
         val book = books.firstOrNull { it.uri == currentBookUri }
         if (book == null) {
@@ -1253,7 +1256,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     }
                     val loaded = traceReaderSection("OR.validate") { parsed.validated() }
                     traceReaderSection("OR.normalize") {
-                        if (book.format == "epub") loaded else normalizeReadingDocument(loaded)
+                        if (book.format == "epub" || hasCanonicalBreaks(loaded.text)) loaded else normalizeReadingDocument(loaded)
                     }.also { if (book.format != "pdf") ReaderSessionCache.put(verifiedKey,it) }
                     }
                     if (book.format == "epub") {
@@ -1445,13 +1448,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 val importStart = android.os.SystemClock.elapsedRealtime()
                 val imported = withContext(Dispatchers.IO) {
                     val filename = nameHintDisplayName(context, externalBook).ifBlank { labels.getString(R.string.rc_book) }
-                    val format = extraFormat(filename, context.contentResolver.getType(externalBook).orEmpty()) ?: when {
-                        filename.endsWith(".epub", true) || context.contentResolver.getType(externalBook)?.contains("epub", true) == true -> "epub"
-                        filename.endsWith(".fb2", true) || context.contentResolver.getType(externalBook)?.contains("fb2", true) == true -> "fb2"
-                        filename.endsWith(".pdf", true) || context.contentResolver.getType(externalBook)?.contains("pdf", true) == true -> "pdf"
-                        filename.endsWith(".docx", true) || context.contentResolver.getType(externalBook)?.contains("wordprocessingml", true) == true -> "docx"
-                        filename.endsWith(".rtf", true) || context.contentResolver.getType(externalBook)?.contains("rtf", true) == true -> "rtf"
-                        filename.endsWith(".doc", true) || context.contentResolver.getType(externalBook)?.contains("msword", true) == true -> "doc"
+                    val mime = context.contentResolver.getType(externalBook).orEmpty()
+                    val format = extraFormat(filename, mime) ?: when {
+                        filename.endsWith(".epub", true) || mime.contains("epub", true) == true -> "epub"
+                        filename.endsWith(".fb2", true) || mime.contains("fb2", true) == true -> "fb2"
+                        filename.endsWith(".pdf", true) || mime.contains("pdf", true) == true -> "pdf"
+                        filename.endsWith(".docx", true) || mime.contains("wordprocessingml", true) == true -> "docx"
+                        filename.endsWith(".rtf", true) || mime.contains("rtf", true) == true -> "rtf"
+                        filename.endsWith(".doc", true) || mime.contains("msword", true) == true -> "doc"
                         filename.endsWith(".mobi", true) || filename.endsWith(".prc", true) -> "mobi"
                         filename.endsWith(".azw3", true) || filename.endsWith(".azw", true) -> "azw3"
                         else -> {
@@ -1471,9 +1475,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     try {
                         context.contentResolver.openInputStream(externalBook)?.use { source ->
                             file.outputStream().use { target ->
-                                val buffer = ByteArray(8192)
+                                val buffer = ByteArray(65536)
                                 var total = 0L
                                 while (true) {
+                                    currentCoroutineContext().ensureActive()
                                     val count = source.read(buffer)
                                     if (count < 0) break
                                     total += count
@@ -1494,7 +1499,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 // Preserve coroutine cancellation; it is not an import failure.
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 error = importProblem(labels, e)
-            }
+            } finally { importing = false }
         }
     }
 
@@ -1577,7 +1582,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             contentWindowInsets = if (currentBook != null) WindowInsets(0, 0, 0, 0)
                 else ScaffoldDefaults.contentWindowInsets,
             topBar = {
-                if (currentBook == null && booksLoaded && !libraryTransitioning) {
+                if (currentBook == null && booksLoaded && !importing && !libraryTransitioning) {
                     TopAppBar(
                         title = { Text("OpenLekt", style = MaterialTheme.typography.titleLarge) },
                         navigationIcon = {
@@ -1720,8 +1725,14 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         if (chunks.size > 4) {
                                             val target = charPosition.coerceIn(0,content.length)
                                             val i = chunks.indexOfLast { it.start <= target }.coerceAtLeast(0)
-                                            val nearby = chunks.subList(maxOf(0,i-1),minOf(chunks.size,i+2))
+                                            // Measure the anchor first. Include a neighbour only when a turn
+                                            // could immediately cross the chunk boundary.
+                                            val anchor = chunks[i]
+                                            val left = if (target-anchor.start < 3000) maxOf(0,i-1) else i
+                                            val right = if (anchor.end-target < 3000) minOf(chunks.size,i+2) else i+1
+                                            val nearby = chunks.subList(left,right)
                                             value = measure(nearby,"OR.preview").copy(partial = true)
+                                            withFrameNanos { }
                                         }
                                         measure(chunks,"OR.paginate")
                                     } catch (e: Throwable) {
@@ -2077,7 +2088,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         }
 
                     }
-                } else if (!booksLoaded) {
+                } else if (!booksLoaded || importing) {
                     LibraryLoadingState(startupMessage, appLoadingBackground, appLoadingForeground)
                 } else {
                     Column(
@@ -2889,6 +2900,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             }
                         }
                         appendPages(context.resources.openRawResource(R.raw.third_party))
+                        if (BuildConfig.STORE) add("Tesseract tessdata_fast eng 4.1.0 · Apache 2.0\\nhttps://github.com/tesseract-ocr/tessdata_fast")
+                        else add("""Google ML Kit Text Recognition 16.0.1
+https://developers.google.com/ml-kit/terms
+https://developers.google.com/ml-kit/android-data-disclosure""")
                         if (editionNotice.isNotBlank()) add(editionNotice)
                         appendPages(context.resources.openRawResource(R.raw.merriweather_license))
                         appendPages(context.assets.open("dependency_notices.txt"))
@@ -2909,6 +2924,16 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 title = { Text(labels.getString(R.string.ui_settings)) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (BuildConfig.STORE) {
+                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(monochrome,role=Role.Switch) { enabled ->
+                                storeInk.value = enabled
+                                prefs.edit().putBoolean("store_ink",enabled).apply()
+                                if (!prefs.contains("page_fold")) folds = !enabled
+                            },verticalAlignment=Alignment.CenterVertically) {
+                                Text("E-Ink",Modifier.weight(1f))
+                                Switch(checked=monochrome,onCheckedChange=null)
+                            }
+                        }
                         Text(labels.getString(R.string.nav_appearance))
                         listOf("system" to labels.getString(R.string.nav_system), "light" to labels.getString(R.string.nav_light), "dark" to labels.getString(R.string.nav_dark)).forEach { (value, label) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {

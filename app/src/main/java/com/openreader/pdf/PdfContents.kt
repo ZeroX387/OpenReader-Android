@@ -111,7 +111,7 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
                                         scan = null
                                     }
                                 }
-                                TextButton(onClick = { start(false) }) { Text(com.openreader.uiString(com.openreader.R.string.scan_latin)) }
+                                TextButton(onClick = { start(false) }) { Text(com.openreader.uiString(if (com.openreader.BuildConfig.STORE) com.openreader.R.string.store_english else com.openreader.R.string.scan_latin)) }
                                 TextButton(onClick = { start(true) }) {
                                     Text(com.openreader.uiString(if (installed) com.openreader.R.string.ocr_ru else com.openreader.R.string.ocr_install))
                                 }

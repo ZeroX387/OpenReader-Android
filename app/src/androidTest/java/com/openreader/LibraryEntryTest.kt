@@ -140,11 +140,11 @@ class LibraryEntryTest {
             ui.waitForIdle()
             fold.performScrollTo().performClick()
             ui.waitUntil(5000) { prefs.contains("page_fold") }
-            assertEquals(!BuildConfig.HAS_TRANSLATION, prefs.getBoolean("page_fold", BuildConfig.HAS_TRANSLATION))
+            assertEquals(BuildConfig.EINK, prefs.getBoolean("page_fold", (!BuildConfig.EINK)))
             ui.waitForIdle()
             fold.performClick()
-            ui.waitUntil(5000) { prefs.getBoolean("page_fold", !BuildConfig.HAS_TRANSLATION) == BuildConfig.HAS_TRANSLATION }
-            assertEquals(BuildConfig.HAS_TRANSLATION, prefs.getBoolean("page_fold", !BuildConfig.HAS_TRANSLATION))
+            ui.waitUntil(5000) { prefs.getBoolean("page_fold", BuildConfig.EINK) == (!BuildConfig.EINK) }
+            assertEquals((!BuildConfig.EINK), prefs.getBoolean("page_fold", BuildConfig.EINK))
             ui.onNodeWithText("Перелистывание кнопками").assertIsOff().performClick()
             assertTrue(prefs.getBoolean(PAGE_KEYS, false))
             press(KeyEvent.KEYCODE_PAGE_DOWN)
