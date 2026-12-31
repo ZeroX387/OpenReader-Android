@@ -140,7 +140,7 @@ jobs:
             adb shell cat /sys/devices/system/cpu/online
             adb shell am start -W -a android.settings.SETTINGS
             profiles_ok=1
-            for format in txt doc mobi epub fb2 pdf docx md html odt rtf fbz azw azw3 prc txt doc mobi epub fb2 pdf docx md html odt rtf fbz azw azw3 prc ; do
+            for format in txt doc mobi epub fb2 pdf docx md html odt rtf fbz azw azw3 prc cbz fixed txt doc mobi epub fb2 pdf docx md html odt rtf fbz azw azw3 prc cbz fixed ; do
               adb shell am force-stop com.openreader
               adb logcat -c || true
               adb shell am instrument -w -e timed "$format" -e class com.openreader.OpenTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/open.txt"

@@ -1450,6 +1450,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     val filename = nameHintDisplayName(context, externalBook).ifBlank { labels.getString(R.string.rc_book) }
                     val mime = context.contentResolver.getType(externalBook).orEmpty()
                     val format = extraFormat(filename, mime) ?: when {
+                        mime == "application/zip" && filename.endsWith(".zip",true) -> error(labels.getString(R.string.rc_unsupported))
                         filename.endsWith(".epub", true) || mime.contains("epub", true) == true -> "epub"
                         filename.endsWith(".fb2", true) || mime.contains("fb2", true) == true -> "fb2"
                         filename.endsWith(".pdf", true) || mime.contains("pdf", true) == true -> "pdf"
@@ -1457,7 +1458,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         filename.endsWith(".rtf", true) || mime.contains("rtf", true) == true -> "rtf"
                         filename.endsWith(".doc", true) || mime.contains("msword", true) == true -> "doc"
                         filename.endsWith(".mobi", true) || filename.endsWith(".prc", true) -> "mobi"
-                        filename.endsWith(".azw3", true) || filename.endsWith(".azw", true) -> "azw3"
+                        filename.endsWith(".azw3", true) || filename.endsWith(".azw", true) || mime == "application/vnd.amazon.mobi8-ebook" || mime == "application/vnd.amazon.ebook" -> "azw3"
                         else -> {
                             val signature = context.contentResolver.openInputStream(externalBook)?.use { input ->
                                 ByteArray(4).also { input.read(it) }
