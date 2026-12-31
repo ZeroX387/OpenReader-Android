@@ -93,7 +93,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           if [ "${{ matrix.api }}" = 26 ]; then image="system-images;android-26;google_apis;x86"; fi
-          sdkmanager "emulator" "$image"
+          sdkmanager "emulator" "$image" || { sleep 5; sdkmanager "emulator" "$image"; }
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n library -k "$image" --device pixel_4
@@ -231,8 +231,14 @@ jobs:
 
           if [ -d previous690 ] || [ "$ORG_GRADLE_PROJECT_readerStore" = true ]; then
             if [ "${{ matrix.api }}" = 26 ]; then
-              adb shell settings put global airplane_mode_on 1
-              adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+              adb shell am start -W -a android.settings.AIRPLANE_MODE_SETTINGS
+              sleep 3
+              adb shell uiautomator dump /sdcard/network.xml
+              adb exec-out cat /sdcard/network.xml > network.xml
+              grep -o 'text="[^"]*"' network.xml | head -30
+              xy=$(python3 -c 'import re,xml.etree.ElementTree as ET; n=next(n for n in ET.parse("network.xml").iter("node") if "airplane mode" == n.get("text","").lower()); a,b,c,d=map(int,re.findall("[0-9]+",n.get("bounds"))); print((a+c)//2,(b+d)//2)')
+              adb shell input tap $xy
+              sleep 3
               test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
             else
               adb shell svc wifi disable
