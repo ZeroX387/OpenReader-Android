@@ -79,6 +79,7 @@ fun ReaderTopBar(
     onSettings: () -> Unit,
     onIncreaseText: () -> Unit,
     modifier: Modifier = Modifier,
+    originalPdf: (() -> Unit)? = null,
     showTextSizeControls: Boolean = true,
     showQuotesAction: Boolean = true,
     onSearch: (() -> Unit)? = null,
@@ -160,6 +161,11 @@ fun ReaderTopBar(
                         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (author.isNotBlank() && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f)
                             Text(author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    originalPdf?.let { open ->
+                        TextButton(open, Modifier.testTag("originalPdf")) {
+                            Text(uiString(R.string.pdf_original),maxLines=1)
+                        }
                     }
                     if (showTextSizeControls) Box {
                         var options by remember { mutableStateOf(false) }
