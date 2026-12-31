@@ -40,7 +40,7 @@
     <string name="ui_remove_book">"Buch entfernen?"</string>
     <string name="ui_remove">"Entfernen"</string>
     <string name="ui_update_available">"Update verfügbar"</string>
-    <string name="ui_a_new_version_of_openreader_is_available_downloa">"Neue OpenReader-Version verfügbar. APK herunterladen?"</string>
+    <string name="ui_a_new_version_of_openreader_is_available_downloa">"Neue OpenLekt-Version verfügbar. APK herunterladen?"</string>
     <string name="ui_download">"Herunterladen"</string>
     <string name="ui_later">"Später"</string>
     <string name="ui_got_it">"Verstanden"</string>
@@ -54,7 +54,7 @@
     <string name="ui_show_more_remaining">"Mehr anzeigen · verbleibend"</string>
     <string name="ui_book_position">"Buchposition"</string>
     <string name="ui_original_word">"Ursprüngliches Wort"</string>
-    <string name="ui_new_in_openreader">"Neu in OpenReader"</string>
+    <string name="ui_new_in_openreader">"Neu in OpenLekt"</string>
     <string name="ui_local_corrections">"Lokale Korrekturen"</string>
     <string name="ui_throughout_the_book">Alle Treffer</string>
     <string name="ui_read">"Lesen"</string>
@@ -142,7 +142,7 @@
     <string name="nav_appearance">Darstellung</string>
     <string name="nav_light">Hell</string>
     <string name="nav_dark">Dunkel</string>
-    <string name="nav_updates">OpenReader-Updates</string>
+    <string name="nav_updates">OpenLekt-Updates</string>
     <string name="nav_check">Nach Updates suchen</string>
     <string name="nav_unchecked">Noch nicht geprüft</string>
     <string name="nav_contents">Inhaltsverzeichnis</string>

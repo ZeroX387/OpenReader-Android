@@ -17,6 +17,7 @@ class LocaleRouteTest {
     @Test fun chooseLanguageOnSmallScreen() {
         if (InstrumentationRegistry.getArguments().getString("phase") != "languages") return
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertEquals("OpenLekt",context.applicationInfo.loadLabel(context.packageManager).toString())
         val bundled = context.assets.open("dependency_notices.txt").bufferedReader().use { it.readText() }
         assertTrue(bundled.contains("Apache Commons Codec"))
         assertEquals(BuildConfig.HAS_TRANSLATION, bundled.contains("com.google.mlkit:translate"))
@@ -33,7 +34,8 @@ class LocaleRouteTest {
                 waitFor(hasTestTag("librarySettings"))
                 ui.onNodeWithTag("librarySettings").performClick()
                 if (code == "en") {
-                    ui.onNodeWithTag("supportAddress").performScrollTo().assertTextEquals("openreader.app@yandex.ru")
+                    if (SUPPORT_EMAIL.isNotBlank()) {
+                    ui.onNodeWithTag("supportAddress").performScrollTo().assertTextEquals(SUPPORT_EMAIL)
                     ui.onNodeWithTag("copyAddress").performScrollTo().performClick()
                     ui.runOnIdle {
                         val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
@@ -46,10 +48,15 @@ class LocaleRouteTest {
                     assertEquals(SUPPORT_EMAIL,mail.data?.schemeSpecificPart)
                     assertEquals("Synthetic draft",mail.getStringExtra(android.content.Intent.EXTRA_TEXT))
                     assertNull(mail.clipData)
+                    } else {
+                        ui.onNodeWithTag("supportAddress").assertDoesNotExist()
+                        ui.onNodeWithTag("openMail").assertDoesNotExist()
+                    }
                     ui.onNodeWithTag("issue").performScrollTo().performClick()
                     waitFor(hasTestTag("issueBody"))
                     ui.onNodeWithTag("issueBody").assertTextContains("Android API", substring = true)
                     ui.onNodeWithTag("issueBody").performTextReplacement("Synthetic draft")
+                    if (SUPPORT_EMAIL.isNotBlank()) {
                     ui.onNodeWithTag("draftMail").assertHasClickAction()
                     // Exercise unavailable mail handlers without launching any external service.
                     val monitor = (
@@ -70,6 +77,7 @@ class LocaleRouteTest {
                         waitFor(hasTestTag("draftMissing"))
                         ui.onNodeWithTag("issueBody").assertTextContains("Synthetic draft")
                     } finally { InstrumentationRegistry.getInstrumentation().removeMonitor(monitor) }
+                    } else ui.onNodeWithTag("draftMail").assertDoesNotExist()
                     ui.onNodeWithTag("closeIssue").performClick()
                 }
                 ui.onNodeWithTag("chooseLanguage").performScrollTo().performClick()
@@ -78,7 +86,7 @@ class LocaleRouteTest {
                 ui.waitUntil(10000) { prefs.getString("language", "") == code }
                 val labels = context.readerLabels()
                 ui.onNodeWithTag("supportTitle").performScrollTo().assertTextEquals(labels.getString(R.string.support_project))
-                ui.onNodeWithTag("supportVersion").assertTextContains("OpenReader",substring=true)
+                ui.onNodeWithTag("supportVersion").assertTextContains("OpenLekt",substring=true)
                 ui.onNodeWithTag("supportDocs").performScrollTo().assertHasClickAction().performClick()
                 waitFor(hasTestTag("supportBack"))
                 ui.onNodeWithTag("supportBack").performClick()

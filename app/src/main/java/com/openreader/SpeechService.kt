@@ -33,7 +33,7 @@ internal class SpeechService : Service() {
         fun command(action: String) = PendingIntent.getService(this, 0,
             Intent(this, SpeechService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
         val notice = Notification.Builder(this, channel).setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(labels.getString(R.string.listen)).setOngoing(true)
+            .setContentTitle("OpenLekt · " + labels.getString(R.string.listen)).setOngoing(true)
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1))
             .addAction(android.R.drawable.ic_media_pause, labels.getString(R.string.speech_pause), command("pause"))
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, labels.getString(R.string.speech_stop), command("stop"))

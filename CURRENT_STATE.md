@@ -1,11 +1,17 @@
-# OpenReader — Current State
+# OpenLekt — Current State
 
 Last checked: 2026-12-30
 Repository: https://github.com/ZeroX387/OpenReader-Android
 
-## RC16 · Поддержка проекта
+## RC17 · OpenLekt
 
-В настройках доступны версия, лицензии, краткая справка о данных и обновлении, редактируемый отчёт с ручным копированием. Публичная почта техподдержки с RC16 — openreader.app@yandex.ru. Адрес можно копировать. Только по нажатию пользователя открывается почтовый клиент. Приложение не отправляет письма. Платежи и реклама отсутствуют. Политика и соглашение остаются черновиками в docs до утверждения владельцем и заполнения реквизитов. Добровольную поддержку, включая Boosty, отложить до письменного разъяснения RuStore и явного одобрения владельцем конкретных ссылок. Перед публикацией повторно проверить [требования RuStore, раздел 9.1](https://www.rustore.ru/help/developers/publishing-and-verifying-apps/requirement-apps) и декларации способа оплаты.
+Пользовательское название изменено. Идентификатор com.openreader, репозиторий, подпись, формат OpenReader/1 и расширение .orb прежние. Открытие длинных текстов сначала измеряет участок у позиции чтения, затем всю книгу. До завершения расчёта общий счётчик скрыт. Кэш последнего текста проверяет SHA-256 доступного файла до 16 МиБ, повторно применяет правки, исключает PDF и документы с ресурсами. Старые файлы кэша по URI больше не используются.
+
+Платежи и Boosty отложены до письменного разъяснения RuStore и согласования ссылки владельцем.
+
+## Поддержка проекта
+
+Публичный адрес поддержки ожидает подтверждения. В OpenLekt можно отредактировать и скопировать отчёт локально. Отправки из приложения нет.
 
 ## RC15 · Редактор
 
@@ -88,7 +94,7 @@ Two failing JVM cases reproduced imprecise DOC diagnostics for ZIP input and an 
 | Active implementation branch | `fix/reader-formats-regression-631` |
 | Last source commit | `0f39054cd4ffd1eebf146ea32a527a4569ae082e` (18 Dec) |
 | Verified candidate APK | [Build #665](https://github.com/ZeroX387/OpenReader-Android/actions/runs/50322617194) |
-| APK artifact | `OpenReader-debug`, expires 2027-01-17 unless replaced |
+| APK artifact | `OpenLekt-debug`, expires 2027-01-17 unless replaced |
 | Main branch | `12dc8e098c32d464f30e158d8a2bcbac8d6912e3` (20 Dec) |
 | Main build | [#666](https://github.com/ZeroX387/OpenReader-Android/actions/runs/50602845782), NOT the regression candidate |
 

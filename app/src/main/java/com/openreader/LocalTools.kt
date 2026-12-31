@@ -66,7 +66,7 @@ internal fun LocalTools(books: List<LocalBook>) {
     val save = rememberLauncherForActivityResult(remember { SaveLocal() }) { transfer(it,true) }
     val open = rememberLauncherForActivityResult(remember { ReadLocal() }) { transfer(it,false) }
     Text(uiString(R.string.transfer_hint), style = MaterialTheme.typography.bodySmall)
-    TextButton({ save.launch("OpenReader.orb") }, enabled = !busy, modifier = Modifier.testTag("backupOut")) {
+    TextButton({ save.launch("OpenLekt.orb") }, enabled = !busy, modifier = Modifier.testTag("backupOut")) {
         Text(uiString(R.string.backup_out))
     }
     TextButton({ open.launch(arrayOf("*/*")) }, enabled = !busy, modifier = Modifier.testTag("backupIn")) {
@@ -98,11 +98,12 @@ internal fun LocalTools(books: List<LocalBook>) {
     }
 }
 
-internal const val SUPPORT_EMAIL = "openreader.app@yandex.ru"
+internal const val SUPPORT_EMAIL = ""
 
 internal fun supportMail(subject: String, draft: String) =
     Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto",SUPPORT_EMAIL,null)).apply {
-        putExtra(Intent.EXTRA_SUBJECT, "OpenReader · $subject")
+        require(SUPPORT_EMAIL.isNotBlank())
+        putExtra(Intent.EXTRA_SUBJECT, "OpenLekt · $subject")
         putExtra(Intent.EXTRA_TEXT,draft)
     }
 
@@ -113,14 +114,14 @@ internal fun ProjectSupport(version: String, licenses: () -> Unit) {
     var documents by remember { mutableStateOf(false) }
     Text(uiString(R.string.support_project),Modifier.testTag("supportTitle").semantics { heading() },
         style=MaterialTheme.typography.titleMedium)
-    Text("OpenReader $version",Modifier.testTag("supportVersion"),style=MaterialTheme.typography.bodyMedium)
+    Text("OpenLekt $version",Modifier.testTag("supportVersion"),style=MaterialTheme.typography.bodyMedium)
     TextButton(licenses,Modifier.heightIn(min=48.dp).testTag("supportLicenses")) { Text(uiString(R.string.rc_license)) }
     TextButton({documents=true},Modifier.heightIn(min=48.dp).testTag("supportDocs")) { Text(uiString(R.string.support_docs)) }
     if (documents) AlertDialog(onDismissRequest = { documents=false },
         title = { Text(uiString(R.string.support_docs)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Text(uiString(R.string.support_data))
-            Text(uiString(R.string.support_feedback))
+            if (SUPPORT_EMAIL.isNotBlank()) Text(uiString(R.string.support_feedback))
             Text(uiString(R.string.nav_updates),Modifier.semantics { heading() },style=MaterialTheme.typography.titleSmall)
             Text(uiString(R.string.support_update))
         } },
@@ -130,7 +131,7 @@ internal fun ProjectSupport(version: String, licenses: () -> Unit) {
     var copied by remember { mutableStateOf(false) }
     fun copy(text: String) {
         context.getSystemService(android.content.ClipboardManager::class.java)
-            ?.setPrimaryClip(android.content.ClipData.newPlainText("OpenReader",text))
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("OpenLekt",text))
     }
     fun composeMail(text: String) {
         noClient = false
@@ -138,6 +139,7 @@ internal fun ProjectSupport(version: String, licenses: () -> Unit) {
         catch (_: android.content.ActivityNotFoundException) { noClient = true }
         catch (_: SecurityException) { noClient = true }
     }
+    if (SUPPORT_EMAIL.isNotBlank()) {
     Text(SUPPORT_EMAIL,Modifier.testTag("supportAddress"))
     TextButton({ copy(SUPPORT_EMAIL); copied = true },Modifier.heightIn(min=48.dp).testTag("copyAddress")) {
         Text(uiString(if (copied) R.string.support_copied else R.string.support_copy))
@@ -145,16 +147,17 @@ internal fun ProjectSupport(version: String, licenses: () -> Unit) {
     TextButton({ composeMail("") },Modifier.heightIn(min=48.dp).testTag("openMail")) {
         Text(uiString(R.string.support_mail))
     }
+    }
     if (noClient && report == null) Text(uiString(R.string.support_missing),Modifier.testTag("mailMissing"))
     TextButton({
         noClient = false
-        report = "OpenReader $version · Android API " + android.os.Build.VERSION.SDK_INT + "\n\n"
+        report = "OpenLekt $version · Android API " + android.os.Build.VERSION.SDK_INT + "\n\n"
     }, Modifier.heightIn(min=48.dp).testTag("issue")) { Text(label) }
     report?.let { draft ->
         AlertDialog(onDismissRequest = { report = null }, title = { Text(label) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(SUPPORT_EMAIL)
-                Text(uiString(R.string.support_feedback))
+                if (SUPPORT_EMAIL.isNotBlank()) Text(SUPPORT_EMAIL)
+                if (SUPPORT_EMAIL.isNotBlank()) Text(uiString(R.string.support_feedback))
                 Text(uiString(R.string.issue_hint),Modifier.padding(vertical=8.dp))
                 OutlinedTextField(draft, { report = it.take(4000) }, Modifier.fillMaxWidth().heightIn(min = 120.dp).testTag("issueBody"),label={Text(label)})
                 TextButton({ copy(draft); report = null },Modifier.testTag("copyReport")) {
@@ -162,7 +165,7 @@ internal fun ProjectSupport(version: String, licenses: () -> Unit) {
                 }
                 if (noClient) Text(uiString(R.string.support_missing),Modifier.testTag("draftMissing"))
             } }, confirmButton = {
-                TextButton({ composeMail(draft) },Modifier.testTag("draftMail")) { Text(uiString(R.string.support_mail)) }
+                if (SUPPORT_EMAIL.isNotBlank()) TextButton({ composeMail(draft) },Modifier.testTag("draftMail")) { Text(uiString(R.string.support_mail)) }
             }, dismissButton = {
                 TextButton({ report = null }, Modifier.testTag("closeIssue")) { Text(uiString(R.string.ui_close)) }
             })

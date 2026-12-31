@@ -136,57 +136,27 @@ internal val coverBitmapCache: android.util.LruCache<String, android.graphics.Bi
 }
 
 internal object ReaderSessionCache {
-    var source: ReadingDocument? = null
-    var offsets = EditOffsets()
-    @Volatile private var cachedUri: String? = null
-    @Volatile private var cachedText: String = ""
-    @Volatile private var cachedItalicRanges: List<TextRange> = emptyList()
-    @Volatile private var cachedInlineStyles: List<InlineStyleRange> = emptyList()
-    @Volatile private var cachedBlocks: List<DocumentBlock> = emptyList()
-    @Volatile private var cachedResources: List<DocumentResource> = emptyList()
-
-    fun get(uri: String?): String? =
-        if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedText else null
-
-    fun getItalicRanges(uri: String?): List<TextRange>? =
-        if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedItalicRanges else null
-
-    fun getInlineStyles(uri: String?): List<InlineStyleRange>? =
-        if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedInlineStyles else null
-
-    fun getBlocks(uri: String?): List<DocumentBlock>? =
-        if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedBlocks else null
-
-    fun getResources(uri: String?): List<DocumentResource>? =
-        if (uri != null && cachedUri == uri && cachedText.isNotEmpty()) cachedResources else null
-
-    fun put(
-        uri: String?,
-        text: String,
-        italicRanges: List<TextRange>? = null,
-        inlineStyles: List<InlineStyleRange>? = null,
-        blocks: List<DocumentBlock>? = null,
-        resources: List<DocumentResource>? = null
-    ) {
-        if (uri == null || text.isEmpty()) return
-        cachedText = text
-        if (italicRanges != null) cachedItalicRanges = italicRanges
-        if (inlineStyles != null) cachedInlineStyles = inlineStyles
-        if (blocks != null) cachedBlocks = blocks
-        if (resources != null) cachedResources = resources
-        cachedUri = uri
+    // Only normalized, unedited text. Re-evaluate membership and corrections on every open.
+    private data class Entry(val key: String, val source: ReadingDocument)
+    @Volatile private var last: Entry? = null
+    fun get(key: String?) = last?.takeIf { it.key == key }?.source
+    fun put(key: String?, source: ReadingDocument) {
+        last = if (key != null && source.resources.isEmpty() && source.text.length <= 2_000_000)
+            Entry(key, source) else null
     }
+    fun clear() { last = null }
+}
 
-    fun clear() {
-        source = null
-        offsets = EditOffsets()
-        cachedUri = null
-        cachedText = ""
-        cachedItalicRanges = emptyList()
-        cachedInlineStyles = emptyList()
-        cachedBlocks = emptyList()
-        cachedResources = emptyList()
-    }
+internal fun sourceKey(context: Context, uri: String, format: String): String? {
+    // PDF extraction permissions must be checked anew. Avoid a second pass over large files and pipes.
+    if (format == "pdf") return null
+    return try {
+        context.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { fd ->
+            if (fd.length !in 1L..16_777_216L) null
+            else uri + ":" + format + ":" + fd.createInputStream().use(::digestId)
+        }
+    } catch (_: java.io.IOException) { null }
+      catch (_: SecurityException) { null }
 }
 
 private fun migrateSavedImageOffsets(
@@ -310,65 +280,6 @@ private fun readTxt(context: Context, uri: Uri): String {
     }
 }
 
-private fun bookTextCacheFile(context: Context, bookUri: String): java.io.File {
-    val digest = java.security.MessageDigest.getInstance("SHA-256")
-        .digest(bookUri.toByteArray(Charsets.UTF_8))
-        .joinToString("") { byte -> "%02x".format(byte) }
-    val directory = java.io.File(context.filesDir, "reader_text_cache").apply { mkdirs() }
-    return java.io.File(directory, "$digest.txt")
-}
-
-private fun bookItalicRangesCacheFile(context: Context, bookUri: String): java.io.File {
-    val textFile = bookTextCacheFile(context, bookUri)
-    return java.io.File(textFile.parentFile, textFile.nameWithoutExtension + ".styles.json")
-}
-
-private fun readCachedItalicRanges(context: Context, bookUri: String): List<TextRange>? = try {
-    val file = bookItalicRangesCacheFile(context, bookUri)
-    if (!file.isFile) null else {
-        val array = org.json.JSONArray(file.readText(Charsets.UTF_8))
-        (0 until array.length()).mapNotNull { index ->
-            val item = array.optJSONObject(index) ?: return@mapNotNull null
-            val start = item.optInt("start", -1)
-            val end = item.optInt("end", -1)
-            if (start >= 0 && end > start) TextRange(start, end) else null
-        }
-    }
-} catch (_: Exception) {
-    null
-}
-
-private fun readCachedBookText(context: Context, bookUri: String): String? = try {
-    val file = bookTextCacheFile(context, bookUri)
-    if (file.isFile && file.length() > 0L) file.readText(Charsets.UTF_8) else null
-} catch (_: Exception) {
-    null
-}
-
-private fun saveCachedBookText(
-    context: Context,
-    bookUri: String,
-    text: String,
-    italicRanges: List<TextRange>
-) {
-    try {
-        val target = bookTextCacheFile(context, bookUri)
-        val temporary = java.io.File(target.parentFile, target.name + ".tmp")
-        temporary.writeText(text, Charsets.UTF_8)
-        if (!temporary.renameTo(target)) {
-            target.writeText(text, Charsets.UTF_8)
-            temporary.delete()
-        }
-        val styles = org.json.JSONArray()
-        italicRanges.forEach { range ->
-            styles.put(org.json.JSONObject().put("start", range.start).put("end", range.end))
-        }
-        bookItalicRangesCacheFile(context, bookUri).writeText(styles.toString(), Charsets.UTF_8)
-    } catch (_: Exception) {
-        // The reader must remain usable even if the optional text cache cannot be written.
-    }
-}
-
 internal fun cleanBookText(raw: String): String {
     if (!Regex("</?(?:p|br|div|html|body|a)\\b", RegexOption.IGNORE_CASE).containsMatchIn(raw)) return raw
     return Html.fromHtml(raw, Html.FROM_HTML_MODE_LEGACY).toString()
@@ -382,7 +293,8 @@ private data class ReaderPageMap(
     val layoutStarts: List<Int> = emptyList(),
     val layoutEnds: List<Int> = emptyList(),
     val leftAlignedParagraphs: Map<Int, List<TextRange>> = emptyMap(),
-    val forceStartAlignment: Boolean = false
+    val forceStartAlignment: Boolean = false,
+    val partial: Boolean = false
 )
 
 internal data class ReaderLineMetrics(
@@ -470,6 +382,7 @@ private fun createChunkedPageMap(
     widthPx: Int,
     heightPx: Int,
     measurer: androidx.compose.ui.text.TextMeasurer,
+    chunks: List<TextRange>,
     checkCancelled: () -> Unit
 ): ReaderPageMap {
     val starts = mutableListOf<Int>()
@@ -479,7 +392,7 @@ private fun createChunkedPageMap(
     val layoutEnds = mutableListOf<Int>()
     val leftAlignedParagraphs = mutableMapOf<Int, List<TextRange>>()
     val blockIndex = ReaderBlockIndex(blocks)
-    for (chunk in readerLayoutChunks(content)) {
+    for (chunk in chunks) {
         checkCancelled()
         val chunkBlocks = blockIndex.overlapping(chunk)
         val chunkStyles = inlineStyles.filter { it.range.start < chunk.end && it.range.end > chunk.start }
@@ -1075,34 +988,15 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         }
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    // Restore the cached text immediately so reopening an already-read book does not
-    // show an unnecessary loading delay. Read the cache only once per selected URI.
-    // Disk cache reads happen on IO, never while composing the first frame.
-    var editSource by remember(currentBookUri) {
-        mutableStateOf(ReaderSessionCache.get(currentBookUri)?.let { ReaderSessionCache.source })
-    }
-    var editMap by remember(currentBookUri) {
-        mutableStateOf(if (editSource != null) ReaderSessionCache.offsets else EditOffsets())
-    }
+    var editSource by remember(currentBookUri) { mutableStateOf<ReadingDocument?>(null) }
+    var editMap by remember(currentBookUri) { mutableStateOf(EditOffsets()) }
     var editRevision by remember(currentBookUri) { mutableIntStateOf(0) }
-    var content by remember(currentBookUri) {
-        mutableStateOf(ReaderSessionCache.get(currentBookUri) ?: "")
-    }
-    var italicRanges by remember(currentBookUri) {
-        mutableStateOf(ReaderSessionCache.getItalicRanges(currentBookUri) ?: emptyList())
-    }
-    var inlineStyles by remember(currentBookUri) {
-        mutableStateOf(ReaderSessionCache.getInlineStyles(currentBookUri) ?: emptyList())
-    }
-    var semanticBlocks by remember(currentBookUri) {
-        mutableStateOf(ReaderSessionCache.getBlocks(currentBookUri) ?: emptyList())
-    }
-    var semanticResources by remember(currentBookUri) {
-        mutableStateOf(ReaderSessionCache.getResources(currentBookUri) ?: emptyList())
-    }
-    var loadedBookUri by remember(currentBookUri) {
-        mutableStateOf(if (ReaderSessionCache.get(currentBookUri) != null) currentBookUri else null)
-    }
+    var content by remember(currentBookUri) { mutableStateOf("") }
+    var italicRanges by remember(currentBookUri) { mutableStateOf(emptyList<TextRange>()) }
+    var inlineStyles by remember(currentBookUri) { mutableStateOf(emptyList<InlineStyleRange>()) }
+    var semanticBlocks by remember(currentBookUri) { mutableStateOf(emptyList<DocumentBlock>()) }
+    var semanticResources by remember(currentBookUri) { mutableStateOf(emptyList<DocumentResource>()) }
+    var loadedBookUri by remember(currentBookUri) { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var editingBook by remember { mutableStateOf<LocalBook?>(null) }
     var editedTitle by remember { mutableStateOf("") }
@@ -1215,7 +1109,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         }
         .sortedWith { a, b -> compareVersions(a.key, b.key) }
     val currentReleaseNotes = if (appVersion.startsWith("0.4.20-rc9")) labels.getString(if (BuildConfig.HAS_TRANSLATION) R.string.rc_summary else R.string.eink_summary) else if (missedReleaseNotes.isEmpty()) {
-        releaseNotes[appVersion] ?: "Обновление OpenReader $appVersion."
+        releaseNotes[appVersion] ?: "OpenLekt $appVersion."
     } else missedReleaseNotes.joinToString("\n\n") { (version, description) -> "$version — $description" }
     var showWhatsNew by remember { mutableStateOf(prefs.getString("last_seen_version", null) != appVersion) }
 
@@ -1303,16 +1197,9 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
         } else if (loadedBookUri != book.uri) {
             try {
                 val (loaded, correctedDocument) = withContext(Dispatchers.IO) {
-                    val usesTextCache = book.format == "txt"
-                    val cachedText = if (usesTextCache) readCachedBookText(context, book.uri) else null
-                    val cachedItalicRanges = if (usesTextCache) readCachedItalicRanges(context, book.uri) else null
-                    val loaded = if (cachedText != null && cachedItalicRanges != null) {
-                        ReadingDocument(
-                            cachedText,
-                            sourceFormat = book.format,
-                            italicRanges = cachedItalicRanges ?: emptyList()
-                        )
-                    } else {
+                    val verifiedKey = traceReaderSection("OR.fingerprint") { sourceKey(context,book.uri,book.format) }
+                    currentCoroutineContext().ensureActive()
+                    val normalizedDocument = ReaderSessionCache.get(verifiedKey) ?: run {
                     val parsed = if (book.format == "pdf") {
                         val started = android.os.SystemClock.elapsedRealtime()
                         com.openreader.pdf.readPdfProse(context,Uri.parse(book.uri)).also { OpenTiming.mark("OR.pdf",started) }
@@ -1364,15 +1251,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         )
                         } else readTxtDocument(context, Uri.parse(book.uri))
                     }
-                    val validated = traceReaderSection("OR.validate") { parsed.validated() }
-                    if (usesTextCache) saveCachedBookText(context, book.uri, validated.text, validated.italicRanges)
-                    validated
-                    }
-                    // Normalize once and remap all importer-provided semantic ranges together.
-                    // Corrections remain a separate text layer and do not mutate source metadata.
-                    val normalizedDocument = traceReaderSection("OR.normalize") {
-                        // The EPUB importer already normalizes its text and all ranges.
+                    val loaded = traceReaderSection("OR.validate") { parsed.validated() }
+                    traceReaderSection("OR.normalize") {
                         if (book.format == "epub") loaded else normalizeReadingDocument(loaded)
+                    }.also { ReaderSessionCache.put(verifiedKey,it) }
                     }
                     if (book.format == "epub") {
                         // EPUB character offsets are valid only for the exact imported spine text.
@@ -1389,13 +1271,6 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 .putString(signatureKey, currentSignature)
                                 .apply()
                         }
-                    }
-                    if (usesTextCache && (normalizedDocument.text != loaded.text ||
-                        normalizedDocument.italicRanges != loaded.italicRanges
-                    )) {
-                        saveCachedBookText(
-                            context, book.uri, normalizedDocument.text, normalizedDocument.italicRanges
-                        )
                     }
                     val corrected = traceReaderSection("OR.corrections") {
                         applyWordCorrectionsToDocument(
@@ -1430,16 +1305,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                 }
                 editSource = loaded
                 editMap = correctedDocument.offsets
-                if (book.format != "pdf") {
-                    ReaderSessionCache.source = loaded
-                    ReaderSessionCache.offsets = editMap
-                }
                 content = correctedDocument.text
                 inlineStyles = correctedDocument.styles
                 semanticBlocks = correctedDocument.blocks
                 semanticResources = loaded.resources
                 italicRanges = correctedDocument.styles.filter { it.italic }.map { it.range }
-                if (book.format != "pdf") ReaderSessionCache.put(book.uri, content, italicRanges, inlineStyles, semanticBlocks, semanticResources)
                 val loadedIndex = books.indexOfFirst { it.uri == book.uri }
                 if (loadedIndex >= 0 && books[loadedIndex].length != loaded.text.length) {
                     migrateSavedImageOffsets(
@@ -1671,7 +1541,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             gesturesEnabled = currentBook == null,
             drawerContent = {
                 ModalDrawerSheet {
-                    Text("OpenReader", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(24.dp))
+                    Text("OpenLekt", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(24.dp))
                     HorizontalDivider()
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         listOf(
@@ -1709,7 +1579,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             topBar = {
                 if (currentBook == null && booksLoaded && !libraryTransitioning) {
                     TopAppBar(
-                        title = { Text("OpenReader", style = MaterialTheme.typography.titleLarge) },
+                        title = { Text("OpenLekt", style = MaterialTheme.typography.titleLarge) },
                         navigationIcon = {
                             IconButton(modifier = Modifier.semantics { contentDescription = labels.getString(R.string.nav_library) }, onClick = { drawerScope.launch { drawerState.open() } }) {
                                 Icon(Icons.Outlined.Menu, null)
@@ -1806,7 +1676,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         var stableBounds by remember { mutableStateOf<Pair<Int, Int>?>(null) }
                         LaunchedEffect(widthPx, heightPx) {
                             stableBounds = null
-                            kotlinx.coroutines.delay(250)
+                            repeat(2) { withFrameNanos { } }
                             stableBounds = widthPx to heightPx
                         }
                         val boundsStable = stableBounds == (widthPx to heightPx)
@@ -1825,26 +1695,37 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         val pageMap by key(content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision, book.format) {
                             produceState<ReaderPageMap?>(initialValue = pageMapCache[heightPx], content, italicRanges, inlineStyles, semanticBlocks, widthPx, heightPx, readerTextStyle, indentSizeForLayout, boundsStable, paginationRevision) {
                                 if (value == null && boundsStable && widthPx > 0 && heightPx > 0) {
-                                    val measuredMap = try { withContext(Dispatchers.Default) {
-                                        val calculationContext = currentCoroutineContext()
-                                        traceReaderSection("OR.paginate") {
-                                            fun measurePages(style: TextStyle) = createChunkedPageMap(
-                                                content, italicRanges, inlineStyles, semanticBlocks,
-                                                semanticResources, indentSizeForLayout, style,
-                                                widthPx, heightPx, textMeasurer,
-                                                checkCancelled = { calculationContext.ensureActive() }
-                                            )
-                                            try {
-                                                measurePages(readerTextStyle)
-                                            } catch (e: Exception) {
-                                                if (e is kotlinx.coroutines.CancellationException ||
-                                                    readerTextStyle.textAlign != TextAlign.Justify) throw e
-                                                if (com.openreader.BuildConfig.DEBUG) android.util.Log.w("OpenReader", "Justification fallback: ${e.javaClass.simpleName}")
-                                                measurePages(readerTextStyle.copy(textAlign = TextAlign.Start))
-                                                    .copy(forceStartAlignment = true)
+                                    val measuredMap = try {
+                                        suspend fun measure(chunks: List<TextRange>, stage: String) = withContext(Dispatchers.Default) {
+                                            val calculationContext = currentCoroutineContext()
+                                            traceReaderSection(stage) {
+                                                fun measurePages(style: TextStyle) = createChunkedPageMap(
+                                                    content, italicRanges, inlineStyles, semanticBlocks,
+                                                    semanticResources, indentSizeForLayout, style,
+                                                    widthPx, heightPx, textMeasurer, chunks,
+                                                    checkCancelled = { calculationContext.ensureActive() }
+                                                )
+                                                try {
+                                                    measurePages(readerTextStyle)
+                                                } catch (e: Exception) {
+                                                    if (e is kotlinx.coroutines.CancellationException ||
+                                                        readerTextStyle.textAlign != TextAlign.Justify) throw e
+                                                    if (com.openreader.BuildConfig.DEBUG) android.util.Log.w("OpenReader", "Justification fallback: ${e.javaClass.simpleName}")
+                                                    measurePages(readerTextStyle.copy(textAlign = TextAlign.Start))
+                                                        .copy(forceStartAlignment = true)
+                                                }
                                             }
                                         }
-                                    } } catch (e: Throwable) {
+                                        val chunks = withContext(Dispatchers.Default) { readerLayoutChunks(content) }
+                                        if (chunks.size > 4) {
+                                            val target = charPosition.coerceIn(0,content.length)
+                                            val i = chunks.indexOfLast { it.start <= target }.coerceAtLeast(0)
+                                            val nearby = chunks.subList(maxOf(0,i-1),minOf(chunks.size,i+2))
+                                            value = measure(nearby,"OR.preview").copy(partial = true)
+                                        }
+                                        measure(chunks,"OR.paginate")
+                                    } catch (e: Throwable) {
+                                        value = null
                                         if (e is kotlinx.coroutines.CancellationException) throw e
                                         if (e !is Exception && e !is OutOfMemoryError && e !is StackOverflowError) throw e
                                         if (com.openreader.BuildConfig.DEBUG) android.util.Log.e("OpenReader", "Pagination failed: ${e.javaClass.simpleName}")
@@ -1879,12 +1760,15 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         var lastReadyPageMap by remember(book.uri) { mutableStateOf<ReaderPageMap?>(null) }
                         var lastReadyStyleKey by remember(book.uri) { mutableStateOf<Any?>(null) }
                         LaunchedEffect(pageMap, paginationStyleKey) {
-                            if (pageMap != null) {
+                            if (pageMap?.partial == false) {
                                 lastReadyPageMap = pageMap
                                 lastReadyStyleKey = paginationStyleKey
                             }
                         }
-                        val displayPageMap = pageMap
+                        val displayPageMap = pageMap?.takeIf {
+                            !it.partial || (safePosition >= it.layoutStarts.first() &&
+                                (safePosition < it.layoutEnds.last() || it.layoutEnds.last() == content.length))
+                        }
                             ?: lastReadyPageMap.takeIf { lastReadyStyleKey === paginationStyleKey }
                         val displayStarts = displayPageMap?.starts
                         val page = displayStarts?.binarySearch(safePosition)?.let {
@@ -1923,8 +1807,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         if (BuildConfig.HAS_TRANSLATION && translating) TranslationDialog(englishUi, content.substring(safePosition,
                             minOf(content.length, safePosition + 1800)), content, null, report?.chapters.orEmpty()) { translating = false }
                         val host = context as? MainActivity
-                        DisposableEffect(host, book.uri, pageMap, boundsStable, folds) {
-                            val starts = pageMap?.starts
+                        DisposableEffect(host, book.uri, pageMap, displayPageMap, boundsStable, folds) {
+                            val starts = displayPageMap?.starts
                             if (host != null && boundsStable && !starts.isNullOrEmpty()) {
                                 host.pageTurn = turn@{ delta ->
                                     if (currentBookUri != book.uri || loadedBookUri != book.uri ||
@@ -2062,7 +1946,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         val layoutEnd = displayPageMap?.layoutEnds?.getOrNull(page) ?: content.length
                                         val layoutText = remember(content, layoutStart, layoutEnd) { content.substring(layoutStart, layoutEnd) }
                                         val pageStart = displayStarts.getOrNull(page) ?: layoutStart
-                                        val pageEnd = displayStarts.getOrNull(page + 1) ?: content.length
+                                        val pageEnd = displayStarts.getOrNull(page + 1) ?: layoutEnd
                                         val layoutBlocks = remember(semanticBlocks, layoutStart, layoutEnd) {
                                             semanticBlocks.filter { it.range.start < layoutEnd && it.range.end > layoutStart }
                                         }
@@ -2148,11 +2032,11 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                     Icon(Icons.Outlined.Close, labels.getString(R.string.act_cancel))
                                 }
                             }
-                            if (!showControls && pageStyle.progress && !displayStarts.isNullOrEmpty()) {
+                            if (displayPageMap?.partial == false && !showControls && pageStyle.progress && !displayStarts.isNullOrEmpty()) {
                                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth((page + 1f) / displayStarts.size)
                                     .height(1.dp).background(readerInk.copy(alpha = 0.45f)))
                             }
-                            if (showControls) {
+                            if (showControls && pageMap?.partial != true) {
                                 com.openreader.ui.ReaderBottomBar(
                                     pageIndex = page,
                                     pageCount = if (loadedBookUri == book.uri && content.isNotEmpty()) (displayStarts?.size ?: 1) else 0,

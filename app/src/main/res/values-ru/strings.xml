@@ -40,7 +40,7 @@
     <string name="ui_remove_book">"Убрать книгу?"</string>
     <string name="ui_remove">"Убрать"</string>
     <string name="ui_update_available">"Доступно обновление"</string>
-    <string name="ui_a_new_version_of_openreader_is_available_downloa">"Вышла новая версия OpenReader. Скачать APK?"</string>
+    <string name="ui_a_new_version_of_openreader_is_available_downloa">"Вышла новая версия OpenLekt. Скачать APK?"</string>
     <string name="ui_download">"Скачать"</string>
     <string name="ui_later">"Позже"</string>
     <string name="ui_got_it">"Понятно"</string>
@@ -54,7 +54,7 @@
     <string name="ui_show_more_remaining">"Показать ещё · осталось"</string>
     <string name="ui_book_position">"Позиция в книге"</string>
     <string name="ui_original_word">"Исходное слово"</string>
-    <string name="ui_new_in_openreader">"Что нового в OpenReader"</string>
+    <string name="ui_new_in_openreader">"Что нового в OpenLekt"</string>
     <string name="ui_local_corrections">"Локальные"</string>
     <string name="ui_throughout_the_book">Все совпадения</string>
     <string name="ui_read">"Читать"</string>
@@ -144,7 +144,7 @@
     <string name="nav_appearance">Тема оформления</string>
     <string name="nav_light">Светлая</string>
     <string name="nav_dark">Тёмная</string>
-    <string name="nav_updates">Обновления OpenReader</string>
+    <string name="nav_updates">Обновления OpenLekt</string>
     <string name="nav_check">Проверить обновления</string>
     <string name="nav_unchecked">Ещё не проверяли</string>
     <string name="nav_contents">Оглавление</string>
