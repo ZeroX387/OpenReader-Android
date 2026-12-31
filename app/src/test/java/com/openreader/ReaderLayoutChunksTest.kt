@@ -59,6 +59,15 @@ class ReaderLayoutChunksTest {
     }
 
     @Test
+    fun keepJustificationForOrdinaryProseAcrossImporters() {
+        val prose = "A quiet lane near the river runs along the old city wall."
+        val lines = listOf(ReaderNaturalLine(0,18,240f),ReaderNaturalLine(18,prose.length,260f))
+        assertTrue(readerLeftAlignedParagraphs(prose,lines,320f).isEmpty())
+        val verse = "One line\nAnother line"
+        assertTrue(readerLeftAlignedParagraphs(verse,listOf(ReaderNaturalLine(0,9,100f)),320f).isEmpty())
+    }
+
+    @Test
     fun coversEntireBookWithBoundedChunksAtParagraphs() {
         val text = (1..2000).joinToString("\n") { "Глава и текст $it" }
         val chunks = readerLayoutChunks(text, 128)

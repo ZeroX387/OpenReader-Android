@@ -49,6 +49,7 @@ internal fun bookCount(count: Int): String =
 internal fun importProblem(resources: Resources, cause: Throwable): String {
     val detail = cause.message.orEmpty().lowercase(Locale.ROOT)
     val id = when {
+        cause is WebPageInsteadOfWord -> R.string.word_web
         cause is OutOfMemoryError -> R.string.rc_oom
         cause is kotlinx.coroutines.TimeoutCancellationException -> R.string.rc_time
         cause is SecurityException || cause is java.io.FileNotFoundException -> R.string.rc_access

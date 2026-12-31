@@ -313,4 +313,16 @@
     <string name="dialogue_voice">Répliques avec tiret initial</string>
     <string name="voice_test">Écouter un exemple</string>
     <string name="tts_sample">Il fait déjà jour ? Quelle belle journée !</string>
+    <string name="pdf_flow">Lire en texte</string>
+    <string name="pdf_height">Ajuster en hauteur · défilement horizontal</string>
+    <string name="pdf_flow_note">Texte seul. Les tableaux et colonnes peuvent être désordonnés. Vérifiez le PDF.</string>
+    <string name="pdf_join">Joindre les lignes</string>
+    <string name="pdf_original">PDF original</string>
+    <string name="word_web">Ce fichier contient une page web. Téléchargez le livre et ajoutez le fichier obtenu.</string>
+    <string name="pdf_batch">Lancer ou reprendre la reconnaissance des pages sans texte</string>
+    <string name="pdf_warning">Des erreurs sont possibles. Résultats locaux. Les pages ignorées seront réessayées à la reprise. Gardez la fenêtre ouverte.</string>
+    <string name="pdf_ocr_options">Reconnaissance</string>
+    <string name="pdf_clear_ocr">Supprimer les résultats OCR</string>
+    <string name="pdf_retry">Relire cette page par OCR</string>
+    <string name="pdf_latin">Alphabet latin</string>
 </resources>

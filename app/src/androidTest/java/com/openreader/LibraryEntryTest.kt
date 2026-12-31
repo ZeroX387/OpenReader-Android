@@ -364,6 +364,16 @@ class LibraryEntryTest {
                 ui.onNodeWithContentDescription(context.readerLabels().getString(R.string.ui_settings)).performClick()
             }
             pdfOptions()
+            val labels = context.readerLabels()
+            val baseline = mutableListOf<Float>()
+            scenario.onActivity { baseline.addAll(it.viewportSnapshot) }
+            ui.onNodeWithText(labels.getString(R.string.pdf_flow)).performScrollTo().performClick()
+            ui.onNodeWithTag("pdfRead").performClick()
+            ui.waitUntil(30000) { ui.onAllNodesWithTag("pdfText").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithTag("pdfText").assertTextContains("Page 1",substring=true)
+            ui.onNodeWithTag("pdfOriginal").performClick()
+            scenario.onActivity { assertEquals(baseline,it.viewportSnapshot) }
+            pdfOptions()
             val scan = ui.onNodeWithText(context.readerLabels().getString(R.string.scan_mode))
             scan.performScrollTo().performClick()
             scan.assertIsSelected()

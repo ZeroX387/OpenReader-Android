@@ -22,6 +22,19 @@ class PdfViewportTransformTest {
         }
     }
 
+    @Test fun fitHeightPreservesAspectAndSupportsPanning() {
+        val bounds = InkBox(100,200,500,800)
+        val page = PdfViewportGeometry(400f,900f,600f,1000f)
+        val state = fitBounds(page,bounds,true)
+        assertEquals(900f,600 * state.zoom * page.baseScale,0.01f)
+        assertTrue(state.panX in 0f..1f)
+        assertTrue(state.panY in 0f..1f)
+    }
+
+    @Test fun joinsOnlyOptionalProseWraps() {
+        assertEquals("First line continues.\nNext\n\nend",joinProseLines("First line\ncontinues.\nNext\n\nend"))
+    }
+
     private val portrait = PdfViewportGeometry(
         viewWidth = 400f,
         viewHeight = 600f,

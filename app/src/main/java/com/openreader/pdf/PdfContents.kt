@@ -50,7 +50,7 @@ internal suspend fun pdfSections(doc: PDDocument): List<PdfSection> {
 
 @Composable
 internal fun PdfContents(context: Context, file: File, page: Int, count: Int, english: Boolean,
-                         close: () -> Unit, go: (Int) -> Unit) {
+                         close: () -> Unit, go: (Int) -> Unit, read: (String) -> Unit) {
     fun label(ru: String, en: String) = if (english) en else ru
     var text by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -103,7 +103,7 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
                                     attempted = false
                                     scan = scope.launch {
                                         try {
-                                            ocr = scanPage(context, file, page, russian, russian && !installed).takeIf { it.isNotBlank() }
+                                            ocr = ScanBook.forFile(context,file).single(context, file, page, russian, russian && !installed).takeIf { it.isNotBlank() }
                                         } catch (e: CancellationException) { throw e }
                                           catch (_: Exception) { ocr = null }
                                         installed = russianModel(context).isFile
@@ -120,6 +120,7 @@ internal fun PdfContents(context: Context, file: File, page: Int, count: Int, en
                             val speech = com.openreader.rememberNarrator(value, page.toString()) { _, _ -> }
                             var menu by remember { mutableStateOf(false) }
                             if (menu) com.openreader.SpeechMenu(speech, 0) { menu = false }
+                            TextButton(onClick = { read(value) }) { Text(com.openreader.uiString(com.openreader.R.string.pdf_flow)) }
                             TextButton(onClick = { menu = true }) { Text(com.openreader.uiString(com.openreader.R.string.listen)) }
                             if (ocr != null) Text(com.openreader.uiString(com.openreader.R.string.scan_result))
                             if (com.openreader.BuildConfig.HAS_TRANSLATION) TextButton(onClick = { translating = true }) {

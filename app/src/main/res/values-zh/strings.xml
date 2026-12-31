@@ -311,4 +311,16 @@
     <string name="dialogue_voice">段首破折号对白</string>
     <string name="voice_test">试听</string>
     <string name="tts_sample">天亮了吗？天气真好！</string>
+    <string name="pdf_flow">以文本阅读</string>
+    <string name="pdf_height">适应高度 · 可左右移动</string>
+    <string name="pdf_flow_note">仅显示文字，表格或分栏的顺序可能有误。请核对原文。</string>
+    <string name="pdf_join">合并行</string>
+    <string name="pdf_original">原始 PDF</string>
+    <string name="word_web">文件是网页，请下载图书本身并添加。</string>
+    <string name="pdf_batch">开始或继续识别所有无文字页面</string>
+    <string name="pdf_warning">识别可能有误。结果保存在本机，继续时重试跳过的页面。请保持窗口打开。</string>
+    <string name="pdf_ocr_options">文字识别</string>
+    <string name="pdf_clear_ocr">删除识别结果</string>
+    <string name="pdf_retry">重新识别此页</string>
+    <string name="pdf_latin">拉丁字母</string>
 </resources>

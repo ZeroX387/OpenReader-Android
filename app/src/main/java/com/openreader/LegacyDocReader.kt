@@ -11,6 +11,8 @@ import java.io.FileOutputStream
 
 private class DocImportException(message: String) : IllegalArgumentException(message)
 
+internal class WebPageInsteadOfWord : IllegalArgumentException("HTML instead of Word")
+
 internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
     val existingFile = if (uri.scheme == "file") {
         File(uri.path ?: error("Некорректный путь к DOC-файлу."))
@@ -41,7 +43,7 @@ internal fun readLegacyDocText(context: Context, uri: Uri): ReadingDocument {
         }
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException || e is WordSizeLimit) throw e
-        if (e is DocImportException) throw e
+        if (e is DocImportException || e is WebPageInsteadOfWord) throw e
         // POI messages may include file paths or directory entries. MainActivity logs this error.
         if (com.openreader.BuildConfig.DEBUG) android.util.Log.e("OpenReaderDOC", "DOC import failed: ${e.javaClass.simpleName}")
         throw DocImportException("Не удалось прочитать DOC. Проверьте доступ к файлу и формат документа.")
@@ -67,6 +69,15 @@ internal fun parseLegacyDocFile(
         if (count > 0) buffer.copyOf(count) else byteArrayOf()
     }
     if (isRtfDocument(header)) return parseRtfDocument(inputFile.readBytes())
+    val prefix = header.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
+    if (prefix.startsWith("<!doctype html",true) || prefix.startsWith("<html",true)) {
+        if (inputFile.length() > 2_000_000) throw WordSizeLimit()
+        val html = org.jsoup.Jsoup.parse(inputFile, null)
+        // A download/login screen is not a Word document. Never execute scripts or follow links.
+        if (html.select("script, form, iframe").isNotEmpty() &&
+            html.select("p,article,pre,h1,h2,table").isEmpty()) throw WebPageInsteadOfWord()
+        return importMarkup(html.outerHtml(), "html")
+    }
 
     if (header.size >= 4 && header[0] == 0x50.toByte() && header[1] == 0x4b.toByte()) {
         try {

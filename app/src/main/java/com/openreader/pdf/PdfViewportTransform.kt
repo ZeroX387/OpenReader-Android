@@ -173,8 +173,9 @@ internal fun inkBounds(width: Int, height: Int, read: (Int, IntArray) -> Unit): 
     return InkBox(maxOf(0,left-pad), maxOf(0,top-pad), minOf(width,right+pad), minOf(height,bottom+pad))
 }
 
-internal fun fitBounds(g: PdfViewportGeometry, box: InkBox): PdfViewportState {
-    val scale = minOf(g.viewWidth / (box.right-box.left), g.viewHeight / (box.bottom-box.top))
+internal fun fitBounds(g: PdfViewportGeometry, box: InkBox, byHeight: Boolean = false): PdfViewportState {
+    val heightScale = g.viewHeight / (box.bottom-box.top)
+    val scale = if (byHeight) heightScale else minOf(g.viewWidth / (box.right-box.left), heightScale)
     val zoom = (scale / g.baseScale).coerceIn(1f,4f)
     val factor = g.baseScale * zoom
     fun pan(start: Int, end: Int, size: Float, view: Float): Float {

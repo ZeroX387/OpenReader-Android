@@ -69,6 +69,8 @@ import kotlin.math.abs
 class SimplePdfActivity : ComponentActivity() {
     private val readerKeys = ReaderKeys()
     private var showAppearanceSettings by mutableStateOf(false)
+    private var flowSource: Pair<Int,String>? = null
+    private var showFlow by mutableStateOf(false)
     private var showContents by mutableStateOf(false)
     private var showSearch by mutableStateOf(false)
     private var showBookmarks by mutableStateOf(false)
@@ -81,7 +83,7 @@ class SimplePdfActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         readerKeys.dispatch(this, event) { delta ->
             if (destroyed || displayedPage != currentPage || showAppearanceSettings ||
-                showContents || showSearch || showBookmarks || pageCount <= 0
+                showFlow || showContents || showSearch || showBookmarks || pageCount <= 0
             ) false else {
                 pageTarget(currentPage, pageCount, delta)?.let { showPage(it) }
                 true
@@ -201,9 +203,18 @@ class SimplePdfActivity : ComponentActivity() {
                             english = english
                         )
                     }
+                    if (showFlow) openedPdfFile?.let { file ->
+                        PdfFlow(file, documentKey, pageIndexState.intValue, pageCount,
+                            close = { showFlow = false; flowSource = null }, go = { showPage(it) },
+                            initial = flowSource?.takeIf { it.first == pageIndexState.intValue }?.second)
+                    }
                     if (showContents) openedPdfFile?.let { file ->
                         PdfContents(this@SimplePdfActivity, file, pageIndexState.intValue, pageCount, english,
-                            { showContents = false }, { showContents = false; showPage(it) })
+                            { showContents = false }, { showContents = false; showPage(it) }) { value ->
+                            flowSource = pageIndexState.intValue to value
+                            showContents = false
+                            showFlow = true
+                        }
                     }
                     if (showSearch) {
                         openedPdfFile?.let { file ->
@@ -252,6 +263,13 @@ class SimplePdfActivity : ComponentActivity() {
                             title = { Text(com.openreader.uiString(com.openreader.R.string.act_settings)) },
                             text = {
                                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                                    if (comic == null && openedPdfFile != null) TextButton(onClick = {
+                                        showAppearanceSettings = false
+                                        showFlow = true
+                                    }) { Text(com.openreader.uiString(com.openreader.R.string.pdf_flow)) }
+                                    TextButton(onClick = { showAppearanceSettings = false; fitInk(true) }) {
+                                        Text(com.openreader.uiString(com.openreader.R.string.pdf_height))
+                                    }
                                     TextButton(onClick = { showAppearanceSettings = false; fitInk() }) {
                                         Text(com.openreader.uiString(com.openreader.R.string.fit_ink))
                                     }
@@ -740,7 +758,7 @@ class SimplePdfActivity : ComponentActivity() {
             0f,0f,0f,1f,0f))
     }
 
-    private fun fitInk() {
+    private fun fitInk(byHeight: Boolean = false) {
         if (displayedPage != currentPage) return
         val bitmap = (pageView.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return
         val generation = renderGeneration
@@ -754,7 +772,7 @@ class SimplePdfActivity : ComponentActivity() {
                 if (destroyed || generation != renderGeneration || fitToPage != mode ||
                     before != PdfViewportState(zoom, panX, panY)) return@runOnUiThread
                 val g = currentViewportGeometry() ?: return@runOnUiThread
-                val target = fitBounds(g, bounds)
+                val target = fitBounds(g, bounds, byHeight)
                 zoom = target.zoom
                 panX = target.panX
                 panY = target.panY
