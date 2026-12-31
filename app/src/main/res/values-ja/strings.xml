@@ -334,6 +334,6 @@
     <string name="support_update">更新は同じ提供元から入手し、同じエディションを上書きインストールしてください。</string>
     <string name="support_copy">メールアドレスをコピー</string>
     <string name="support_copied">アドレスをコピーしました</string>
-    <string name="support_mail">メールアプリを開く</string>
+    <string name="support_mail">メールの下書きを開く</string>
     <string name="support_missing">メールアプリが使えません。本文とアドレスをコピーしてください。</string>
 </resources>

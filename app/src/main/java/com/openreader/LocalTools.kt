@@ -98,7 +98,7 @@ internal fun LocalTools(books: List<LocalBook>) {
     }
 }
 
-internal const val SUPPORT_EMAIL = ""
+internal const val SUPPORT_EMAIL = "OpenLekt.app@yandex.ru"
 
 internal fun supportMail(subject: String, draft: String) =
     Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto",SUPPORT_EMAIL,null)).apply {
@@ -140,12 +140,9 @@ internal fun ProjectSupport(version: String, licenses: () -> Unit) {
         catch (_: SecurityException) { noClient = true }
     }
     if (SUPPORT_EMAIL.isNotBlank()) {
-    Text(SUPPORT_EMAIL,Modifier.testTag("supportAddress"))
+    TextButton({ composeMail("") },Modifier.heightIn(min=48.dp).testTag("supportAddress")) { Text(SUPPORT_EMAIL) }
     TextButton({ copy(SUPPORT_EMAIL); copied = true },Modifier.heightIn(min=48.dp).testTag("copyAddress")) {
         Text(uiString(if (copied) R.string.support_copied else R.string.support_copy))
-    }
-    TextButton({ composeMail("") },Modifier.heightIn(min=48.dp).testTag("openMail")) {
-        Text(uiString(R.string.support_mail))
     }
     }
     if (noClient && report == null) Text(uiString(R.string.support_missing),Modifier.testTag("mailMissing"))
