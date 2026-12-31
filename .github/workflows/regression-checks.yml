@@ -230,8 +230,14 @@ jobs:
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
           if [ -d previous690 ] || [ "$ORG_GRADLE_PROJECT_readerStore" = true ]; then
-            adb shell svc wifi disable
-            adb shell svc data disable
+            if [ "${{ matrix.api }}" = 26 ]; then
+              adb shell settings put global airplane_mode_on 1
+              adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+              test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+            else
+              adb shell svc wifi disable
+              adb shell svc data disable
+            fi
             sleep 4
           fi
           adb shell wm size 758x1024
