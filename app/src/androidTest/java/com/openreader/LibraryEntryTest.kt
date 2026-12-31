@@ -228,6 +228,7 @@ class LibraryEntryTest {
         val prose = "Page 1. The quiet river passes through a valley where tall trees shade the winding road."
         val reading = ReadingProfile(style = PageStyle(left=24,right=24,top=28),size=19f,spacing=1.3f,indent=16f)
         reading.write(prefs)
+        var reference: Triple<Float,Float,Int>? = null
         fun compareProse(kind: String) {
             val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             val node = ui.onAllNodesWithText("The quiet river",substring=true)[0]
@@ -238,6 +239,12 @@ class LibraryEntryTest {
             val rect = node.fetchSemanticsNode().boundsInWindow
             val glyph = layout.getBoundingBox(offset)
             android.util.Log.i("ORMeasure","ProseCompare $kind size=" + input.style.fontSize + " x=" + (rect.left+glyph.left) + " y=" + (rect.top+glyph.top) + " width=" + layout.size.width + " align=" + input.style.textAlign)
+            val first = reference ?: Triple(rect.left+glyph.left,rect.top+glyph.top,layout.size.width)
+            reference = first
+            assertEquals(first.first,rect.left+glyph.left,3f)
+            assertEquals(first.second,rect.top+glyph.top,3f)
+            assertTrue(kotlin.math.abs(first.third-layout.size.width) <= 3)
+            assertEquals(androidx.compose.ui.text.style.TextAlign.Justify,input.style.textAlign)
             assertEquals(19f,input.style.fontSize.value,0.01f)
             assertFalse(layout.didOverflowWidth)
         }
@@ -363,6 +370,26 @@ class LibraryEntryTest {
                 ready
             }
             ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            fun docPress(code: Int) {
+                InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(code)
+                ui.waitForIdle()
+            }
+            val start = prefs.getInt(positionKey,0)
+            prefs.edit().putBoolean(PAGE_KEYS,false).commit()
+            docPress(KeyEvent.KEYCODE_PAGE_DOWN)
+            assertEquals(start,prefs.getInt(positionKey,0))
+            prefs.edit().putBoolean(PAGE_KEYS,true).commit()
+            docPress(KeyEvent.KEYCODE_PAGE_DOWN)
+            ui.waitUntil(10000) { prefs.getInt(positionKey,0) > start }
+            val next = prefs.getInt(positionKey,0)
+            docPress(KeyEvent.KEYCODE_PAGE_UP)
+            ui.waitUntil(10000) { prefs.getInt(positionKey,0) == start }
+            prefs.edit().putBoolean(REVERSE_PAGE_KEYS,true).commit()
+            docPress(KeyEvent.KEYCODE_VOLUME_UP)
+            ui.waitUntil(10000) { prefs.getInt(positionKey,0) == next }
+            docPress(KeyEvent.KEYCODE_VOLUME_DOWN)
+            ui.waitUntil(10000) { prefs.getInt(positionKey,0) == start }
+            prefs.edit().putBoolean(REVERSE_PAGE_KEYS,false).commit()
             for (heading in listOf("ABC Chapter 8","Chapter 9")) {
                 ui.onNodeWithContentDescription("Оглавление").performClick()
                 waitText(heading)
@@ -460,6 +487,11 @@ class LibraryEntryTest {
             turn(KeyEvent.KEYCODE_VOLUME_UP,1)
             turn(KeyEvent.KEYCODE_VOLUME_DOWN,0)
             prefs.edit().putBoolean(REVERSE_PAGE_KEYS,false).commit()
+            prefs.edit().putBoolean(PAGE_KEYS,false).commit()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_PAGE_DOWN)
+            ui.waitForIdle()
+            scenario.onActivity { assertEquals(0,it.displayedPage) }
+            prefs.edit().putBoolean(PAGE_KEYS,true).commit()
             reading.write(prefs,scope=localScope(pdfUri.toString()))
             ReadingProfile(size=15f).write(prefs)
             android.util.Log.i("ORMeasure", "PDF return PSS KiB=" + android.os.Debug.getPss())

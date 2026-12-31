@@ -76,13 +76,6 @@ internal fun PdfFlow(file: File, uri: String, document: String?, page: Int, coun
         }
         Surface(Modifier.fillMaxSize(), color = style.background, contentColor = style.foreground) {
             Column(Modifier.safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(close, Modifier.weight(1f).testTag("pdfOriginal")) { Text(uiString(R.string.pdf_original)) }
-                    TextButton({ options = true }, enabled = book != null && task == null, modifier = Modifier.testTag("ocrTools")) { Text("OCR") }
-                    for (step in listOf(-1,1)) TextButton({
-                        save(profile.copy(size = (size + step).coerceIn(12f,32f)))
-                    }, enabled = size + step in 12f..32f) { Text(if (step < 0) "A−" else "A+") }
-                }
                 if (options) book?.let { cache ->
                     OcrOptions(cache,file,page,count,{ options = false },{ revision++ })
                 }
@@ -183,6 +176,13 @@ internal fun PdfFlow(file: File, uri: String, document: String?, page: Int, coun
                                 }
                             }
                         }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(close, Modifier.weight(1f).testTag("pdfOriginal")) { Text(uiString(R.string.pdf_original)) }
+                        TextButton({ options = true }, enabled = book != null && task == null, modifier = Modifier.testTag("ocrTools")) { Text("OCR") }
+                        for (step in listOf(-1,1)) TextButton({
+                            save(profile.copy(size = (size + step).coerceIn(12f,32f)))
+                        }, enabled = size + step in 12f..32f) { Text(if (step < 0) "A−" else "A+") }
                     }
                     if (!notice) ReaderBottomBar(page,count,{go(page-1)},{go(page+1)},go)
                 }
