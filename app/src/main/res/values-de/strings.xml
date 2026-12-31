@@ -331,6 +331,10 @@
     <string name="support_project">Projektunterstützung</string>
     <string name="support_docs">Dateien, Datenschutz und Hilfe</string>
     <string name="support_data">Öffnen Sie nur Bücher, die Sie nutzen dürfen. Änderungen und Lesepositionen bleiben lokal. Sie wählen das Exportziel. Sprachpakete können Downloads erfordern. Komponenten können technische Messdaten senden.</string>
-    <string name="support_feedback">Kopieren Sie den Bericht und senden Sie ihn selbst an die Person, von der Sie die App erhalten haben. Geben Sie Dateiformat und erwartetes Ergebnis an.</string>
+    <string name="support_feedback">Geben Sie Dateiformat und erwartetes Ergebnis an. Prüfen Sie den Entwurf vor dem Senden in Ihrer E-Mail-App.</string>
     <string name="support_update">Beziehen Sie Updates aus derselben Quelle. Installieren Sie dieselbe Variante über die vorhandene App.</string>
+    <string name="support_copy">E-Mail-Adresse kopieren</string>
+    <string name="support_copied">Adresse kopiert</string>
+    <string name="support_mail">E-Mail-App öffnen</string>
+    <string name="support_missing">Keine E-Mail-App verfügbar. Kopieren Sie Text und Adresse.</string>
 </resources>

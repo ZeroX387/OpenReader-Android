@@ -33,9 +33,41 @@ class LocaleRouteTest {
                 waitFor(hasTestTag("librarySettings"))
                 ui.onNodeWithTag("librarySettings").performClick()
                 if (code == "en") {
+                    ui.onNodeWithTag("supportAddress").performScrollTo().assertTextEquals("openreader.app@yandex.ru")
+                    ui.onNodeWithTag("copyAddress").performScrollTo().performClick()
+                    ui.waitUntil(5000) { context.getSystemService(android.content.ClipboardManager::class.java)
+                        .primaryClip?.getItemAt(0)?.text?.toString() == SUPPORT_EMAIL }
+                    ui.onNodeWithTag("openMail").performScrollTo().assertHasClickAction()
+                    val mail = supportMail("Test","Synthetic draft")
+                    assertEquals(android.content.Intent.ACTION_SENDTO,mail.action)
+                    assertEquals("mailto",mail.data?.scheme)
+                    assertEquals(SUPPORT_EMAIL,mail.data?.schemeSpecificPart)
+                    assertEquals("Synthetic draft",mail.getStringExtra(android.content.Intent.EXTRA_TEXT))
+                    assertNull(mail.clipData)
                     ui.onNodeWithTag("issue").performScrollTo().performClick()
                     waitFor(hasTestTag("issueBody"))
                     ui.onNodeWithTag("issueBody").assertTextContains("Android API", substring = true)
+                    ui.onNodeWithTag("issueBody").performTextReplacement("Synthetic draft")
+                    ui.onNodeWithTag("draftMail").assertHasClickAction()
+                    // Exercise unavailable mail handlers without launching any external service.
+                    val monitor = (
+                        object : android.app.Instrumentation.ActivityMonitor() {
+                            override fun onStartActivity(intent: android.content.Intent): android.app.Instrumentation.ActivityResult? {
+                                if (intent.action == android.content.Intent.ACTION_SENDTO) {
+                                    assertEquals(SUPPORT_EMAIL,intent.data?.schemeSpecificPart)
+                                    assertEquals("Synthetic draft",intent.getStringExtra(android.content.Intent.EXTRA_TEXT))
+                                    throw android.content.ActivityNotFoundException()
+                                }
+                                return null
+                            }
+                        }
+                    )
+                    InstrumentationRegistry.getInstrumentation().addMonitor(monitor)
+                    try {
+                        ui.onNodeWithTag("draftMail").performClick()
+                        waitFor(hasTestTag("draftMissing"))
+                        ui.onNodeWithTag("issueBody").assertTextContains("Synthetic draft")
+                    } finally { InstrumentationRegistry.getInstrumentation().removeMonitor(monitor) }
                     ui.onNodeWithTag("closeIssue").performClick()
                 }
                 ui.onNodeWithTag("chooseLanguage").performScrollTo().performClick()

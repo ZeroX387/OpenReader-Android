@@ -332,6 +332,10 @@
     <string name="support_project">Assistance du projet</string>
     <string name="support_docs">Fichiers, confidentialité et aide</string>
     <string name="support_data">Ouvrez les livres que vous êtes autorisé à utiliser. Les corrections et les positions restent sur cet appareil. Vous choisissez la destination des exports. Les modules linguistiques peuvent nécessiter un téléchargement. Certains composants peuvent envoyer des mesures techniques.</string>
-    <string name="support_feedback">Copiez le rapport et transmettez-le vous-même à la personne qui vous a fourni OpenReader. Indiquez le format et le résultat attendu.</string>
+    <string name="support_feedback">Indiquez le format et le résultat attendu. Vérifiez le brouillon avant de l’envoyer dans votre messagerie.</string>
     <string name="support_update">Obtenez les mises à jour auprès de la même source. Installez la même édition sans désinstaller OpenReader.</string>
+    <string name="support_copy">Copier l’adresse e-mail</string>
+    <string name="support_copied">Adresse copiée</string>
+    <string name="support_mail">Ouvrir la messagerie</string>
+    <string name="support_missing">Aucune messagerie disponible. Copiez le texte et l’adresse.</string>
 </resources>

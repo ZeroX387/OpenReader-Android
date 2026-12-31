@@ -98,6 +98,14 @@ internal fun LocalTools(books: List<LocalBook>) {
     }
 }
 
+internal const val SUPPORT_EMAIL = "openreader.app@yandex.ru"
+
+internal fun supportMail(subject: String, draft: String) =
+    Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto",SUPPORT_EMAIL,null)).apply {
+        putExtra(Intent.EXTRA_SUBJECT, "OpenReader · $subject")
+        putExtra(Intent.EXTRA_TEXT,draft)
+    }
+
 @Composable
 internal fun ProjectSupport(version: String, licenses: () -> Unit) {
     val context = LocalContext.current
@@ -118,20 +126,44 @@ internal fun ProjectSupport(version: String, licenses: () -> Unit) {
         } },
         confirmButton = { TextButton({ documents=false },Modifier.testTag("supportBack")) { Text(uiString(R.string.ui_close)) } })
     val label = uiString(R.string.report_issue)
+    var noClient by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    fun copy(text: String) {
+        context.getSystemService(android.content.ClipboardManager::class.java)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("OpenReader",text))
+    }
+    fun composeMail(text: String) {
+        noClient = false
+        try { context.startActivity(supportMail(label,text)) }
+        catch (_: android.content.ActivityNotFoundException) { noClient = true }
+        catch (_: SecurityException) { noClient = true }
+    }
+    Text(SUPPORT_EMAIL,Modifier.testTag("supportAddress"))
+    TextButton({ copy(SUPPORT_EMAIL); copied = true },Modifier.heightIn(min=48.dp).testTag("copyAddress")) {
+        Text(uiString(if (copied) R.string.support_copied else R.string.support_copy))
+    }
+    TextButton({ composeMail("") },Modifier.heightIn(min=48.dp).testTag("openMail")) {
+        Text(uiString(R.string.support_mail))
+    }
+    if (noClient && report == null) Text(uiString(R.string.support_missing),Modifier.testTag("mailMissing"))
     TextButton({
+        noClient = false
         report = "OpenReader $version · Android API " + android.os.Build.VERSION.SDK_INT + "\n\n"
     }, Modifier.heightIn(min=48.dp).testTag("issue")) { Text(label) }
     report?.let { draft ->
         AlertDialog(onDismissRequest = { report = null }, title = { Text(label) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(SUPPORT_EMAIL)
                 Text(uiString(R.string.support_feedback))
                 Text(uiString(R.string.issue_hint),Modifier.padding(vertical=8.dp))
                 OutlinedTextField(draft, { report = it.take(4000) }, Modifier.fillMaxWidth().heightIn(min = 120.dp).testTag("issueBody"),label={Text(label)})
-            } }, confirmButton = { TextButton({
-                context.getSystemService(android.content.ClipboardManager::class.java)
-                    ?.setPrimaryClip(android.content.ClipData.newPlainText("OpenReader", draft))
-                report = null
-            }) { Text(uiString(R.string.ui_copy)) } }, dismissButton = {
+                TextButton({ copy(draft); report = null },Modifier.testTag("copyReport")) {
+                    Text(uiString(R.string.ui_copy))
+                }
+                if (noClient) Text(uiString(R.string.support_missing),Modifier.testTag("draftMissing"))
+            } }, confirmButton = {
+                TextButton({ composeMail(draft) },Modifier.testTag("draftMail")) { Text(uiString(R.string.support_mail)) }
+            }, dismissButton = {
                 TextButton({ report = null }, Modifier.testTag("closeIssue")) { Text(uiString(R.string.ui_close)) }
             })
     }

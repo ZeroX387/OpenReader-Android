@@ -332,6 +332,10 @@
     <string name="support_project">Soporte del proyecto</string>
     <string name="support_docs">Archivos, privacidad y ayuda</string>
     <string name="support_data">Abre libros que tengas derecho a usar. Los cambios y las posiciones se guardan en el dispositivo. Tú eliges el destino de exportación. Los paquetes de idioma pueden requerir descargas. Algunos componentes pueden enviar métricas técnicas.</string>
-    <string name="support_feedback">Copia el informe y envíalo manualmente a quien te facilitó la aplicación. Indica el formato del archivo y el resultado esperado.</string>
+    <string name="support_feedback">Indica el formato del archivo y el resultado esperado. Revisa el borrador antes de enviarlo en tu aplicación de correo.</string>
     <string name="support_update">Obtén las actualizaciones del mismo origen. Instala la misma edición sobre la aplicación actual.</string>
+    <string name="support_copy">Copiar correo electrónico</string>
+    <string name="support_copied">Dirección copiada</string>
+    <string name="support_mail">Abrir correo</string>
+    <string name="support_missing">No hay aplicación de correo disponible. Copia el texto y la dirección.</string>
 </resources>

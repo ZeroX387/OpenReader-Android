@@ -330,6 +330,10 @@
     <string name="support_project">项目支持</string>
     <string name="support_docs">文件、隐私与帮助</string>
     <string name="support_data">请打开有权使用的书籍。修改和阅读位置保存在本机。导出位置由你选择。语言包可能需要下载。部分组件可能会发送技术指标。</string>
-    <string name="support_feedback">请复制报告并手动发送给提供应用的人，注明文件格式和预期结果。</string>
+    <string name="support_feedback">请注明文件格式和预期结果。发送前请在邮件应用中检查草稿。</string>
     <string name="support_update">请从原渠道获取更新，选择相同版本并覆盖安装。</string>
+    <string name="support_copy">复制邮箱地址</string>
+    <string name="support_copied">地址已复制</string>
+    <string name="support_mail">打开邮件应用</string>
+    <string name="support_missing">邮件应用不可用。请复制文本和地址。</string>
 </resources>

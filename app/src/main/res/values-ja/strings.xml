@@ -330,6 +330,10 @@
     <string name="support_project">プロジェクトサポート</string>
     <string name="support_docs">ファイル、プライバシー、ヘルプ</string>
     <string name="support_data">利用する権利のある本を開いてください。修正と読書位置は端末に保存されます。書き出し先は自分で選べます。言語パックのダウンロードが必要な場合があります。構成要素が技術情報を送信することがあります。</string>
-    <string name="support_feedback">報告をコピーし、アプリの提供者にご自身で送ってください。ファイル形式と期待した結果を記入してください。</string>
+    <string name="support_feedback">ファイル形式と期待した結果を記入し、メールアプリで送信する前に下書きを確認してください。</string>
     <string name="support_update">更新は同じ提供元から入手し、同じエディションを上書きインストールしてください。</string>
+    <string name="support_copy">メールアドレスをコピー</string>
+    <string name="support_copied">アドレスをコピーしました</string>
+    <string name="support_mail">メールアプリを開く</string>
+    <string name="support_missing">メールアプリが使えません。本文とアドレスをコピーしてください。</string>
 </resources>
