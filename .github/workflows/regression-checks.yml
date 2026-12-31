@@ -137,7 +137,7 @@ jobs:
             adb shell am start -W -a android.settings.SETTINGS
             for format in txt doc mobi epub fb2 pdf; do
               adb shell am force-stop com.openreader
-              adb logcat -c
+              adb logcat -c || true
               adb shell am instrument -w -e timed "$format" -e class com.openreader.OpenTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/open.txt"
               adb logcat -d -s ORSpeed:I
               grep -F 'OK (1 test)' "$RUNNER_TEMP/open.txt"
