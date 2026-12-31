@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
             else R.style.OpenReaderTheme_Light
         )
         super.onCreate(savedInstanceState)
-        acceptIntent(intent)
+        if (savedInstanceState == null) acceptIntent(intent)
         setContent { UiLanguage { OpenReaderApp(externalBook) } }
     }
     override fun onNewIntent(intent: android.content.Intent) {
@@ -1304,10 +1304,10 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             italicRanges = cachedItalicRanges ?: emptyList()
                         )
                     } else {
-                    val parsed = traceReaderSection("OR.parse") {
-                        if (book.format == "pdf") {
-                            com.openreader.pdf.readPdfProse(context,Uri.parse(book.uri))
-                        } else if (book.format == "epub") {
+                    val parsed = if (book.format == "pdf") {
+                        com.openreader.pdf.readPdfProse(context,Uri.parse(book.uri))
+                    } else traceReaderSection("OR.parse") {
+                        if (book.format == "epub") {
                         val doc = readEpub(context, Uri.parse(book.uri))
                         ReadingDocument(doc.text, doc.title, doc.author, "epub", doc.italicRanges, doc.blocks, doc.styles, doc.resources)
                     } else if (book.format in setOf("md", "html", "odt")) {
