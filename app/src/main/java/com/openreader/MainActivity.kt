@@ -1314,7 +1314,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                         )
                     } else {
                     val parsed = if (book.format == "pdf") {
-                        com.openreader.pdf.readPdfProse(context,Uri.parse(book.uri))
+                        val started = android.os.SystemClock.elapsedRealtime()
+                        com.openreader.pdf.readPdfProse(context,Uri.parse(book.uri)).also { OpenTiming.mark("OR.pdf",started) }
                     } else traceReaderSection("OR.parse") {
                         if (book.format == "epub") {
                         val doc = readEpub(context, Uri.parse(book.uri))
@@ -1571,6 +1572,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     LaunchedEffect(externalBook, booksLoaded) {
         if (externalBook != null && booksLoaded) {
             try {
+                val importStart = android.os.SystemClock.elapsedRealtime()
                 val imported = withContext(Dispatchers.IO) {
                     val filename = nameHintDisplayName(context, externalBook).ifBlank { labels.getString(R.string.rc_book) }
                     val format = extraFormat(filename, context.contentResolver.getType(externalBook).orEmpty()) ?: when {
@@ -1614,6 +1616,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     } catch (e: Exception) { file.delete(); throw e }
                     LocalBook(Uri.fromFile(file).toString(), if (format == "epub") "openreader_" + file.nameWithoutExtension else filename.substringBeforeLast('.').ifBlank { filename }, format, addedAt = System.currentTimeMillis())
                 }
+                OpenTiming.mark("OR.import",importStart)
                 books.add(0, imported)
                 saveBooks(context, books)
                 openBook(imported)
@@ -1747,7 +1750,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             if (loadedBookUri == book.uri && content.isNotEmpty()) {
                                 val source = content
                                 value = withContext(Dispatchers.IO) {
-                                    savedStructure(java.io.File(context.filesDir, "structure"), book.uri, source, sourceBlocks)
+                                    val started = android.os.SystemClock.elapsedRealtime()
+                                    savedStructure(java.io.File(context.filesDir, "structure"), book.uri, source, sourceBlocks).also { OpenTiming.mark("OR.index",started) }
                                 }
                             }
                         }

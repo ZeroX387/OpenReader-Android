@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686", "feature/profiles-687", "feature/beta-688", "fix/large-word-689", "feature/pdf-reading-690", "fix/pdf-keys-691", "feature/pdf-prose-692" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686", "feature/profiles-687", "feature/beta-688", "fix/large-word-689", "feature/pdf-reading-690", "fix/pdf-keys-691", "feature/pdf-prose-692", "fix/editor-693" ]
 
 permissions:
   contents: read
@@ -51,19 +51,19 @@ jobs:
             app/build/reports/lint-results-release.*
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693"]'), github.head_ref)
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695"]'), github.head_ref)
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         edition: [phone, eink]
-        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
+        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
         exclude:
           - edition: eink
             api: 35
     env:
       ORG_GRADLE_PROJECT_readerEink: ${{ matrix.edition == 'eink' }}
-    timeout-minutes: 25
+    timeout-minutes: 39
     steps:
       - uses: actions/checkout@v7
         with:
@@ -74,7 +74,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693"]'), github.head_ref) && matrix.api == 30
+        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695"]'), github.head_ref) && matrix.api == 30
         with:
           ref: a5e9468ff26fc6f56974f0871689be7f9713c983
           path: previous690
@@ -108,7 +108,9 @@ jobs:
             printf '%s\n' hw.lcd.width=922 hw.lcd.height=2048 hw.lcd.density=384 skin.name=922x2048 skin.path=922x2048 >> "$config"
           fi
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          emulator -avd library -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          hardware=""
+          if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then hardware="-cores 2 -memory 1536"; fi
+          emulator -avd library $hardware -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'adb emu kill || true' EXIT
           sleep 6
@@ -122,6 +124,28 @@ jobs:
           sleep 12
           # First-run immersive-mode education can take focus on Android 8.
           adb shell settings put secure immersive_mode_confirmations confirmed
+          if [ "$ORG_GRADLE_PROJECT_readerEink" = true ] || [ "${{ matrix.api }}" = 35 ]; then
+            gradle assembleDebug assembleDebugAndroidTest
+            adb install -t app/build/outputs/apk/debug/app-debug.apk
+            adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then
+              adb shell wm size 758x1024
+              adb shell wm density 212
+            fi
+            adb shell cat /proc/meminfo | head -1
+            adb shell cat /sys/devices/system/cpu/online
+            adb shell am start -W -a android.settings.SETTINGS
+            for format in txt doc mobi epub fb2 pdf; do
+              adb shell am force-stop com.openreader
+              adb logcat -c
+              adb shell am instrument -w -e timed "$format" -e class com.openreader.OpenTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/open.txt"
+              adb logcat -d -s ORSpeed:I
+              grep -F 'OK (1 test)' "$RUNNER_TEMP/open.txt"
+            done
+            adb uninstall com.openreader.test
+            adb uninstall com.openreader
+            if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then adb shell wm size reset; adb shell wm density reset; fi
+          fi
           if [ "${{ matrix.api }}" = 35 ]; then
             test_path=app/src/androidTest/java/com/openreader/CutoutTest.kt
             # Only the geometry comparison compiles against the pre-preview API.
