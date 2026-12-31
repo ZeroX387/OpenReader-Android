@@ -1,0 +1,73 @@
+name: OpenLekt gallery
+on:
+  push:
+    branches: ["qa/fixed-b"]
+permissions:
+  contents: read
+jobs:
+  gallery:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26,30,35]
+    runs-on: ubuntu-24.04
+    env:
+      ORG_GRADLE_PROJECT_readerEink: ${{ matrix.api != 35 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Test library entry on a clean Android 30 emulator
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          if [ "${{ matrix.api }}" = 26 ]; then image="system-images;android-26;google_apis;x86"; fi
+          sdkmanager "emulator" "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n library -k "$image" --device pixel_4
+          if [ ! -s "$ANDROID_AVD_HOME/library.ini" ]; then
+            ini=$(find "$HOME" "$RUNNER_TEMP" -name library.ini -type f -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME="$(dirname "$ini")"
+          fi
+          emulator -list-avds | grep -Fx library
+          if [ "30" = 35 ]; then
+            # Android discards the camera overlay when wm size overrides the physical display.
+            config=$(sed -n 's/^path=//p' "$ANDROID_AVD_HOME/library.ini")/config.ini
+            sed -i -E '/^(hw.lcd.(width|height|density)|skin.(name|path)) *=/d' "$config"
+            printf '%s\n' hw.lcd.width=922 hw.lcd.height=2048 hw.lcd.density=384 skin.name=922x2048 skin.path=922x2048 >> "$config"
+          fi
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          hardware=""
+          if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then hardware="-cores 2 -memory 1536"; fi
+          emulator -avd library ${{ matrix.api != 35 && '-cores 2 -memory 1536' || '' }} $hardware -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true' EXIT
+          sleep 6
+          kill -0 "$emulator_pid" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell input keyevent 82
+          # Let first-boot launcher initialization finish before measuring window focus.
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 1
+          sleep 12
+          # First-run immersive-mode education can take focus on Android 8.
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then adb shell wm size 758x1024; adb shell wm density 212; fi
+          gradle assembleDebug assembleDebugAndroidTest
+          adb install -t app/build/outputs/apk/debug/app-debug.apk
+          adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          for format in cbz fixed cbz fixed; do
+            adb shell am force-stop com.openreader
+            adb shell am instrument -w -e timed "$format" -e class com.openreader.OpenTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/test.txt"
+            adb logcat -d -s ORSpeed:I | tail -3
+            grep -F "OK (1 test)" "$RUNNER_TEMP/test.txt"
+          done
