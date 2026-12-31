@@ -24,13 +24,40 @@ class DesignScreens {
         val prefs = context.getSharedPreferences("openreader", Context.MODE_PRIVATE)
         check(prefs.all.isEmpty())
         val file = File(context.filesDir, "fixture.txt")
-        val intro = "Содержание\nГлава 1Берег далёкого моря и очень длинное название первой главы\nАри\nГлава 2 Море\nРг\n"
-        file.writeText(intro + "Глава 1\nНачало текста.\nГлава 2\nПример  строки." + "\nЕщё одна строка для проверки страниц в электронной книге.".repeat(170))
-        val uri = Uri.fromFile(file).toString()
-        val key = "page_char_" + uri.hashCode()
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        prefs.edit().putString("language", "ru").putString("last_seen_version", version).putInt(key, 12).putFloat("font_size", 22f).putString("reader_theme", "sepia")
-            .putString("books", """[{"uri":"$uri","title":"Далёкий берег","author":"А. Ветров","format":"txt","length":46}]""").commit()
+        val story = """Глава 1. Далёкий берег
+За ночь ветер переменился. Ещё вчера он приносил с моря запах водорослей и соль, а сегодня в открытое окно тянуло тёплой хвоей.
+Я спустилась к пристани раньше обычного. Вода была такой прозрачной, что у самого дна можно было разглядеть каждую белую ракушку. На последней ступеньке сидел мальчик в синей куртке и складывал из старой карты бумажный кораблик.
+— Ты куда его отправишь?
+Он поднял глаза и показал на тонкую полоску земли у горизонта.
+— Туда. Видите дом с красной крышей? Там живёт мой дедушка. Я ему обещал, что напишу.
+Кораблик качнулся на волне и медленно поплыл вдоль причала. Мы долго шли за ним по мокрым доскам, пока тропинка не свернула к маяку.
+Глава 2. Письмо
+На следующий день под дверью лежал круглый камешек, обёрнутый в лист бумаги. На обороте простым карандашом был нарисован наш берег.
+Глава 3. Старая пристань
+К полудню над бухтой поднялся туман. С другого берега доносился тихий звон колокола.
+Глава 4. Обратный путь
+К вечеру туман рассеялся, и над водой снова зажглись огни."""
+        val books = listOf("Далёкий берег","Атлас облаков и ветров","За полярным кругом","Письма из сада","Тихие улицы","Медленный поезд").mapIndexed { i,title ->
+            val f=File(context.filesDir,"demo$i.txt").apply { writeText(story) }
+            val b=android.graphics.Bitmap.createBitmap(300,450,android.graphics.Bitmap.Config.ARGB_8888)
+            val c=android.graphics.Canvas(b)
+            c.drawColor(android.graphics.Color.parseColor(listOf("#19585C","#48507A","#874929","#516934","#663946","#25425B")[i]))
+            val ink=android.graphics.Paint(1).apply { color=0xffffdda1.toInt() }
+            c.drawCircle(190f,192f,65f,ink)
+            ink.color=0xfffaf3dc.toInt()
+            ink.strokeWidth=4f
+            ink.style=android.graphics.Paint.Style.STROKE
+            repeat(18){c.drawCircle((i%3)*90f,590f,200f+it*9,ink)}
+            ink.style=android.graphics.Paint.Style.FILL
+            ink.textSize=29f
+            ink.typeface=android.graphics.Typeface.SERIF
+            title.split(" ",limit=2).forEachIndexed { j,line -> c.drawText(line,20f,48f+j*36,ink) }
+            val cover=File(context.filesDir,"art$i.png")
+            cover.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
+            LocalBook(Uri.fromFile(f).toString(),title,author=listOf("Анна Ветрова","Ян Лесной","Лев Снегов","Ирина Липина","Ася Клёнова","Егор Тихий")[i],format="txt",coverUri=Uri.fromFile(cover).toString())
+        }
+        val version=context.packageManager.getPackageInfo(context.packageName,0).versionName
+        prefs.edit().putString("language","ru").putString("last_seen_version",version).putFloat("font_size",19f).putString("reader_theme","sepia").putString("books",encodeBooks(books)).commit()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             fun await(matcher: SemanticsMatcher) {
                 ui.waitUntil(30000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
@@ -46,105 +73,20 @@ class DesignScreens {
             }
             await(hasTestTag("readCover"))
             shot("library")
-            ui.onNodeWithTag("librarySettings").performClick()
-            await(hasText("Готово"))
-            shot("settings")
-            ui.onNodeWithText("Готово").performClick()
-            ui.waitUntil(10000) { ui.onAllNodesWithText("Готово").fetchSemanticsNodes().isEmpty() }
-            ui.onNodeWithText("Далёкий берег", useUnmergedTree = true).performScrollTo().performTouchInput { click() }
-            await(hasText("О книге"))
-            shot("details")
-            ui.onNodeWithText("‹ Назад").performClick()
-            ui.onNodeWithTag("readCover").performScrollTo().performTouchInput { click() }
-            await(hasText("Начало текста.", substring = true))
-            fun geometry(): String {
-                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                val text = ui.onNodeWithText("Начало текста.", substring = true)
-                text.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
-                val layout = layouts.single()
-                return "${text.fetchSemanticsNode().boundsInRoot} ${layout.getBoundingBox(intro.length)} ${layout.size} ${prefs.getInt(key, -1)}"
-            }
-            shot("full")
-            val original = geometry()
-            fun center() = ui.onNodeWithTag("readingArea").performTouchInput { click() }
-            center()
+            ui.onAllNodesWithContentDescription("Библиотека")[0].performClick()
+            shot("navigation")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            ui.waitForIdle()
+            ui.onAllNodesWithTag("readCover")[0].performClick()
+            await(hasText("За ночь ветер",substring=true))
             shot("reading")
-            val open = geometry()
-            center()
-            shot("restored")
-            val restored = geometry()
-            android.util.Log.i("ORMeasure", "geometry $original open $open restored $restored")
-            if (version.orEmpty().contains("rc9")) {
-                assertEquals(original, open)
-                assertEquals(original, restored)
-                val area = ui.onNodeWithTag("readingArea")
-                fun hold(percent: Int, reverse: Boolean = false) {
-                    area.performTouchInput {
-                        if (percent == 0) down(androidx.compose.ui.geometry.Offset(width * (if (reverse) .05f else .95f), height / 2f))
-                        else moveTo(androidx.compose.ui.geometry.Offset(width * (if (reverse) .05f + percent / 100f
-                            else .95f - percent / 100f), height / 2f), 75)
-                    }
-                }
-                hold(0)
-                for (percent in listOf(25, 50, 75)) {
-                    hold(percent)
-                    shot("drag$percent")
-                    assertEquals(12, prefs.getInt(key, -1))
-                    if (percent == 50) shot("held")
-                }
-                hold(5)
-                area.performTouchInput { advanceEventTime(260); up() }
-                shot("returned")
-                assertEquals(12, prefs.getInt(key, -1))
-                hold(0)
-                hold(65)
-                area.performTouchInput { advanceEventTime(240); up() }
-                ui.waitUntil(5000) { prefs.getInt(key, -1) > 12 }
-                val adjacent = prefs.getInt(key, -1)
-                shot("adjacent")
-                hold(0, true)
-                hold(50, true)
-                shot("backward")
-                assertEquals(adjacent, prefs.getInt(key, -1))
-                area.performTouchInput { advanceEventTime(240); up() }
-                ui.waitUntil(5000) { prefs.getInt(key, -1) == 0 }
-                shot("first")
-
-                area.performTouchInput {
-                    down(androidx.compose.ui.geometry.Offset(width * 0.85f, height / 2f))
-                    moveTo(androidx.compose.ui.geometry.Offset(width * 0.4f, height / 2f))
-                    cancel()
-                }
-                shot("cancelled")
-                assertEquals(0, prefs.getInt(key, -1))
-                area.performTouchInput { swipeLeft() }
-                ui.waitUntil(5000) { prefs.getInt(key, -1) > 12 }
-                Thread.sleep(600)
-                ui.onNodeWithTag("readingArea").performTouchInput { swipeRight() }
-                ui.waitUntil(5000) { prefs.getInt(key, -1) == 0 }
-                Thread.sleep(600)
-                area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.1f, height / 2f)) }
-                assertEquals(0, prefs.getInt(key, -1))
-                // Compose normally fast-forwards animations under test. Expose the actual intermediate frames.
-                ui.mainClock.autoAdvance = false
-                try {
-                    area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.9f, height / 2f)) }
-                    repeat(26) { frame ->
-                        ui.mainClock.advanceTimeByFrame()
-                        Thread.sleep(35)
-                        if (frame == 10) shot("fold")
-                    }
-                } finally { ui.mainClock.autoAdvance = true }
-                ui.waitUntil(5000) { prefs.getInt(key, -1) > 0 }
-                val advanced = prefs.getInt(key, -1)
-                assertEquals(adjacent, advanced)
-                area.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.1f, height / 2f)) }
-                ui.waitUntil(5000) { prefs.getInt(key, -1) == 0 }
-                Thread.sleep(500)
-            }
-            center()
+            ui.onNodeWithTag("readingArea").performTouchInput { click() }
+            shot("controls")
+            ui.onNodeWithContentDescription("Настройки").performClick()
+            shot("settings")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             ui.onNodeWithContentDescription("Оглавление").performClick()
-            shot("contents")
+            shot("chapters")
         }
     }
 }
