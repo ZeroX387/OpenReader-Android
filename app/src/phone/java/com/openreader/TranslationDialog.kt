@@ -25,8 +25,9 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 
-internal suspend fun <T> withModel(from: String, to: String, action: suspend (Translator) -> T): T =
+internal suspend fun <T> withModel(context: android.content.Context, from: String, to: String, action: suspend (Translator) -> T): T =
     withContext(Dispatchers.IO) {
+        GoogleSession.initialize(context)
         val client = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(from)
             .setTargetLanguage(to).build())
         try {
@@ -82,6 +83,7 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
     }
     val export = rememberLauncherForActivityResult(CreateDocument("text/plain")) { save(it, false) }
     val htmlExport = rememberLauncherForActivityResult(CreateDocument("text/html")) { save(it, true) }
+    val requestGoogle = rememberGoogleRequest()
     fun start(whole: Boolean) {
         val selection = field.selection
         val source = if (selection.collapsed) field.text else field.text.substring(selection.min, selection.max)
@@ -89,7 +91,7 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
         status = strings.getString(R.string.rc_preparing)
         job = scope.launch {
             try {
-                val result = withModel(from, to) { model ->
+                val result = withModel(context, from, to) { model ->
                     if (!whole) return@withModel model.convert(source) to null
                     suspend fun process(pages: Sequence<String>) =
                         translatedCopy(File(context.cacheDir, "translations"), "$from-$to", pages, { n ->
@@ -143,8 +145,8 @@ internal fun TranslationDialog(english: Boolean, excerpt: String, book: String?,
                 Text(strings.getString(R.string.rc_download))
                 if (pdf != null) Text(strings.getString(R.string.rc_text_only))
                 if (job == null) {
-                    Button(enabled = from != to, onClick = { start(false) }) { Text(strings.getString(R.string.rc_excerpt)) }
-                    Button(enabled = from != to, onClick = { start(true) }) {
+                    Button(enabled = from != to, onClick = { requestGoogle { start(false) } }) { Text(strings.getString(R.string.rc_excerpt)) }
+                    Button(enabled = from != to, onClick = { requestGoogle { start(true) } }) {
                         Text(strings.getString(R.string.rc_whole))
                     }
                     if (book != null && ready != null && chapters.isNotEmpty()) {

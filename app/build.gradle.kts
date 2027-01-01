@@ -23,6 +23,17 @@ android {
         sourceSets.getByName("androidTest").java.srcDir("src/phoneAndroidTest/java")
     }
     sourceSets.getByName("main").java.srcDir(if (storeEdition) "src/store/java" else "src/latin/java")
+    sourceSets.getByName("main").assets.srcDir(when {
+        storeEdition -> "src/store/assets"
+        translation -> "src/phone/assets"
+        else -> "src/eink/assets"
+    })
+    // Only editions that include Google libraries have an initializer to remove.
+    if (!storeEdition) {
+        for (variant in listOf("debug", "release")) {
+            sourceSets.getByName(variant).manifest.srcFile("src/latin/$variant/AndroidManifest.xml")
+        }
+    }
     namespace = "com.openreader"
     compileSdk = 35
 
@@ -49,7 +60,7 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 4) + 100
         buildConfigField("boolean", "EINK", readerEink.toString())
         buildConfigField("boolean", "STORE", storeEdition.toString())
-        versionName = if (storeEdition) "0.4.20-rc20-store" else if (readerEink) "0.4.20-rc20-eink" else "0.4.20-rc20-phone"
+        versionName = if (storeEdition) "0.4.20-rc21-store" else if (readerEink) "0.4.20-rc21-eink" else "0.4.20-rc21-phone"
         buildConfigField("boolean", "HAS_TRANSLATION", translation.toString())
     }
 

@@ -15,8 +15,13 @@ class LocaleRouteTest {
     @get:Rule val ui = createEmptyComposeRule()
 
     @Test fun chooseLanguageOnSmallScreen() {
-        if (InstrumentationRegistry.getArguments().getString("phase") != "languages") return
+        val phase = InstrumentationRegistry.getArguments().getString("phase")
+        if (phase != "languages" && phase != "legal") return
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        if (phase == "legal") {
+            check(context.resources.configuration.fontScale >= 1.3f)
+            check(context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork == null)
+        }
         assertEquals("OpenLekt",context.applicationInfo.loadLabel(context.packageManager).toString())
         val bundled = context.assets.open("dependency_notices.txt").bufferedReader().use { it.readText() }
         assertTrue(bundled.contains("Apache Commons Codec"))
@@ -33,7 +38,7 @@ class LocaleRouteTest {
             for (code in listOf("en", "es", "de", "fr", "zh", "ja", "ru", "system")) {
                 waitFor(hasTestTag("librarySettings"))
                 ui.onNodeWithTag("librarySettings").performClick()
-                if (code == "en") {
+                if (phase != "legal" && code == "en") {
                     if (BuildConfig.STORE) {
                         check(!BuildConfig.HAS_TRANSLATION && !monochrome)
                         repeat(2) { ui.onNodeWithText("E-Ink").performScrollTo().performClick()
@@ -93,6 +98,31 @@ class LocaleRouteTest {
                 val labels = context.readerLabels()
                 ui.onNodeWithTag("supportTitle").performScrollTo().assertTextEquals(labels.getString(R.string.support_project))
                 ui.onNodeWithTag("supportVersion").assertTextContains("OpenLekt",substring=true)
+                for (kind in listOf("terms", "privacy")) {
+                    ui.onNodeWithTag("legal_$kind").performScrollTo().assertHasClickAction().performClick()
+                    waitFor(hasTestTag("legalBody"))
+                    val edition = when {
+                        BuildConfig.STORE -> "Store"
+                        BuildConfig.HAS_TRANSLATION -> "Phone"
+                        else -> "E-Ink"
+                    }
+                    if (kind == "privacy") ui.onNodeWithTag("legalBody").assertTextContains("$edition —", substring = true)
+                    for (language in listOf("ru","en")) {
+                        val toggle = ui.onNodeWithTag("legalLang_$language")
+                        if (isEnabled().matches(toggle.fetchSemanticsNode())) toggle.performClick()
+                        val heading = when (kind) {
+                            "privacy" -> if (language == "ru") "Конфиденциальность" else "Privacy"
+                            else -> if (language == "ru") if (BuildConfig.STORE || BuildConfig.HAS_TRANSLATION) "Условия бесплатного использования" else "Условия использования OpenLekt" else if (BuildConfig.STORE || BuildConfig.HAS_TRANSLATION) "Free use terms" else "OpenLekt terms of use"
+                        }
+                        waitFor(hasTestTag("legalBody") and hasText(heading, substring = true))
+                        if (kind == "privacy") ui.onNodeWithTag("legalBody").assertTextContains("90 ", substring = true)
+                    }
+                    ui.onNodeWithTag("legalClose").performClick()
+                }
+                if (phase == "legal") {
+                    ui.onNodeWithText(labels.getString(R.string.ui_done)).performClick()
+                    continue
+                }
                 ui.onNodeWithTag("supportDocs").performScrollTo().assertHasClickAction().performClick()
                 waitFor(hasTestTag("supportBack"))
                 ui.onNodeWithTag("supportBack").performClick()
@@ -110,6 +140,7 @@ class LocaleRouteTest {
                 ui.onNodeWithText(labels.getString(R.string.reader_back)).performClick()
                 android.util.Log.i("ORMeasure", "locale library/settings/details $code")
             }
+            if (phase == "legal") return@use
             scenario.recreate()
             waitFor(hasText(context.readerLabels().getString(R.string.nav_add)))
             val selected = java.util.concurrent.atomic.AtomicInteger(0)

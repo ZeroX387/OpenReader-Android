@@ -338,4 +338,8 @@
     <string name="support_mail">Open email draft</string>
     <string name="support_missing">No email app available. Copy the text and address to use elsewhere.</string>
     <string name="store_english">OCR · English</string>
+    <string name="legal_terms">Terms of use</string>
+    <string name="legal_privacy">Privacy</string>
+    <string name="ml_allow">Allow for this session</string>
+    <string name="ml_notice">Google ML Kit processes text and images on your device. Google receives device and app details, installation identifiers, usage and error metrics. Models may download. Allow Google features until the app process ends? Cancel to keep reading without them.</string>
 </resources>

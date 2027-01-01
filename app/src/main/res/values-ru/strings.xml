@@ -340,4 +340,8 @@
     <string name="support_mail">Открыть черновик письма</string>
     <string name="support_missing">Почта недоступна. Скопируйте текст и адрес, чтобы написать позже.</string>
     <string name="store_english">OCR · Английский</string>
+    <string name="legal_terms">Условия использования</string>
+    <string name="legal_privacy">Конфиденциальность</string>
+    <string name="ml_allow">Разрешить на сеанс</string>
+    <string name="ml_notice">Google ML Kit обрабатывает текст и изображения на устройстве. Google получает сведения об устройстве и приложении, идентификаторы установки, статистику использования и ошибок. Возможна загрузка моделей. Разрешить функции Google до завершения процесса приложения? При отмене можно продолжить чтение без них.</string>
 </resources>

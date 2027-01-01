@@ -11,7 +11,8 @@ class TranslationProbe {
         if (phase != "model" && phase != "offline") return
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         runBlocking {
-            withModel("en", "ru") { model ->
+            GoogleSession.allow()
+            withModel(context, "en", "ru") { model ->
                 if (phase == "offline") {
                     val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
                     check(cm.activeNetwork == null)

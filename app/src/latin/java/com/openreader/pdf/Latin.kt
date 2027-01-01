@@ -9,6 +9,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 internal suspend fun latin(context: Context, image: Bitmap): String {
+            com.openreader.GoogleSession.initialize(context)
             val reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             return try {
                 val result = Tasks.await(reader.process(InputImage.fromBitmap(image, 0)))

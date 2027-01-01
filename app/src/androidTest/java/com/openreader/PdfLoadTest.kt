@@ -147,6 +147,7 @@ class PdfLoadTest {
                 InstrumentationRegistry.getArguments().getString("viewport") == "small") {
                 check(context.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork == null)
             }
+            GoogleSession.allow()
             val recognized = runBlocking { scanPage(context, file, 10) }
             assertTrue("OCR fixture: $recognized", recognized.contains("Scan", ignoreCase = true))
             Log.i("ORMeasure", "OCR fixture=" + recognized.take(30))
@@ -233,6 +234,7 @@ class PdfLoadTest {
             }
             assertThrows(InvalidPasswordException::class.java) { openTextPdf(context, file).close() }
             assertThrows(InvalidPasswordException::class.java) {
+                GoogleSession.allow()
                 runBlocking { ScanBook.forFile(context,file).run(context,file,false,false) { _,_ -> } }
             }
         } finally { file.delete() }
