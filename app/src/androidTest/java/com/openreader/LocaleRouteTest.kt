@@ -34,6 +34,13 @@ class LocaleRouteTest {
                 waitFor(hasTestTag("librarySettings"))
                 ui.onNodeWithTag("librarySettings").performClick()
                 if (code == "en") {
+                    if (BuildConfig.STORE) {
+                        check(!BuildConfig.HAS_TRANSLATION && !monochrome)
+                        repeat(2) { ui.onNodeWithText("E-Ink").performScrollTo().performClick()
+                            ui.waitForIdle()
+                            check(monochrome == (it == 0))
+                        }
+                    }
                     if (SUPPORT_EMAIL.isNotBlank()) {
                     ui.onNodeWithTag("supportAddress").performScrollTo().assertTextEquals("OpenLekt.app@yandex.ru").assertHasClickAction()
                     ui.onNodeWithTag("copyAddress").performScrollTo().performClick()

@@ -337,4 +337,5 @@
     <string name="support_copied">Adresse kopiert</string>
     <string name="support_mail">E-Mail-Entwurf öffnen</string>
     <string name="support_missing">Keine E-Mail-App verfügbar. Kopieren Sie Text und Adresse.</string>
+    <string name="store_english">OCR · Englisch</string>
 </resources>

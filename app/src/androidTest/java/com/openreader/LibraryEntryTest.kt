@@ -10,7 +10,6 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.openreader.pdf.SimplePdfActivity
 import android.net.Uri
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -22,7 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 
 class LibraryEntryTest {
-    @get:Rule val ui = createEmptyComposeRule()
+    @get:Rule val ui = readerComposeRule()
 
     @Test fun cardActionsAndResumeOnFreshInstall() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -140,11 +139,11 @@ class LibraryEntryTest {
             ui.waitForIdle()
             fold.performScrollTo().performClick()
             ui.waitUntil(5000) { prefs.contains("page_fold") }
-            assertEquals(!BuildConfig.HAS_TRANSLATION, prefs.getBoolean("page_fold", BuildConfig.HAS_TRANSLATION))
+            assertEquals(BuildConfig.EINK, prefs.getBoolean("page_fold", (!BuildConfig.EINK)))
             ui.waitForIdle()
             fold.performClick()
-            ui.waitUntil(5000) { prefs.getBoolean("page_fold", !BuildConfig.HAS_TRANSLATION) == BuildConfig.HAS_TRANSLATION }
-            assertEquals(BuildConfig.HAS_TRANSLATION, prefs.getBoolean("page_fold", !BuildConfig.HAS_TRANSLATION))
+            ui.waitUntil(5000) { prefs.getBoolean("page_fold", BuildConfig.EINK) == (!BuildConfig.EINK) }
+            assertEquals((!BuildConfig.EINK), prefs.getBoolean("page_fold", BuildConfig.EINK))
             ui.onNodeWithText("Перелистывание кнопками").assertIsOff().performClick()
             assertTrue(prefs.getBoolean(PAGE_KEYS, false))
             press(KeyEvent.KEYCODE_PAGE_DOWN)

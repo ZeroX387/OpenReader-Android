@@ -336,4 +336,5 @@
     <string name="support_copied">地址已复制</string>
     <string name="support_mail">打开邮件草稿</string>
     <string name="support_missing">邮件应用不可用。请复制文本和地址。</string>
+    <string name="store_english">OCR · 英语</string>
 </resources>

@@ -5,10 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -47,12 +43,7 @@ internal suspend fun recognizePermittedPage(context: Context, renderer: PdfRende
             page.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             currentCoroutineContext().ensureActive()
             if (russian) return@withLock recognizeRussian(context, image)
-            val reader = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            try {
-                val result = Tasks.await(reader.process(InputImage.fromBitmap(image, 0)))
-                currentCoroutineContext().ensureActive()
-                result.text.trim()
-            } finally { reader.close() }
+            latin(context,image)
         } finally { image.recycle() }
     }
 }

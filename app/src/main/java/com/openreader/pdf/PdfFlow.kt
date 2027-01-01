@@ -156,7 +156,7 @@ internal fun PdfFlow(file: File, uri: String, document: String?, page: Int, coun
                                             attempted = true
                                             task = null
                                         }
-                                    }) { Text(uiString(if (!ru) R.string.scan_latin else if (installed) R.string.ocr_ru else R.string.ocr_install)) }
+                                    }) { Text(uiString(if (!ru && com.openreader.BuildConfig.STORE) R.string.store_english else if (!ru) R.string.scan_latin else if (installed) R.string.ocr_ru else R.string.ocr_install)) }
                                 }
                             }
                             else -> {
@@ -234,7 +234,7 @@ private fun OcrOptions(book: ScanBook, file: File, page: Int, count: Int, close:
                                 } else if (book.single(context,file,page,ru,ru && !installed).isBlank()) status = fail
                             }
                         },Modifier.testTag("scan-$all-$ru")) {
-                            Text(if (ru && !installed) uiString(R.string.ocr_install) else if (ru) "Русский" else uiString(R.string.pdf_latin))
+                            Text(if (ru && !installed) uiString(R.string.ocr_install) else if (ru) "Русский" else uiString(if (com.openreader.BuildConfig.STORE) R.string.store_english else R.string.pdf_latin))
                         }
                     }
                 }

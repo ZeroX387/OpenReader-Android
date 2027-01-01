@@ -336,4 +336,5 @@
     <string name="support_copied">アドレスをコピーしました</string>
     <string name="support_mail">メールの下書きを開く</string>
     <string name="support_missing">メールアプリが使えません。本文とアドレスをコピーしてください。</string>
+    <string name="store_english">OCR · 英語</string>
 </resources>

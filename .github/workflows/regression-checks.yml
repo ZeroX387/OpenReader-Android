@@ -1,7 +1,7 @@
 name: Regression 631 checks
 on:
   pull_request:
-    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686", "feature/profiles-687", "feature/beta-688", "fix/large-word-689", "feature/pdf-reading-690", "fix/pdf-keys-691", "feature/pdf-prose-692", "fix/editor-693", "perf/open-695", "fix/support-696" ]
+    branches: [ "fix/reader-formats-regression-631", "fix/reader-pagination-and-controls-631", "fix/reader-669-feedback", "feature/smart-library-670", "feature/reader-structure-671", "feature/content-match-672", "feature/offline-chapters-673", "feature/pdf-formats-674", "feature/release-676", "release/candidate-678", "docs/release-682-audit", "release/reader-editions-682", "design/reader-683", "feature/reading-684", "feature/drag-685", "fix/viewport-686", "feature/profiles-687", "feature/beta-688", "fix/large-word-689", "feature/pdf-reading-690", "fix/pdf-keys-691", "feature/pdf-prose-692", "fix/editor-693", "perf/open-695", "fix/support-696", "design/icon-697" ]
 
 permissions:
   contents: read
@@ -11,8 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [phone, eink]
+        edition: [phone, eink, store]
     env:
+      ORG_GRADLE_PROJECT_readerStore: ${{ matrix.edition == 'store' }}
       ORG_GRADLE_PROJECT_readerEink: ${{ matrix.edition == 'eink' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -51,19 +52,20 @@ jobs:
             app/build/reports/lint-results-release.*
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697"]'), github.head_ref)
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698"]'), github.head_ref)
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        edition: [phone, eink]
-        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
+        edition: [phone, eink, store]
+        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
         exclude:
           - edition: eink
             api: 35
     env:
+      ORG_GRADLE_PROJECT_readerStore: ${{ matrix.edition == 'store' }}
       ORG_GRADLE_PROJECT_readerEink: ${{ matrix.edition == 'eink' }}
-    timeout-minutes: 39
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -74,7 +76,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697"]'), github.head_ref) && matrix.api == 30
+        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698"]'), github.head_ref) && matrix.api == 30 && matrix.edition != 'store'
         with:
           ref: a5e9468ff26fc6f56974f0871689be7f9713c983
           path: previous690
@@ -91,7 +93,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           if [ "${{ matrix.api }}" = 26 ]; then image="system-images;android-26;google_apis;x86"; fi
-          sdkmanager "emulator" "$image"
+          sdkmanager "emulator" "$image" || { sleep 5; sdkmanager "emulator" "$image"; }
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n library -k "$image" --device pixel_4
@@ -124,7 +126,7 @@ jobs:
           sleep 12
           # First-run immersive-mode education can take focus on Android 8.
           adb shell settings put secure immersive_mode_confirmations confirmed
-          if [ "$ORG_GRADLE_PROJECT_readerEink" = true ] || [ "${{ matrix.api }}" = 35 ]; then
+          if [ "$ORG_GRADLE_PROJECT_readerEink" = true ] || [ "${{ matrix.api }}" = 35 ] || [ "$ORG_GRADLE_PROJECT_readerStore" = true ]; then
             gradle assembleDebug assembleDebugAndroidTest
             adb install -t app/build/outputs/apk/debug/app-debug.apk
             adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -137,13 +139,21 @@ jobs:
             adb shell cat /proc/meminfo | head -1
             adb shell cat /sys/devices/system/cpu/online
             adb shell am start -W -a android.settings.SETTINGS
-            for format in txt doc mobi epub fb2 pdf; do
+            profiles_ok=1
+            for format in txt doc mobi epub fb2 pdf docx md html odt rtf fbz azw azw3 prc cbz fixed txt doc mobi epub fb2 pdf docx md html odt rtf fbz azw azw3 prc cbz fixed ; do
               adb shell am force-stop com.openreader
               adb logcat -c || true
               adb shell am instrument -w -e timed "$format" -e class com.openreader.OpenTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/open.txt"
               adb logcat -d -s ORSpeed:I
-              grep -F 'OK (1 test)' "$RUNNER_TEMP/open.txt"
+              grep -F 'OK (1 test)' "$RUNNER_TEMP/open.txt" || { echo "PROFILE_FAILED $format"; profiles_ok=0; }
             done
+            test "$profiles_ok" = 1
+            # Batch teardown can leave Pixel Launcher in an ANR on API 30.
+            # Keep the clean emulator on Settings while removing instrumented packages.
+            adb shell am start -W -a android.settings.SETTINGS
+            if [ "${{ matrix.api }}" = 30 ]; then
+              adb shell am force-stop com.google.android.apps.nexuslauncher
+            fi
             adb uninstall com.openreader.test
             adb uninstall com.openreader
             if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then adb shell wm size reset; adb shell wm density reset; fi
@@ -225,9 +235,21 @@ jobs:
           grep -r 'testcase .*cardActionsAndResumeOnFreshInstall' app/build/outputs/androidTest-results
           ! grep -r '<skipped' app/build/outputs/androidTest-results
 
-          if [ -d previous690 ]; then
-            adb shell svc wifi disable
-            adb shell svc data disable
+          if [ -d previous690 ] || [ "$ORG_GRADLE_PROJECT_readerStore" = true ]; then
+            if [ "${{ matrix.api }}" = 26 ]; then
+              adb shell am start -W -a android.settings.AIRPLANE_MODE_SETTINGS
+              sleep 3
+              adb shell uiautomator dump /sdcard/network.xml
+              adb exec-out cat /sdcard/network.xml > network.xml
+              grep -o 'text="[^"]*"' network.xml | head -30
+              xy=$(python3 -c 'import re,xml.etree.ElementTree as ET; n=next(n for n in ET.parse("network.xml").iter("node") if "airplane mode" == n.get("text","").lower()); a,b,c,d=map(int,re.findall("[0-9]+",n.get("bounds"))); print((a+c)//2,(b+d)//2)')
+              adb shell input tap $xy
+              sleep 3
+              test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+            else
+              adb shell svc wifi disable
+              adb shell svc data disable
+            fi
             sleep 4
           fi
           adb shell wm size 758x1024
@@ -254,7 +276,7 @@ jobs:
           fi
           adb shell am instrument -w -e phase languages -e class com.openreader.LocaleRouteTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/languages.txt"
           grep -F 'OK (1 test)' "$RUNNER_TEMP/languages.txt"
-          if [ "$ORG_GRADLE_PROJECT_readerEink" = false ]; then
+          if [ "$ORG_GRADLE_PROJECT_readerEink" = false ] && [ "$ORG_GRADLE_PROJECT_readerStore" = false ]; then
             adb shell am instrument -w -e phase badge -e class com.openreader.AttributionUi com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/badge.txt"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/badge.txt"
           fi
@@ -340,7 +362,7 @@ jobs:
             adb shell wm size reset
             adb shell wm density reset
             adb shell pm clear com.openreader
-            if [ "$ORG_GRADLE_PROJECT_readerEink" = true ]; then exit 0; fi
+            if [ "$ORG_GRADLE_PROJECT_readerEink" = true ] || [ "$ORG_GRADLE_PROJECT_readerStore" = true ]; then exit 0; fi
             # Separate network diagnostic. A missing model is not evidence of a successful translation.
             timeout 180 adb shell am instrument -w -e phase model -e class com.openreader.TranslationProbe com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/model.txt" || true
             if grep -F 'OK (1 test)' "$RUNNER_TEMP/model.txt"; then

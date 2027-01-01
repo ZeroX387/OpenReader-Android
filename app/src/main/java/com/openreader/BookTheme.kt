@@ -11,7 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
-internal val monochrome = !BuildConfig.HAS_TRANSLATION
+internal val storeInk = androidx.compose.runtime.mutableStateOf(false)
+internal val monochrome get() = BuildConfig.EINK || (BuildConfig.STORE && storeInk.value)
 internal val gutter = 16.dp
 internal val bookGap = 12.dp
 
@@ -21,8 +22,8 @@ private val type = Typography().run {
         titleLarge = titleLarge.copy(fontFamily = FontFamily.Serif))
 }
 
-private val corners = if (monochrome) RoundedCornerShape(2.dp) else RoundedCornerShape(12.dp)
-private val shapes = Shapes(small = corners, medium = corners, large = corners,
+private val corners get() = if (monochrome) RoundedCornerShape(2.dp) else RoundedCornerShape(12.dp)
+private val shapes get() = Shapes(small = corners, medium = corners, large = corners,
     extraLarge = if (monochrome) corners else RoundedCornerShape(20.dp))
 
 internal fun bookColors(dark: Boolean, page: Color? = null): ColorScheme {
