@@ -1,0 +1,103 @@
+name: Verify and refresh unpublished draft 505980840
+on:
+  push:
+    branches: [qa/refresh-draft-702]
+permissions:
+  actions: read
+  contents: write
+concurrency: draft-505980840
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53068772432
+          name: OpenLekt-rc21-phone-universal
+          path: phone
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53068772432
+          name: OpenLekt-rc21-store-universal
+          path: store
+      - name: Verify draft, stage signed files and compare downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO/releases"
+          rel="$api/505980840"
+          inspect() {
+            gh api "$rel" > state.json
+            jq -e '.id==505980840 and .draft and .prerelease and .published_at==null' state.json
+          }
+          inspect
+          jq '{id,draft,prerelease,tag_name,assets:[.assets[]|{id,name,digest}]}' state.json
+          jq -e '.tag_name=="beta-0.4.20-rc20" and ([.assets[].id]|sort)==[980999488,980999492] and (.body|contains("CloudTips"))' state.json
+          cp state.json original.json
+          mkdir files check
+          for ed in phone store; do
+            apk="files/OpenLekt-702-${ed^}-Universal.apk"
+            cp "$ed/OpenLekt-rc21-$ed-signed.apk" "$apk"
+            for lang in en ru; do
+              unzip -p "$apk" "assets/legal/privacy_$lang.txt" > "files/${ed^}-privacy_$lang.txt"
+              unzip -p "$apk" "assets/legal/terms_$lang.txt" > "$ed/$lang"
+            done
+          done
+          for lang in en ru; do
+            cmp phone/$lang store/$lang
+            cp phone/$lang "files/terms_$lang.txt"
+          done
+          cat > files/SHA256SUMS.txt <<'END'
+          c10b53d23cee83b2ef7cb69a0d52f110f992b03caa3f57da5da045fec49cb52a  OpenLekt-702-Phone-Universal.apk
+          c6f5721e41eba7fd18c884504d456c1f8348dbec8757b3fdcffb48fdbee9c8d9  OpenLekt-702-Store-Universal.apk
+          5e435ffe2aa33e6758f6c07bca80c200d82b94b2c805cde7661ecd63b19cef68  Phone-privacy_en.txt
+          1f6c5e66b42529ea33d450625624bb769f53bcff4d498e1267fc844fa06df583  Phone-privacy_ru.txt
+          2a482a1565a19144e613c59e2d7475b7fd93490cc8d194e0d418510dd8ba9ad7  Store-privacy_en.txt
+          1cba355147724511c5405d2eeae23e506da682c6c71a23caca638ca8c9588253  Store-privacy_ru.txt
+          c4f94cf567c932842c3b53da365cbbdde65e13239fbb3dcfbeed7083f092648a  terms_en.txt
+          14c8bb326368dd79962c322c0da2045fc76cefbfcac05ff1e509c443a7acf390  terms_ru.txt
+          END
+          (cd files && sha256sum -c SHA256SUMS.txt)
+          cat > notes <<'END'
+          Открытая бета OpenLekt для Android 8 и новее. Сборка №702 · versionCode 802 · com.openreader.
+
+          **Выберите один APK.** Редакции заменяют друг друга. Устанавливайте поверх прежней версии. Перед обновлением сохраните оригиналы и экспортируйте настройки, позиции и закладки. Экспорт не включает книги, заметки и правки.
+
+          * **Store Universal** — для смартфонов, планшетов и электронных книг, включая Faust 7. Без ML Kit и перевода. Режим E-Ink включается в настройках. Английский OCR встроен, русская модель загружается по запросу.
+          * **Phone Universal** — только для смартфонов и планшетов. Перевод выполняет [Google Translate](https://cloud.google.com/translate) на устройстве. Для перевода нужны языковые модели. Перед использованием функций Google приложение запрашивает разрешение на сеанс. SDK отправляет Google технические метрики. Можно отказаться и продолжить чтение.
+
+          В настройках доступны условия, политика конфиденциальности и лицензии. В приложенных файлах — общие условия и отдельные политики для каждой редакции на русском и английском, а также SHA256SUMS.txt для проверки загрузок. В бета-версии возможны ошибки. Проверка на физическом Faust 7 ещё требуется.
+
+          Поддержка и запросы о данных — OpenLekt.app@yandex.ru. Не присылайте книги или личные документы.
+
+          END
+          jq -er '.body|split("\n")|map(select(contains("[CloudTips]")))|select(length==1)|first' original.json >> notes
+          printf '\n**SHA-256**\n\n' >> notes
+          head -2 files/SHA256SUMS.txt | sed 's/^/    /' >> notes
+          for f in files/*; do
+            inspect
+            gh api -X POST -H 'Content-Type: application/octet-stream' "https://uploads.github.com/repos/$GH_REPO/releases/505980840/assets?name=${f##*/}" --input "$f" --jq '{name,id,state}'
+          done
+          inspect
+          for f in files/*; do
+            id=$(jq -er --arg name "${f##*/}" '.assets[]|select(.name==$name and .state=="uploaded")|.id' state.json)
+            gh api -H 'Accept: application/octet-stream' "$api/assets/$id" > "check/${f##*/}"
+            cmp "$f" "check/${f##*/}"
+          done
+          (cd check && sha256sum -c SHA256SUMS.txt)
+          inspect
+          jq -e --slurpfile orig original.json '.body==$orig[0].body and (.assets|length)==11' state.json
+          jq -n --rawfile body notes '{body:$body, draft:true,prerelease:true,tag_name:"beta-0.4.20-rc21",target_commitish:"3cbebbe5ab19e14c724d647e4d44f07772c51c13",name:"OpenLekt 0.4.20-rc21 · Открытая бета №702"}' > patch.json
+          gh api -X PATCH "$rel" --input patch.json --silent
+          for id in 980999488 980999492; do
+            inspect
+            jq -e --argjson id "$id" '.tag_name=="beta-0.4.20-rc21" and .target_commitish=="3cbebbe5ab19e14c724d647e4d44f07772c51c13" and any(.assets[]; .id==$id and (.name|startswith("OpenLekt-0.4.20-rc20-")))' state.json
+            gh api -X DELETE "$api/assets/$id" --silent
+          done
+          inspect
+          jq -e --rawfile body notes '(.assets|length)==9 and ([.assets[]|select(.name|endswith(".apk"))]|length)==2 and (.body|rtrimstr("\n"))==($body|rtrimstr("\n"))' state.json
+          jq '{id,html_url,tag_name,target_commitish,draft,prerelease,published_at,assets:[.assets[]|{name,id,size,digest}]}' state.json
