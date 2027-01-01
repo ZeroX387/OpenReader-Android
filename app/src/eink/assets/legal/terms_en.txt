@@ -1,0 +1,21 @@
+OpenLekt terms of use
+
+Review draft • build 699 • not in effect
+
+OpenLekt is a free beta reader for Android 8 or later. ZeroX387 is the project name on GitHub. Send questions or bug reports to OpenLekt.app@yandex.ru.
+
+Using the app
+
+These terms grant you a free, non-exclusive right to install and use the official build on your compatible devices worldwide where lawful, for the duration of the rights in the software. You may stop using the app at any time. This permission does not change the source code licence. A public repository alone does not grant permission to redistribute the code. Statutory rights and separate component licences remain in effect. You can read the component notices in Settings under licences.
+
+Books and files
+
+OpenLekt does not supply a catalogue of books. Only open, copy, process or share material you are entitled to use. Books remain the property of their respective rights holders. The app is not intended to bypass document protection. Sharing a book sends the actual file to the chosen app.
+
+E-Ink — Translation is unavailable.
+
+Reliability and updates
+
+Recognition, automatic layout, chapter detection and speech synthesis can be inaccurate. Check important information against the original. Keep independent copies of your originals. Export supported settings, reading positions and bookmarks before updating. This export does not contain books or replace a full backup. Editions share a package name and replace one another. Do not uninstall to switch editions if you want to keep local data.
+
+The beta may contain errors. Continued updates and support for every document are not guaranteed. Nothing here restricts mandatory consumer rights or excludes liability that cannot lawfully be excluded. Changes to these terms will be described in the relevant release notes.

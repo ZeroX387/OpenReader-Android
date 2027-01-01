@@ -1,0 +1,35 @@
+OpenLekt Phone • Privacy
+
+Revision 1
+
+Support and privacy requests — OpenLekt.app@yandex.ru.
+
+Email is optional. You can read without contacting support, but we cannot reply by email without your address. The controller processes only the information needed to answer your request and investigate errors. The basis is a legitimate interest in providing support and fixing issues where permitted by applicable law and where your rights do not override that interest. Legal obligations provide the basis for mandatory processing. Where separate consent is required, it must be obtained before that processing. Android file permission does not constitute such consent.
+
+Reading and storage
+
+No account is required. Select individual files or folders through Android. To find books in shared storage you may separately allow broad file access. This also makes other accessible files visible. Scanning runs locally. Revoke access in Android settings at any time and keep adding files manually. If you choose a cloud provider, its app may download your document.
+
+To display books and resume reading, the app may keep local copies, document addresses, covers, book and collection details, indexes, cached text and pages, positions, reading time, bookmarks, notes, corrections and preferences. Corrections are applied while reading. Original books are not rewritten. There are no ads or separate developer analytics services.
+
+Recognition and network use
+
+You start page or document recognition. Results and checkpoints are stored locally. The Russian Tesseract model downloads on request from raw.githubusercontent.com. GitHub receives your IP address and technical model request data without book text. GitHub privacy statement — https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement
+
+Phone — Google ML Kit Text Recognition handles Latin script. Translation is powered by Google Translate through ML Kit on your device. Use only on smartphones and tablets. Check translations against the original. TXT or HTML export creates a separate file containing translated text. https://cloud.google.com/translate Translation requires language model downloads. Translations and temporary files may remain cached. Processing runs on the device. These APIs do not send book content to Google for processing. The SDK sends Google usage and diagnostic metrics including device and app information, installation identifiers, performance and errors, and may check for updates. Google uses this information to diagnose, improve and protect services. https://developers.google.com/ml-kit/android-data-disclosure • https://policies.google.com/privacy
+
+Speech and sharing
+
+The installed speech engine receives portions of text when you start narration. The app selects voices marked as local by the engine. Choose a trusted engine. Its provider controls its diagnostics and network behaviour. Background playback uses a notification that may appear on your lock screen. No microphone is needed.
+
+The unencrypted .orb export contains reading preferences, book fingerprints, positions and bookmarks without book text. You choose the destination. Your storage provider may sync the file. Sharing a book sends a copy to the selected app. Copied information goes to the system clipboard.
+
+Support and deletion
+
+The report includes the app version and Android API level. Edit it or decline to send it. Your email app may sync drafts. Sending shares your email address, message and attachments with mail providers and support so the issue can be investigated and answered. Do not send books, passwords or private documents. To ask about your data or request access, correction or deletion of correspondence, email OpenLekt.app@yandex.ru from the address you used. You can also contact the relevant supervisory authority.
+
+Local data may remain until you clear app storage or uninstall. Removing a library entry does not erase all copies. You can delete recognition results in the OCR menu. Clearing Android app storage resets the library, positions and preferences. Android backup is disabled, though manufacturer transfers may differ. Remove originals, exports and copies in other apps separately. Clearing app storage does not delete email or data held by other providers.
+
+Support correspondence is kept for 90 days after a request is closed. The mailbox operator then deletes the correspondence unless a longer period is required by law. The app does not delete messages automatically.
+
+Where applicable, you may also object to processing, request restriction or withdraw consent you previously gave. You may need to confirm access to your email account. Information may be disclosed to competent authorities when legally required. Mail providers, model providers and other services you choose may process technical data in other countries under their own policies. Their retention periods can differ from the support mailbox retention period.

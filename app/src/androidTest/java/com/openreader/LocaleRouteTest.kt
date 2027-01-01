@@ -93,6 +93,27 @@ class LocaleRouteTest {
                 val labels = context.readerLabels()
                 ui.onNodeWithTag("supportTitle").performScrollTo().assertTextEquals(labels.getString(R.string.support_project))
                 ui.onNodeWithTag("supportVersion").assertTextContains("OpenLekt",substring=true)
+                for (kind in listOf("terms", "privacy")) {
+                    ui.onNodeWithTag("legal_$kind").performScrollTo().assertHasClickAction().performClick()
+                    waitFor(hasTestTag("legalBody"))
+                    val edition = when {
+                        BuildConfig.STORE -> "Store"
+                        BuildConfig.HAS_TRANSLATION -> "Phone"
+                        else -> "E-Ink"
+                    }
+                    if (kind == "privacy") ui.onNodeWithTag("legalBody").assertTextContains("$edition —", substring = true)
+                    for (language in listOf("ru","en")) {
+                        val toggle = ui.onNodeWithTag("legalLang_$language")
+                        if (isEnabled().matches(toggle.fetchSemanticsNode())) toggle.performClick()
+                        val heading = when (kind) {
+                            "privacy" -> if (language == "ru") "Конфиденциальность" else "Privacy"
+                            else -> if (language == "ru") if (BuildConfig.STORE || BuildConfig.HAS_TRANSLATION) "Условия бесплатного использования" else "Условия использования OpenLekt" else if (BuildConfig.STORE || BuildConfig.HAS_TRANSLATION) "Free use terms" else "OpenLekt terms of use"
+                        }
+                        waitFor(hasTestTag("legalBody") and hasText(heading, substring = true))
+                        if (kind == "privacy") ui.onNodeWithTag("legalBody").assertTextContains("90 ", substring = true)
+                    }
+                    ui.onNodeWithTag("legalClose").performClick()
+                }
                 ui.onNodeWithTag("supportDocs").performScrollTo().assertHasClickAction().performClick()
                 waitFor(hasTestTag("supportBack"))
                 ui.onNodeWithTag("supportBack").performClick()

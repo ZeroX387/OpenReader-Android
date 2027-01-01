@@ -117,6 +117,42 @@ internal fun ProjectSupport(version: String, licenses: () -> Unit) {
     Text("OpenLekt $version",Modifier.testTag("supportVersion"),style=MaterialTheme.typography.bodyMedium)
     TextButton(licenses,Modifier.heightIn(min=48.dp).testTag("supportLicenses")) { Text(uiString(R.string.rc_license)) }
     TextButton({documents=true},Modifier.heightIn(min=48.dp).testTag("supportDocs")) { Text(uiString(R.string.support_docs)) }
+    var legal by remember { mutableStateOf<String?>(null) }
+    for ((kind, title) in listOf("terms" to R.string.legal_terms, "privacy" to R.string.legal_privacy)) {
+        TextButton({ legal = kind }, Modifier.heightIn(min=48.dp).testTag("legal_$kind")) {
+            Text(uiString(title))
+        }
+    }
+    legal?.let { kind ->
+        val initial = legalLanguage(context.readerLabels().configuration.locales[0].language)
+        var lang by remember(kind, initial) { mutableStateOf(initial) }
+        AlertDialog(onDismissRequest = { legal = null },
+            title = { Text(uiString(if (kind == "terms") R.string.legal_terms else R.string.legal_privacy)) },
+            text = {
+                Column {
+                    Row {
+                        for (code in listOf("ru","en")) {
+                            TextButton({ lang = code }, enabled = lang != code, modifier = Modifier.testTag("legalLang_$code")) {
+                                Text(if (code == "ru") "Русский" else "English")
+                            }
+                        }
+                    }
+                    key(kind, lang) {
+                        val body by produceState<String?>(null, kind, lang) {
+                            value = withContext(Dispatchers.IO) {
+                                readLegalDocument(kind, lang) { context.assets.open(it) }
+                            }
+                        }
+                        val content = body
+                        if (content == null) CircularProgressIndicator()
+                        else Text(content, Modifier.verticalScroll(rememberScrollState()).testTag("legalBody"))
+                    }
+                }
+            },
+            confirmButton = { TextButton({ legal = null }, Modifier.testTag("legalClose")) {
+                Text(uiString(R.string.ui_close))
+            } })
+    }
     if (documents) AlertDialog(onDismissRequest = { documents=false },
         title = { Text(uiString(R.string.support_docs)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {

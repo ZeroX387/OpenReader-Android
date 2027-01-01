@@ -1,0 +1,24 @@
+OpenLekt • Free use terms
+
+Revision 1
+
+Project author — ZeroX387. OpenLekt is a free public beta for Android 8 or later. Support — OpenLekt.app@yandex.ru.
+
+What you may do
+
+The author grants you permission to download the official APKs free of charge and install, update and use them on your compatible devices. This permission applies worldwide where lawful for the duration of copyright in the program. The beta is for a general audience and is not directed specifically at children. If local law requires a parent or legal guardian to be involved, use the app with their permission.
+
+This licence is non-exclusive and may not be sublicensed. The respective rights holders retain their rights. You may share a link to the official release. These terms grant no separate permission to redistribute APKs, claim a build as your own or distribute the source code. The source code licence remains unchanged. Statutory rights and separate component licences remain in effect. Component notices are available in Settings.
+
+Choose one edition
+
+- Store is for phones, tablets and compatible e-readers. It includes Tesseract text recognition. It has no translation feature or Google ML Kit.
+- Phone is only for smartphones and tablets. Translation is powered by Google Translate (https://cloud.google.com/translate) on your device. Language models must be downloaded. Translations may be inaccurate.
+
+The editions replace one another. Keep original books separately and export settings, positions and bookmarks before updating. The export excludes books, notes and edits. Do not uninstall to switch editions if you want to retain local data.
+
+Books and responsibility
+
+The app does not supply a catalogue. Only use, recognise, translate or share content you have the right to handle in that way. The app author obtains no rights to your books. The app is not intended to bypass document protection.
+
+The beta may contain errors. Verify important information against the original. The author does not guarantee continued updates or correct display of every file. Mandatory consumer rights and liability imposed by law remain unaffected. You can stop using the app at any time. Changes to these terms will be announced in the relevant release notes.

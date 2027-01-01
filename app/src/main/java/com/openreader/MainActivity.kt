@@ -2907,6 +2907,9 @@ https://developers.google.com/ml-kit/terms
 https://developers.google.com/ml-kit/android-data-disclosure""")
                         if (editionNotice.isNotBlank()) add(editionNotice)
                         appendPages(context.resources.openRawResource(R.raw.merriweather_license))
+                        add("PDFBox Android 2.0.27.0")
+                        appendPages(context.assets.open("pdfbox/NOTICE.txt"))
+                        appendPages(context.assets.open("pdfbox/LICENSE.txt"))
                         appendPages(context.assets.open("dependency_notices.txt"))
                     }
                 }

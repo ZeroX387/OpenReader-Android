@@ -1,0 +1,2 @@
+# Preserve upstream PDFBox licence files byte-for-byte.
+app/src/main/assets/pdfbox/*.txt -text -diff

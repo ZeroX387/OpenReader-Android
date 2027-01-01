@@ -337,4 +337,8 @@
     <string name="support_mail">打开邮件草稿</string>
     <string name="support_missing">邮件应用不可用。请复制文本和地址。</string>
     <string name="store_english">OCR · 英语</string>
+    <string name="legal_terms">使用条款</string>
+    <string name="legal_privacy">隐私政策</string>
+    <string name="ml_allow">允许本次使用</string>
+    <string name="ml_notice">Google ML Kit 在设备上处理文本和图片。Google 会接收设备和应用信息、安装标识符、使用情况和错误统计。可能需要下载模型。允许使用 Google 功能直到应用进程结束吗？取消后仍可继续阅读。</string>
 </resources>

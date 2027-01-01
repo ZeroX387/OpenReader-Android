@@ -13,6 +13,17 @@ if edition == "store":
     assert "mlkit" not in deps.lower()
 with zipfile.ZipFile(apk) as z:
     names = z.namelist()
+    import hashlib
+    for name, expected in {'assets/pdfbox/LICENSE.txt': '8ceed6051cbd7f6d5d56bad8ca5e73f0414fb13cbe0c4170f7c4c9beaa1a7679', 'assets/pdfbox/NOTICE.txt': '8191c60848b9e5666a1ee50a65a7f6eab7339dc1ea20b52092f3eac5ef10d0cd'}.items():
+        assert hashlib.sha256(z.read(name)).hexdigest() == expected, name
+    manual = [z.read(n) for n in names if n.startswith("res/") and n.endswith(".txt")]
+    assert any(b"Copyright (c) 2026 huangchengqian" in b and b"Liberation Sans Regular" in b for b in manual)
+    for lang in ("ru", "en"):
+        for kind in ("terms", "privacy"):
+            body = z.read(f"assets/legal/{kind}_{lang}.txt").decode()
+            if kind == "privacy": assert {"phone":"Phone", "store":"Store", "eink":"E-Ink"}[edition] + " — " in body
+            assert kind != "privacy" or "90 " in body
+
     assert any(n.endswith("/libtesseract.so") for n in names)
     assert any(n.endswith("/libmlkit_google_ocr_pipeline.so") for n in names) == (edition != "store")
     if edition == "store":

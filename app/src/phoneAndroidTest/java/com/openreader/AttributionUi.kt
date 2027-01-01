@@ -27,10 +27,28 @@ class AttributionUi {
                     }
                 }
             }
+            check(!GoogleSession.allowed)
             val image = ui.onNodeWithTag("googleBadge").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val result = ui.onNodeWithTag("translationResult").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             check(image.width / image.height in 10.5f..11.5f)
             check(image.bottom <= result.top && result.top - image.bottom < 25f)
+            val calls = java.util.concurrent.atomic.AtomicInteger()
+            scenario.onActivity { a ->
+                a.setContent {
+                    val request = rememberGoogleRequest()
+                    androidx.compose.material3.Button(onClick = { request { calls.incrementAndGet() } }) {
+                        androidx.compose.material3.Text("Test request")
+                    }
+                }
+            }
+            ui.onNodeWithText("Test request").performClick()
+            ui.onNodeWithTag("mlCancel").performClick()
+            ui.waitForIdle()
+            check(!GoogleSession.allowed && calls.get() == 0)
+            ui.onNodeWithText("Test request").performClick()
+            ui.onNodeWithTag("mlAllow").performClick()
+            ui.waitForIdle()
+            check(GoogleSession.allowed && calls.get() == 1)
         }
     }
 }

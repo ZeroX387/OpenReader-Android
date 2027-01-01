@@ -201,6 +201,7 @@ private fun OcrOptions(book: ScanBook, file: File, page: Int, count: Int, close:
     val fail = uiString(R.string.scan_failed)
     val skipped = uiString(R.string.skipped_files)
     val done = uiString(R.string.ui_done)
+    val requestGoogle = com.openreader.rememberGoogleRequest()
     fun runAction(block: suspend () -> Unit) {
         if (job != null) return
         status = ""
@@ -228,11 +229,12 @@ private fun OcrOptions(book: ScanBook, file: File, page: Int, count: Int, close:
                         style = MaterialTheme.typography.titleMedium)
                     for (ru in listOf(false,true)) {
                         TextButton({
-                            runAction {
+                            val action: () -> Unit = { runAction {
                                 if (all) book.run(context,file,ru,ru && !installed) { i, failures ->
                                     withContext(Dispatchers.Main) { status = "$i / $count · $skipped $failures" }
                                 } else if (book.single(context,file,page,ru,ru && !installed).isBlank()) status = fail
-                            }
+                            } }
+                            if (ru) action() else requestGoogle(action)
                         },Modifier.testTag("scan-$all-$ru")) {
                             Text(if (ru && !installed) uiString(R.string.ocr_install) else if (ru) "Русский" else uiString(if (com.openreader.BuildConfig.STORE) R.string.store_english else R.string.pdf_latin))
                         }

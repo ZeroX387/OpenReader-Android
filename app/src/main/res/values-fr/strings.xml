@@ -339,4 +339,8 @@
     <string name="support_mail">Ouvrir le brouillon du courriel</string>
     <string name="support_missing">Aucune messagerie disponible. Copiez le texte et l’adresse.</string>
     <string name="store_english">OCR · Anglais</string>
+    <string name="legal_terms">Conditions d’utilisation</string>
+    <string name="legal_privacy">Confidentialité</string>
+    <string name="ml_allow">Autoriser pour cette session</string>
+    <string name="ml_notice">Google ML Kit traite les textes et images sur cet appareil. Google reçoit des données sur l’appareil et l’application, des identifiants d’installation et des statistiques d’utilisation et d’erreurs. Des modèles peuvent être téléchargés. Autoriser ces fonctions jusqu’à la fin du processus de l’application ? Vous pouvez annuler et continuer à lire.</string>
 </resources>
