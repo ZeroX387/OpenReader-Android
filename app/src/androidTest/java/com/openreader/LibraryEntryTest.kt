@@ -10,7 +10,6 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.openreader.pdf.SimplePdfActivity
 import android.net.Uri
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -22,7 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 
 class LibraryEntryTest {
-    @get:Rule val ui = createEmptyComposeRule()
+    @get:Rule val ui = readerComposeRule()
 
     @Test fun cardActionsAndResumeOnFreshInstall() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
