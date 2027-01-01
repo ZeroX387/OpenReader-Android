@@ -60,7 +60,7 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 4) + 100
         buildConfigField("boolean", "EINK", readerEink.toString())
         buildConfigField("boolean", "STORE", storeEdition.toString())
-        versionName = if (storeEdition) "0.4.20-rc21-store" else if (readerEink) "0.4.20-rc21-eink" else "0.4.20-rc21-phone"
+        versionName = if (storeEdition) "0.4.20-rc22-store" else if (readerEink) "0.4.20-rc22-eink" else "0.4.20-rc22-phone"
         buildConfigField("boolean", "HAS_TRANSLATION", translation.toString())
     }
 

@@ -21,14 +21,16 @@ internal class ProseStripper(
     private var glyphs = 0
     private var pictures = 0
     private var complex = 0
+    private var pageCount = 0
 
     fun extract(doc: PDDocument) {
         require(doc.currentAccessPermission.canExtractContent() && doc.numberOfPages in 1..2000)
+        pageCount = doc.numberOfPages
         sortByPosition = true
         lineSeparator = " "
         paragraphEnd = "\n"
         writeText(doc,output)
-        require(characters >= 280 && pages * 2 >= doc.numberOfPages && complex * 30 <= doc.numberOfPages)
+        require(characters >= 280 && pages * 2 >= doc.numberOfPages)
     }
 
     override fun processTextPosition(text: TextPosition) {
@@ -39,8 +41,13 @@ internal class ProseStripper(
 
     override fun processPage(page: PDPage) {
         checkpoint()
-        require(page.rotation == 0)
         val n = currentPageNo - 1
+        fun original() {
+            // Bound raster work. Reject scan-heavy documents before rendering any bitmaps.
+            require(++complex <= minOf(40, pageCount / 2))
+            append(n,"",null)
+        }
+        if (page.rotation != 0) return original()
         rows.clear()
         width = page.cropBox.width
         gaps = 0
@@ -49,12 +56,14 @@ internal class ProseStripper(
         super.processPage(page)
         val value = output.toString().trim()
         val resources = page.resources
-        val objects = resources?.xObjectNames?.map { resources.getXObject(it) }.orEmpty()
+        val names = resources?.xObjectNames?.take(2).orEmpty()
+        if (names.size > 1) return original()
+        val obj = names.firstOrNull()?.let { resources?.getXObject(it) }
         if (value.isBlank()) {
-            // Permit a cover and otherwise empty separators. Never drop a scanned body page.
-            require((n == 0 && objects.singleOrNull() is PDImageXObject) ||
-                (objects.isEmpty() && glyphs == 0 && page.contentStreams.asSequence().all { it.stream.length < 2048 }))
-            return
+            // Keep the historical cover/blank offsets for existing bookmarks.
+            if (n == 0 && obj is PDImageXObject) return
+            if (names.isEmpty() && glyphs == 0 && page.contentStreams.asSequence().all { it.stream.length < 2048 }) return
+            return original()
         }
         for (row in rows.values) {
             row.sortBy { it.xDirAdj }
@@ -63,17 +72,12 @@ internal class ProseStripper(
                 if (row[i].xDirAdj - last.xDirAdj - last.widthDirAdj > width * .09f) gaps++
             }
         }
-        if (gaps >= 2) {
-            require(++complex <= 12)
-            append(n,"",null)
-            return
-        }
-        require( '\uFFFD' !in value && value.count { it.isISOControl() && it != '\n' && it != '\r' } <= value.length / 300)
-        require(objects.size <= 1)
-        val image = objects.firstOrNull()?.let {
-            require(it is PDImageXObject && it.width in 1..384 && it.height in 1..384 && ++pictures <= 40)
-            it
-        }
+        if (gaps >= 2 || '\uFFFD' in value ||
+            value.count { it.isISOControl() && it != '\n' && it != '\r' } > value.length / 300
+        ) return original()
+        val image = obj as? PDImageXObject
+        if (names.isNotEmpty() && (image == null || image.width !in 1..384 ||
+                image.height !in 1..384 || ++pictures > 40)) return original()
         characters += value.length
         require(characters <= 2500000)
         if (value.count { it.isLetter() } >= 100 && value.count { it.isWhitespace() } >= 12) pages++

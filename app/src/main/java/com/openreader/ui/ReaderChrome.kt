@@ -81,6 +81,7 @@ fun ReaderTopBar(
     onIncreaseText: () -> Unit,
     modifier: Modifier = Modifier,
     originalPdf: (() -> Unit)? = null,
+    readPdfText: (() -> Unit)? = null,
     showTextSizeControls: Boolean = true,
     showQuotesAction: Boolean = true,
     onSearch: (() -> Unit)? = null,
@@ -120,6 +121,11 @@ fun ReaderTopBar(
                     )
                     if (onSpeech != null) IconButton(onClick = onSpeech) {
                         Icon(Icons.Outlined.VolumeUp, uiString(R.string.listen))
+                    }
+                    if (!compact && readPdfText != null) {
+                        IconButton(onClick = readPdfText, modifier = Modifier.testTag("readPdfText")) {
+                            Icon(Icons.Outlined.TextFields, uiString(R.string.pdf_flow))
+                        }
                     }
                     if (!compact) IconButton(onClick = onBookmark) {
                         Icon(Icons.Outlined.BookmarkBorder, uiString(R.string.nav_bookmark))

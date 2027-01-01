@@ -3,7 +3,7 @@ name: Build OpenLekt APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "build/pr-32-verified" ]
+    branches: [ "build/pdf-803" ]
 
 
 permissions:
@@ -105,22 +105,22 @@ jobs:
             --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEYSTORE_PASSWORD \
-            --out app/build/outputs/apk/release/OpenLekt-rc21-${{ matrix.edition }}-signed.apk \
+            --out app/build/outputs/apk/release/OpenLekt-rc22-${{ matrix.edition }}-signed.apk \
             app/build/outputs/apk/release/app-release-unsigned.apk
-          "$APKSIGNER" verify app/build/outputs/apk/release/OpenLekt-rc21-${{ matrix.edition }}-signed.apk
+          "$APKSIGNER" verify app/build/outputs/apk/release/OpenLekt-rc22-${{ matrix.edition }}-signed.apk
       - uses: actions/download-artifact@v6
         with:
           github-token: ${{ github.token }}
-          run-id: 53042351966
-          name: OpenLekt-rc20-${{ matrix.edition }}-universal
+          run-id: 53068772432
+          name: OpenLekt-rc21-${{ matrix.edition }}-universal
           path: previous
-      - name: Verify signer against signed build 699
+      - name: Verify signer against signed build 702
         run: |
           set -eu
           ls -lh previous
           set -x
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          for f in previous/OpenLekt-rc20-${{ matrix.edition }}-signed.apk app/build/outputs/apk/release/OpenLekt-rc21-${{ matrix.edition }}-signed.apk; do
+          for f in previous/OpenLekt-rc21-${{ matrix.edition }}-signed.apk app/build/outputs/apk/release/OpenLekt-rc22-${{ matrix.edition }}-signed.apk; do
             "$APKSIGNER" verify --print-certs "$f" > "$f.public"
             grep -i 'sha-256' "$f.public" || true
             sed -nE 's/.*certificate SHA-256 digest: *([0-9a-fA-F]{64}).*/\1/p' "$f.public" > "$f.fingerprint"
@@ -129,15 +129,17 @@ jobs:
             fi
             test -s "$f.fingerprint"
           done
-          cmp previous/OpenLekt-rc20-${{ matrix.edition }}-signed.apk.fingerprint app/build/outputs/apk/release/OpenLekt-rc21-${{ matrix.edition }}-signed.apk.fingerprint
-          python3 app/apk_sizes.py app/build/outputs/apk/release/OpenLekt-rc21-${{ matrix.edition }}-signed.apk
+          cmp previous/OpenLekt-rc21-${{ matrix.edition }}-signed.apk.fingerprint app/build/outputs/apk/release/OpenLekt-rc22-${{ matrix.edition }}-signed.apk.fingerprint
+          grep -iqx c82693639fc518a8da9195c2af86b8946ae151c0ef2a8becf25e63c47f74d23f "$f.fingerprint"
+          sha256sum "$f"
+          python3 app/apk_sizes.py app/build/outputs/apk/release/OpenLekt-rc22-${{ matrix.edition }}-signed.apk
       - name: Confirm release flags and contents
         run: |
-          apk=app/build/outputs/apk/release/OpenLekt-rc21-${{ matrix.edition }}-signed.apk
+          apk=app/build/outputs/apk/release/OpenLekt-rc22-${{ matrix.edition }}-signed.apk
           check="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           test "$("$check" manifest debuggable "$apk")" = false
           test "$("$check" manifest application-id "$apk")" = com.openreader
-          test "$("$check" manifest version-code "$apk")" -gt 800
+          test "$("$check" manifest version-code "$apk")" -gt 802
           "$check" manifest print "$apk" > manifest.xml
           if grep -F MlKitInitProvider manifest.xml; then exit 1; fi
           "$check" apk summary "$apk"
@@ -168,8 +170,8 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v6
         with:
-          name: OpenLekt-rc21-${{ matrix.edition }}-${{ matrix.variant }}
-          path: app/build/outputs/apk/release/OpenLekt-rc21-${{ matrix.edition }}-signed.apk
+          name: OpenLekt-rc22-${{ matrix.edition }}-${{ matrix.variant }}
+          path: app/build/outputs/apk/release/OpenLekt-rc22-${{ matrix.edition }}-signed.apk
           if-no-files-found: error
           retention-days: 30
           compression-level: 0

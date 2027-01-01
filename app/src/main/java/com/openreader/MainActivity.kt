@@ -142,7 +142,10 @@ internal object ReaderSessionCache {
     @Volatile private var last: Entry? = null
     fun get(key: String?) = last?.takeIf { it.key == key }?.source
     fun put(key: String?, source: ReadingDocument) {
-        last = if (key != null && source.resources.isEmpty() && source.text.length <= 2_000_000)
+        // PDF insets are file references, never bitmaps. PdfProse checks them on every hit.
+        val eligible = source.resources.isEmpty() ||
+            (key?.startsWith("pdf-prose:") == true && source.sourceFormat == "pdf" && source.resources.size <= 40)
+        last = if (key != null && eligible && source.text.length <= 2_000_000)
             Entry(key, source) else null
     }
     fun clear() { last = null }

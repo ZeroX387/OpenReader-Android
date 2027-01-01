@@ -198,6 +198,12 @@ class SimplePdfActivity : ComponentActivity() {
                             onIncreaseText = {},
                             showTextSizeControls = false,
                             showQuotesAction = false,
+                            readPdfText = if (pageCountState.intValue > 0 && comic == null) ({
+                                if (intent.getBooleanExtra(RETURN_PROSE,false)) {
+                                    setResult(android.app.Activity.RESULT_OK)
+                                    finish()
+                                } else showFlow = true
+                            }) else null,
                             onContents = if (pageCountState.intValue > 0 && comic == null) ({ showContents = true }) else null,
                             onSearch = if (pageCountState.intValue > 0 && comic == null) ({ showSearch = true }) else null,
                             english = english
@@ -270,6 +276,12 @@ class SimplePdfActivity : ComponentActivity() {
                                             finish()
                                         } else showFlow = true
                                     }) { Text(com.openreader.uiString(com.openreader.R.string.pdf_flow)) }
+                                    if (openedPdfFile != null && intent.getBooleanExtra(RETURN_PROSE,false)) {
+                                        TextButton(onClick = {
+                                            showAppearanceSettings = false
+                                            showFlow = true
+                                        }) { Text(com.openreader.uiString(com.openreader.R.string.pdf_ocr_options)) }
+                                    }
                                     TextButton(onClick = { showAppearanceSettings = false; fitInk(true) }) {
                                         Text(com.openreader.uiString(com.openreader.R.string.pdf_height))
                                     }
