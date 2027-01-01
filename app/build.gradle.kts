@@ -28,6 +28,12 @@ android {
         translation -> "src/phone/assets"
         else -> "src/eink/assets"
     })
+    // Only editions that include Google libraries have an initializer to remove.
+    if (!storeEdition) {
+        for (variant in listOf("debug", "release")) {
+            sourceSets.getByName(variant).manifest.srcFile("src/latin/$variant/AndroidManifest.xml")
+        }
+    }
     namespace = "com.openreader"
     compileSdk = 35
 
