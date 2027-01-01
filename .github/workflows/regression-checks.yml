@@ -54,13 +54,13 @@ jobs:
             app/build/reports/lint-results-release.*
 
   library-ui:
-    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698"]'), github.head_ref)
+    if: github.head_ref == 'feature/smart-library-670' || github.head_ref == 'feature/reader-structure-671' || github.head_ref == 'feature/content-match-672' || contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698","release/docs-699"]'), github.head_ref)
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         edition: [phone, eink, store]
-        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
+        api: ${{ fromJSON(contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698","release/docs-699"]'), github.head_ref) && '[30,26,35]' || '[30]') }}
         exclude:
           - edition: eink
             api: 35
@@ -78,7 +78,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - uses: actions/checkout@v7
-        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698"]'), github.head_ref) && matrix.api == 30 && matrix.edition != 'store'
+        if: contains(fromJSON('["feature/pdf-reading-690","fix/pdf-keys-691","feature/pdf-prose-692","fix/editor-693","perf/open-695","fix/support-696","design/icon-697","perf/store-698","release/docs-699"]'), github.head_ref) && matrix.api == 30 && matrix.edition != 'store'
         with:
           ref: a5e9468ff26fc6f56974f0871689be7f9713c983
           path: previous690
@@ -278,6 +278,13 @@ jobs:
           fi
           adb shell am instrument -w -e phase languages -e class com.openreader.LocaleRouteTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/languages.txt"
           grep -F 'OK (1 test)' "$RUNNER_TEMP/languages.txt"
+          if [ "${{ matrix.api }}" = 30 ]; then
+            adb shell settings put system font_scale 1.35
+            adb shell am force-stop com.openreader
+            adb shell am instrument -w -e phase legal -e class com.openreader.LocaleRouteTest com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/large-docs.txt"
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/large-docs.txt"
+            adb shell settings put system font_scale 1.0
+          fi
           if [ "$ORG_GRADLE_PROJECT_readerEink" = false ] && [ "$ORG_GRADLE_PROJECT_readerStore" = false ]; then
             adb shell am instrument -w -e phase badge -e class com.openreader.AttributionUi com.openreader.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/badge.txt"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/badge.txt"
