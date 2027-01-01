@@ -1,0 +1,69 @@
+name: Stage and verify OpenLekt private draft
+on:
+  push:
+    branches: [qa/draft-699]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  draft:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53042351966
+          name: OpenLekt-rc20-store-universal
+          path: store
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53042351966
+          name: OpenLekt-rc20-phone-universal
+          path: phone
+      - name: Stage unpublished prerelease and verify both downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=beta-0.4.20-rc20
+          api="repos/$GH_REPO/releases"
+          gh api "$api?per_page=100" | jq -e --arg tag "$tag" 'all(.tag_name != $tag)'
+          mv store/OpenLekt-rc20-store-signed.apk OpenLekt-0.4.20-rc20-Store-Universal.apk
+          mv phone/OpenLekt-rc20-phone-signed.apk OpenLekt-0.4.20-rc20-Phone-Universal.apk
+          cat > SHA256SUMS <<'END'
+          4b0b0e4921a4a971ae204409330e8b6de919357ca1ad785f3b8cc96a8c26470a  OpenLekt-0.4.20-rc20-Store-Universal.apk
+          8e4476046093fe2989b47626b5d12eb494bc3dfc318462f01085aae29b453746  OpenLekt-0.4.20-rc20-Phone-Universal.apk
+          END
+          sha256sum -c SHA256SUMS
+          cat > notes <<'END'
+          Открытая бета OpenLekt для Android 8 и новее. Сборка №699, versionCode 799, com.openreader. До установки сохраните оригиналы книг отдельно и экспортируйте закладки и позиции. Экспорт не включает книги, заметки и правки.
+
+          **Выберите один APK.**
+          * **Store Universal** — 0.4.20-rc20-store. Без ML Kit и перевода. Подходит для обычного Android и электронных книг. Для контрастного режима включите E-Ink в настройках. Английский OCR встроен, русская модель загружается по запросу.
+          * **Phone Universal** — 0.4.20-rc20-phone. Только для смартфонов и планшетов. Перевод с Google ML Kit требует загрузки языковых моделей. Обработка локальная, Google может получать служебные метрики. Для электронных книг выбирайте Store.
+
+          У версий одна подпись и один идентификатор, они не устанавливаются рядом. Если Android не разрешает замену, не удаляйте приложение с данными. Бета предоставляется без гарантий стабильности, с сохранением обязательных прав пользователей.
+
+          При открытии сначала рассчитывается область вокруг позиции чтения. Добавлена обработка системных типов FB2.ZIP, AZW3 и CBZ. Ускорение зависит от книги и устройства. Физическая проверка Faust 7 ожидается.
+
+          Поддержка — OpenLekt.app@yandex.ru. Не отправляйте книги или персональные сведения. Сведения о лицензиях доступны в настройках приложения.
+
+          Если хотите добровольно поддержать развитие OpenLekt: [CloudTips](https://pay.cloudtips.ru/p/1937dcb3). Приложение бесплатно для всех.
+
+          SHA-256
+
+          END
+          sed 's/^/    /' SHA256SUMS >> notes
+          gh release create "$tag" -R "$GH_REPO" --draft --prerelease --target d018bcbfcb1544c9a2002c647e2a5daed39615aa --title "OpenLekt 0.4.20-rc20 · Открытая бета №699" --notes-file notes OpenLekt-*.apk
+          gh api "$api?per_page=100" | jq -e --arg tag "$tag" '.[]|select(.tag_name==$tag and .draft and .prerelease)' > release.json
+          jq '{id,html_url,draft,prerelease,target_commitish,assets:[.assets[]|{id,name,size,digest}]}' release.json
+          jq -e '(.assets|length)==2 and (.assets|all(.state=="uploaded")) and (.body|contains("CloudTips"))' release.json
+          mkdir check
+          for name in OpenLekt-*.apk; do
+            id=$(jq -er --arg name "$name" '.assets[]|select(.name==$name)|.id' release.json)
+            gh api -H 'Accept: application/octet-stream' "$api/assets/$id" > "check/$name"
+          done
+          cd check
+          sha256sum -c ../SHA256SUMS
