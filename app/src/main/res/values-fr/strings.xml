@@ -343,4 +343,5 @@
     <string name="legal_privacy">Confidentialité</string>
     <string name="ml_allow">Autoriser pour cette session</string>
     <string name="ml_notice">Google ML Kit traite les textes et images sur cet appareil. Google reçoit des données sur l’appareil et l’application, des identifiants d’installation et des statistiques d’utilisation et d’erreurs. Des modèles peuvent être téléchargés. Autoriser ces fonctions jusqu’à la fin du processus de l’application ? Vous pouvez annuler et continuer à lire.</string>
+    <string name="pdf_original_hint">Original affiché. Pour un scan, choisissez « Reconnaissance » dans le menu si autorisé.</string>
 </resources>

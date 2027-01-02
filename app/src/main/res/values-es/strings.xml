@@ -343,4 +343,5 @@
     <string name="legal_privacy">Privacidad</string>
     <string name="ml_allow">Permitir esta sesión</string>
     <string name="ml_notice">Google ML Kit procesa texto e imágenes en el dispositivo. Google recibe datos de la aplicación y del dispositivo, identificadores de instalación y métricas de uso y errores. Se pueden descargar modelos. ¿Permitir las funciones de Google hasta que finalice el proceso de la aplicación? Puedes cancelar y seguir leyendo.</string>
+    <string name="pdf_original_hint">Vista original. Para escaneos, elige «Reconocimiento» en el menú si está permitido.</string>
 </resources>

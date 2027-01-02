@@ -342,4 +342,5 @@
     <string name="legal_privacy">Datenschutz</string>
     <string name="ml_allow">Für diese Sitzung zulassen</string>
     <string name="ml_notice">Google ML Kit verarbeitet Text und Bilder lokal. Google erhält Geräte- und App-Daten, Installationskennungen, Nutzungs- und Fehlerstatistiken. Modelle können heruntergeladen werden. Google-Funktionen bis zum Ende des App-Prozesses zulassen? Nach Abbruch können Sie ohne sie weiterlesen.</string>
+    <string name="pdf_original_hint">Originalansicht. Für Scans im Menü „Texterkennung“ wählen, sofern erlaubt.</string>
 </resources>

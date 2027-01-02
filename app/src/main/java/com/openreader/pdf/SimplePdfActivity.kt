@@ -156,6 +156,10 @@ class SimplePdfActivity : ComponentActivity() {
             return
         }
 
+        if (savedInstanceState == null && intent.getBooleanExtra("proseFallback",false)) {
+            Toast.makeText(this, readerLabels().getString(com.openreader.R.string.pdf_original_hint),
+                Toast.LENGTH_LONG).show()
+        }
         scan.value = progressPrefs.getBoolean("scan_" + documentKey, false)
         pageView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.MATRIX

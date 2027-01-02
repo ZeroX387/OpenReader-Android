@@ -13,8 +13,8 @@ import kotlinx.coroutines.ensureActive
 internal const val PDF_SOURCE = "pdfSource:"
 internal const val RETURN_PROSE = "returnProse"
 
-internal suspend fun readPdfProse(context: Context, uri: Uri): ReadingDocument {
-    if (uri.scheme == "file") return importProse(context, File(requireNotNull(uri.path)),uri)
+internal suspend fun readPdfProse(context: Context, uri: Uri, preview: ((String) -> Unit)? = null): ReadingDocument {
+    if (uri.scheme == "file") return importProse(context, File(requireNotNull(uri.path)),uri,preview)
     val copy = File.createTempFile("prose-", ".pdf",context.cacheDir)
     try {
         context.contentResolver.openInputStream(uri)!!.use { input ->
@@ -31,11 +31,11 @@ internal suspend fun readPdfProse(context: Context, uri: Uri): ReadingDocument {
                 }
             }
         }
-        return importProse(context,copy,uri)
+        return importProse(context,copy,uri,preview)
     } finally { copy.delete() }
 }
 
-private suspend fun importProse(context: Context, file: File, uri: Uri): ReadingDocument {
+private suspend fun importProse(context: Context, file: File, uri: Uri, preview: ((String) -> Unit)? = null): ReadingDocument {
     val job = currentCoroutineContext()
     val text = StringBuilder()
     val blocks = mutableListOf<DocumentBlock>()
@@ -72,20 +72,19 @@ private suspend fun importProse(context: Context, file: File, uri: Uri): Reading
 
         // Validate before rasterising. No PdfRenderer needed for plain digital books.
         val sheets = mutableListOf<Triple<Int,String,PDImageXObject?>>()
+        val opening = preview?.let(::PdfOpening)
         ProseStripper({ job.ensureActive() }) { n, raw, image ->
+            opening?.accept(raw,image != null)
             sheets += Triple(n, raw, image)
         }.extract(doc)
-        val spaces = Regex("[ \t]+")
         fun assemble(renderer: PdfRenderer?) {
             for ((n, raw, image) in sheets) {
                 job.ensureActive()
                 val reuse = image != null && saved.containsKey(image)
                 val inset = if (reuse) null else try { image?.image } catch (e: java.io.IOException) { null }
                 val fixed = raw.isEmpty() || (image != null && !reuse && inset == null)
-                val prose = raw.replace('\u00a0',' ').replace(spaces," ").trim()
-                val continuation = !fixed && image == null && prose.firstOrNull()?.isLowerCase() == true &&
-                    text.lastOrNull()?.let { it.isLetter() || it == ',' } == true
-                if (text.isNotEmpty()) text.append(if (continuation) ' ' else '\n')
+                val prose = raw.pdfParagraph()
+                if (text.isNotEmpty()) text.append(pdfSeparator(text.last(), if (fixed || image != null) null else prose.firstOrNull()))
                 val start = text.length
                 if (fixed) {
                     requireNotNull(renderer).openPage(n).use { page ->

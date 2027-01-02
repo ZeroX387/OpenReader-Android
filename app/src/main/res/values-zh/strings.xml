@@ -341,4 +341,5 @@
     <string name="legal_privacy">隐私政策</string>
     <string name="ml_allow">允许本次使用</string>
     <string name="ml_notice">Google ML Kit 在设备上处理文本和图片。Google 会接收设备和应用信息、安装标识符、使用情况和错误统计。可能需要下载模型。允许使用 Google 功能直到应用进程结束吗？取消后仍可继续阅读。</string>
+    <string name="pdf_original_hint">已打开原版。若允许，请在菜单中选择“文字识别”处理扫描件。</string>
 </resources>

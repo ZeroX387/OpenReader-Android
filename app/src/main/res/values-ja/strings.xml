@@ -341,4 +341,5 @@
     <string name="legal_privacy">プライバシー</string>
     <string name="ml_allow">今回のみ許可</string>
     <string name="ml_notice">Google ML Kit は端末上でテキストと画像を処理します。端末とアプリの情報、インストール識別子、利用状況やエラーの統計が Google に送信されます。モデルがダウンロードされる場合があります。アプリのプロセスが終了するまで Google の機能を許可しますか？キャンセルしても読書は続けられます。</string>
+    <string name="pdf_original_hint">原本を表示しています。スキャンの場合は、許可されていればメニューの「文字認識」を選択してください。</string>
 </resources>

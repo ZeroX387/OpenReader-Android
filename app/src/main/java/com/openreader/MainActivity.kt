@@ -1000,6 +1000,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
     var inlineStyles by remember(currentBookUri) { mutableStateOf(emptyList<InlineStyleRange>()) }
     var semanticBlocks by remember(currentBookUri) { mutableStateOf(emptyList<DocumentBlock>()) }
     var semanticResources by remember(currentBookUri) { mutableStateOf(emptyList<DocumentResource>()) }
+    var pdfOpening by remember(currentBookUri) { mutableStateOf<String?>(null) }
     var loadedBookUri by remember(currentBookUri) { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var editingBook by remember { mutableStateOf<LocalBook?>(null) }
@@ -1202,13 +1203,31 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
             return@LaunchedEffect
         } else if (loadedBookUri != book.uri) {
             try {
+                val openingScope = this
+                pdfOpening = null
                 val (loaded, correctedDocument) = withContext(Dispatchers.IO) {
                     val verifiedKey = traceReaderSection("OR.fingerprint") { sourceKey(context,book.uri,book.format) }
                     currentCoroutineContext().ensureActive()
                     val normalizedDocument = ReaderSessionCache.get(verifiedKey) ?: run {
                     val parsed = if (book.format == "pdf") {
                         val started = android.os.SystemClock.elapsedRealtime()
-                        com.openreader.pdf.readPdfProse(context,Uri.parse(book.uri)).also { OpenTiming.mark("OR.pdf",started) }
+                        val id = book.uri.hashCode()
+                        val requestedOffset = prefs.getInt("page_char_$id",0)
+                        val atStart = requestedOffset in 0 until 12000 && prefs.getInt("jump_$id",-1) < 0 &&
+                            !pdfPrefs.getBoolean("fromSheet_$id",false) &&
+                            (requestedOffset > 0 || pdfPrefs.getInt("page_$id",0) == 0) && loadWordCorrections(context,book.uri).isEmpty() &&
+                            loadCollectionWordCorrections(context,book.collection).isEmpty()
+                        com.openreader.pdf.readPdfProse(context,Uri.parse(book.uri)) { prefix ->
+                            if (atStart) {
+                                val normalized = if (hasCanonicalBreaks(prefix)) prefix else normalizeBookText(prefix, emptyList()).text
+                                if (normalized.length <= 12000) return@readPdfProse
+                                val first = normalized.substring(0, readerLayoutChunks(normalized).first().end)
+                                if (requestedOffset >= first.length) return@readPdfProse
+                                openingScope.launch(Dispatchers.Main.immediate) {
+                                    if (currentBookUri == book.uri && loadedBookUri == null) pdfOpening = first
+                                }
+                            }
+                        }.also { OpenTiming.mark("OR.pdf",started) }
                     } else traceReaderSection("OR.parse") {
                         if (book.format == "epub") {
                         val doc = readEpub(context, Uri.parse(book.uri))
@@ -1365,6 +1384,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                     semanticResources = emptyList()
                     context.startActivity(
                         android.content.Intent(context, com.openreader.pdf.SimplePdfActivity::class.java).apply {
+                            putExtra("proseFallback",true)
                             data = Uri.parse(book.uri)
                             addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
@@ -1780,13 +1800,38 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                 lastReadyStyleKey = paginationStyleKey
                             }
                         }
-                        val displayPageMap = pageMap?.takeIf {
+                        // A complete, immutable first layout chunk can be turned while PDFBox
+                        // continues. Keep provisional pages out of the full document cache.
+                        val early = pdfOpening
+                        val openingMap = key(early, readerTextStyle, widthPx, heightPx, indentSizeForLayout) {
+                            if (early == null || !boundsStable || widthPx <= 0 || heightPx <= 0) null
+                            else produceState<ReaderPageMap?>(null) {
+                                value = withContext(Dispatchers.Default) {
+                                    val job = currentCoroutineContext()
+                                    try {
+                                        createChunkedPageMap(early, emptyList(), emptyList(), paragraphBlocks(early),
+                                            emptyList(), indentSizeForLayout, readerTextStyle, widthPx, heightPx,
+                                            textMeasurer, readerLayoutChunks(early)) { job.ensureActive() }.copy(partial = true)
+                                    } catch (e: Exception) { job.ensureActive(); null }
+                                }
+                            }.value
+                        }
+                        val readyMap = pageMap?.takeIf {
                             !it.partial || (safePosition >= it.layoutStarts.first() &&
                                 (safePosition < it.layoutEnds.last() || it.layoutEnds.last() == content.length))
                         }
                             ?: lastReadyPageMap.takeIf { lastReadyStyleKey === paginationStyleKey }
+                        val readingPrefix = readyMap == null && openingMap != null && early != null &&
+                            charPosition in early.indices && paginationError == null &&
+                            (loadedBookUri == null || content.startsWith(early))
+                        val displayPageMap = if (readingPrefix) openingMap else readyMap
                         val displayStarts = displayPageMap?.starts
-                        val page = displayStarts?.binarySearch(safePosition)?.let {
+                        // Import completion precedes pagination. Keep the preview until the
+                        // reader can replace it in the same frame, never persist it as content.
+                        if (pdfOpening != null && readyMap != null && loadedBookUri == book.uri) {
+                            androidx.compose.runtime.SideEffect { pdfOpening = null }
+                        }
+                        val page = displayStarts?.binarySearch(if (readingPrefix) charPosition else safePosition)?.let {
                             if (it >= 0) it else (-it - 2).coerceAtLeast(0)
                         } ?: 0
                         var previousPage by remember(displayPageMap, folds) { mutableStateOf<Int?>(null) }
@@ -1816,7 +1861,12 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             searchHighlight = null
                             charPosition = pages[target]
                             // Persist the current position without blocking the UI thread.
-                            saveOffset(charPosition)
+                            if (readingPrefix) {
+                                // Preview is enabled only for unedited text with canonical offsets.
+                                prefs.edit().putInt(positionKey,charPosition)
+                                    .putInt("edit_display_" + book.uri.hashCode(),charPosition)
+                                    .putInt("edit_source_" + book.uri.hashCode(),charPosition).apply()
+                            } else saveOffset(charPosition)
                         }
                         var translating by remember(book.uri) { mutableStateOf(false) }
                         if (BuildConfig.HAS_TRANSLATION && translating) TranslationDialog(englishUi, content.substring(safePosition,
@@ -1826,8 +1876,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                             val starts = displayPageMap?.starts
                             if (host != null && boundsStable && !starts.isNullOrEmpty()) {
                                 host.pageTurn = turn@{ delta ->
-                                    if (currentBookUri != book.uri || loadedBookUri != book.uri ||
-                                        content.isEmpty() || pageMap?.starts !== starts ||
+                                    if (currentBookUri != book.uri || (!readingPrefix && (loadedBookUri != book.uri ||
+                                        content.isEmpty() || pageMap?.starts !== starts)) ||
                                         wordCorrectionEditMode || showCorrectionModePicker || wordToCorrect != null ||
                                         speechMenu || showReaderSettings || showSettings || showWhatsNew || quoteEditor ||
                                         translating || navigationMode != null || notesBook != null ||
@@ -1934,7 +1984,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 when {
                                                     tap.x < size.width * 0.25f -> moveTo(page - 1)
                                                     tap.x > size.width * 0.75f -> moveTo(page + 1)
-                                                    else -> showControls = !showControls
+                                                    else -> if (!readingPrefix) showControls = !showControls
                                                 }
                                             }
                                         }
@@ -1949,7 +1999,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                             if (readerContentViewportSize != size) readerContentViewportSize = size
                                         }
                                 )
-                                if (loadedBookUri == book.uri && content.isNotEmpty() && displayStarts != null) {
+                                if ((readingPrefix || (loadedBookUri == book.uri && content.isNotEmpty())) && displayStarts != null) {
+                                    val pageContent = if (readingPrefix) requireNotNull(early) else content
                                     PageFold(page, previousPage, turn, folds, readerBackground, pull, turnStart,
                                         { if (pull === it) pull = null }) { page ->
                                         var pageTextLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -1958,8 +2009,8 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                         // Render the same bounded layout used for measurement. Reflowing
                                         // a page substring can move its final line outside the viewport.
                                         val layoutStart = displayPageMap?.layoutStarts?.getOrNull(page) ?: 0
-                                        val layoutEnd = displayPageMap?.layoutEnds?.getOrNull(page) ?: content.length
-                                        val layoutText = remember(content, layoutStart, layoutEnd) { content.substring(layoutStart, layoutEnd) }
+                                        val layoutEnd = displayPageMap?.layoutEnds?.getOrNull(page) ?: pageContent.length
+                                        val layoutText = remember(pageContent, layoutStart, layoutEnd) { pageContent.substring(layoutStart, layoutEnd) }
                                         val pageStart = displayStarts.getOrNull(page) ?: layoutStart
                                         val pageEnd = displayStarts.getOrNull(page + 1) ?: layoutEnd
                                         val layoutBlocks = remember(semanticBlocks, layoutStart, layoutEnd) {
@@ -1985,7 +2036,7 @@ private fun OpenReaderApp(externalBook: Uri? = null) {
                                                 Text(
                                                     styledPage(
                                                         layoutText, layoutStart, layoutItalics, indentSizeForLayout,
-                                                        startsAtParagraphBoundary = layoutStart == 0 || content[layoutStart - 1] == '\n',
+                                                        startsAtParagraphBoundary = layoutStart == 0 || pageContent[layoutStart - 1] == '\n',
                                                         inlineStyles = layoutStyles,
                                                         semanticBlocks = layoutBlocks,
                                                         imageResources = semanticResources,

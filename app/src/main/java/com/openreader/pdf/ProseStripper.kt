@@ -54,7 +54,8 @@ internal class ProseStripper(
         glyphs = 0
         output.buffer.setLength(0)
         super.processPage(page)
-        val value = output.toString().trim()
+        // Some ToUnicode maps use U+0009 for word spacing. Normalize before the corruption guard.
+        val value = pdfLayerText(output.toString())
         val resources = page.resources
         val names = resources?.xObjectNames?.take(2).orEmpty()
         if (names.size > 1) return original()
@@ -82,5 +83,30 @@ internal class ProseStripper(
         require(characters <= 2500000)
         if (value.count { it.isLetter() } >= 100 && value.count { it.isWhitespace() } >= 12) pages++
         append(n,value,image)
+    }
+}
+
+internal fun pdfLayerText(raw: String) = raw.replace('\t', ' ').trim()
+
+internal fun pdfSeparator(previous: Char?, next: Char?) =
+    if (next?.isLowerCase() == true && previous != null && (previous.isLetter() || previous == ',')) ' ' else '\n'
+
+private val pdfSpaces = Regex("[ \\t]+")
+internal fun String.pdfParagraph() = replace('\u00a0',' ').replace(pdfSpaces," ").trim()
+
+/** Read-only preview. Never publish an incomplete layout chunk or skip an illustration. */
+internal class PdfOpening(private val publish: (String) -> Unit) {
+    private val buffer = StringBuilder()
+    private var done = false
+    fun accept(raw: String, illustrated: Boolean) {
+        if (done) return
+        if (illustrated || raw.isEmpty()) { done = true; return }
+        val prose = raw.pdfParagraph()
+        if (buffer.isNotEmpty()) buffer.append(pdfSeparator(buffer.last(),prose.firstOrNull()))
+        buffer.append(prose)
+        if (buffer.length > 12000) {
+            done = true
+            publish(buffer.toString())
+        }
     }
 }
